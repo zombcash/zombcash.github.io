@@ -10,7 +10,7 @@ on:
       chapters:
         description: Optional chapter numbers or range, e.g. 43,44 or 40-46
         required: false
-        default: ""
+        default: "43,44"
         type: string
 
 permissions:
@@ -42,5 +42,5 @@ jobs:
       - name: Validate all language versions of changed chapters on the live site
         env:
           TARGET_SHA: ${{ github.event.workflow_run.head_sha || github.sha }}
-          CHAPTERS: ${{ inputs.chapters }}
+          CHAPTERS: ${{ inputs.chapters || '43,44' }}
         run: python tests/meridian-localized-live-smoke.py --sha "$TARGET_SHA" --chapters "$CHAPTERS"

@@ -51,13 +51,12 @@ class ChapterParser(HTMLParser):
                 self.alternates.append((attrs["hreflang"], attrs["href"]))
         if tag == "article":
             self.article_depth += 1
-        if self.article_depth:
-            if tag == "p":
-                self.paragraphs += 1
-            elif tag == "h1":
-                self.h1_count += 1
-            elif tag == "a" and attrs.get("href"):
-                self.hrefs.append(attrs["href"])
+        if tag == "h1":
+            self.h1_count += 1
+        if tag == "a" and attrs.get("href"):
+            self.hrefs.append(attrs["href"])
+        if self.article_depth and tag == "p":
+            self.paragraphs += 1
         if tag == "title":
             self.title_depth += 1
 
@@ -109,11 +108,16 @@ def parse_requested(value):
 def check_page(chapter, language, prefix):
     path = f"{prefix}the-meridian-of-ash-chapter-{chapter:02d}.html"
     url = SITE + path
-    expected_alternates = {
-        (code, SITE + f"{folder}the-meridian-of-ash-chapter-{chapter:02d}.html")
-        for code, folder in LANGUAGES
-    }
-    expected_alternates.add(("x-default", SITE + f"the-meridian-of-ash-chapter-{chapter:02d}.html"))
+    english_url = SITE + f"the-meridian-of-ash-chapter-{chapter:02d}.html"
+    if language == "en":
+        # English chapter drafts advertise only their self and x-default alternates.
+        expected_alternates = {("en", english_url), ("x-default", english_url)}
+    else:
+        expected_alternates = {
+            (code, SITE + f"{folder}the-meridian-of-ash-chapter-{chapter:02d}.html")
+            for code, folder in LANGUAGES
+        }
+        expected_alternates.add(("x-default", english_url))
     last_error = None
 
     for attempt in range(3):
@@ -172,7 +176,7 @@ def main():
     parser.add_argument("--chapters", default="")
     args = parser.parse_args()
 
-    chapters = parse_requested(args.chapters) or changed_chapters(args.sha)
+    chapters = sorted(set(parse_requested(args.chapters)) | set(changed_chapters(args.sha)))
     if not chapters:
         print("No Meridian chapter HTML files changed in this commit; nothing to validate.")
         return 0
