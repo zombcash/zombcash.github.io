@@ -184,6 +184,38 @@ def localize_category_tags(page, locale):
     return re.sub(r'<article class="gallery-card".*?</article>', replace_card, page, flags=re.I | re.S)
 
 
+def localize_internal_anchor_links(page, locale):
+    """Keep generated gallery navigation inside the active localized site section."""
+    if locale == "en":
+        return page
+
+    replacements = {
+        "/": f"/{locale}/",
+        "/#living-world": f"/{locale}/#living-world",
+        "/buy-zombcash.html": f"/{locale}/buy-zombcash.html",
+    }
+
+    def rewrite_anchor(match):
+        tag = match.group(0)
+
+        def rewrite_href(href_match):
+            value = href_match.group(3)
+            localized = replacements.get(value)
+            if not localized:
+                return href_match.group(0)
+            return href_match.group(1) + href_match.group(2) + localized + href_match.group(2)
+
+        return re.sub(
+            r"""(\bhref\s*=\s*)(["'])([^"']+)(\2)""",
+            rewrite_href,
+            tag,
+            count=1,
+            flags=re.I,
+        )
+
+    return re.sub(r"<a\b[^>]*>", rewrite_anchor, page, flags=re.I)
+
+
 def page_url(locale):
     return f"{BASE_URL}/gallery.html" if locale == "en" else f"{BASE_URL}/{locale}/gallery.html"
 
@@ -210,6 +242,7 @@ def build_page(base, locale):
     page = base
     page = localize_gallery_captions(page, locale)
     page = localize_category_tags(page, locale)
+    page = localize_internal_anchor_links(page, locale)
     page = replace_tag(page, r'<html lang="[^"]+"', f'<html lang="{escape(locale)}"')
     page = set_meta(page, r'<meta name="description" content="[^"]*">',
                     f'<meta name="description" content="{escape(meta["description"], quote=True)}">')
