@@ -1703,19 +1703,38 @@
       } else {
         const match = file.match(/^the-meridian-of-ash-chapter-([0-9]{2})[.]html$/);
         const isPrologue = file === 'the-meridian-of-ash-prologue.html';
-        const asset = isPrologue ? 'prologue.webp' : match && Number(match[1]) <= 46 ? 'chapter-' + match[1] + '.webp' : '';
+        const chapterNumber = match ? Number(match[1]) : 0;
+        const assets = isPrologue ? ['prologue.webp'] : chapterNumber === 1
+          ? ['chapter-01.webp', 'chapter-01-before-the-sirens.webp']
+          : chapterNumber === 33
+            ? ['chapter-33-zombie-lab-task-board.webp', 'chapter-33-server-panel.webp']
+            : match && chapterNumber <= 46 ? ['chapter-' + match[1] + '.webp'] : [];
         const article = document.querySelector('article.copy, .copy');
-        if (asset && article && !article.parentElement.querySelector('.meridian-localized-art')) {
+        if (assets.length && article && !article.parentElement.querySelector('.meridian-localized-art')) {
           const heading = document.querySelector('.reader h1, main h1');
-          const figure = document.createElement('figure');
-          figure.className = 'meridian-localized-art';
-          const img = document.createElement('img');
-          img.src = '/assets/images/meridian-of-ash/' + asset;
-          img.alt = altLead + ' ' + ((heading && heading.textContent.trim()) || 'THE MERIDIAN OF ASH');
-          img.loading = 'lazy';
-          img.decoding = 'async';
-          figure.appendChild(img);
-          article.parentElement.insertBefore(figure, article);
+          const captions = {
+            ru: {1: ['До сирен лаборатория ещё казалась местом, где можно заниматься обычной работой.', 'Первое предупреждение было настолько незначительным, что его приняли за поломку кофемашины.'], 33: ['Первая доска заданий Zombie Lab превращает обсерваторию в центр координации полезной работы.', 'Команда проверяет серверную панель и распределяет задачи лаборатории.']},
+            de: {1: ['Vor den Sirenen wirkte das Labor noch wie ein Ort für ganz normale Arbeit.', 'Das erste Warnsignal war so klein, dass man es für eine defekte Kaffeemaschine hielt.'], 33: ['Die erste Zombie-Lab-Aufgabentafel macht das Observatorium zu einer Zentrale für koordinierte Arbeit.', 'Das Team prüft das Serverpanel und organisiert die Aufgaben des Labors.']},
+            fr: {1: ['Avant les sirènes, le laboratoire semblait encore être un lieu de travail ordinaire.', 'Le premier avertissement était si discret qu’on l’a pris pour une panne de la machine à café.'], 33: ['Le premier tableau des tâches de Zombie Lab transforme l’observatoire en centre de coordination.', 'L’équipe vérifie le panneau serveur et organise les tâches du laboratoire.']},
+            it: {1: ['Prima delle sirene, il laboratorio sembrava ancora un normale luogo di lavoro.', 'Il primo avvertimento era così lieve da sembrare un guasto alla macchina del caffè.'], 33: ['La prima bacheca delle attività di Zombie Lab trasforma l’osservatorio in un centro operativo.', 'La squadra controlla il pannello server e organizza le attività del laboratorio.']},
+            ja: {1: ['サイレンが鳴る前、研究所はまだ普通に働ける場所に見えていた。', '最初の警告は小さく、コーヒーメーカーの故障として片づけられた。'], 33: ['最初のゾンビラボ作業ボードが、観測所を共同作業の司令拠点へと変える。', 'チームはサーバーパネルを確認し、研究所の任務を整理する。']},
+            'zh-CN': {1: ['警报响起之前，实验室看起来仍像一个可以正常工作的地方。', '最初的警告微不足道，以至于被当成了咖啡机故障。'], 33: ['第一块僵尸实验室任务板让天文台变成了协同工作的指挥中心。', '团队检查服务器面板并安排实验室任务。']},
+            tr: {1: ['Sirenden önce laboratuvar hâlâ sıradan işlerin yapılabildiği bir yer gibi görünüyordu.', 'İlk uyarı, bozuk bir kahve makinesi sanılacak kadar küçüktü.'], 33: ['İlk Zombie Lab görev panosu gözlemevini ortak çalışmaların koordinasyon merkezine dönüştürür.', 'Ekip sunucu panelini kontrol eder ve laboratuvar görevlerini düzenler.']},
+            hi: {1: ['सायरन बजने से पहले प्रयोगशाला अब भी सामान्य काम की जगह लगती थी।', 'पहली चेतावनी इतनी मामूली थी कि उसे कॉफी मशीन की खराबी समझ लिया गया।'], 33: ['पहला ज़ॉम्बी लैब टास्क बोर्ड वेधशाला को साझा काम के समन्वय केंद्र में बदल देता है।', 'टीम सर्वर पैनल की जाँच करती है और प्रयोगशाला के काम बाँटती है।']}
+          };
+          assets.forEach((asset, index) => {
+            const figure = document.createElement('figure');
+            figure.className = 'meridian-localized-art';
+            const img = document.createElement('img');
+            img.src = '/assets/images/meridian-of-ash/' + asset;
+            img.alt = altLead + ' ' + ((heading && heading.textContent.trim()) || 'THE MERIDIAN OF ASH');
+            img.loading = index === 0 ? 'eager' : 'lazy';
+            img.decoding = 'async';
+            figure.appendChild(img);
+            const caption = captions[locale] && captions[locale][chapterNumber] && captions[locale][chapterNumber][index];
+            if (caption) { const figcaption = document.createElement('figcaption'); figcaption.textContent = caption; figure.appendChild(figcaption); }
+            article.parentElement.insertBefore(figure, article);
+          });
         }
       }
     }
