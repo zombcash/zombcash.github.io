@@ -170,12 +170,9 @@
       if(String(liveTrading.mode||'paper').toLowerCase()==='live'){
         const dashboard=document.querySelector('#zombie-sniper-demo');
         if(dashboard){
-          dashboard.classList.add('zs-live-monitor-only');
-          if(!document.getElementById('zs-live-monitor-style')){
-            const style=dashNode('style','');style.id='zs-live-monitor-style';
-            style.textContent='#zombie-sniper-demo.zs-live-monitor-only .zs-layout,#zombie-sniper-demo.zs-live-monitor-only .zs-launch-panel,#zombie-sniper-demo.zs-live-monitor-only .zs-position-section,#zombie-sniper-demo.zs-live-monitor-only #zs-journal-panel,#zombie-sniper-demo.zs-live-monitor-only #zs-stats-extra{display:none!important}#zombie-sniper-demo.zs-live-monitor-only .zs-wallet-view{display:block!important}#zombie-sniper-demo .zs-live-account-banner{margin:8px 0;padding:10px 12px;border:1px solid #9db98a;background:#132019;color:#d9e8d0;font:700 11px/1.5 system-ui;letter-spacing:.04em}#zombie-sniper-demo.zs-live-monitor-only #zs-auto-toggle{display:none!important}';
-            document.head.append(style);
-          }
+          dashboard.classList.remove('zs-live-monitor-only');
+          const oldMonitorStyle=document.getElementById('zs-live-monitor-style');
+          if(oldMonitorStyle)oldMonitorStyle.remove();
           const demoButton=dashboard.querySelector('.zs-mode-btn:not(.is-locked)');
           const liveButton=dashboard.querySelector('.zs-mode-btn.is-locked');
           if(demoButton){demoButton.textContent='PAPER DEMO · OFF';demoButton.classList.remove('is-active');demoButton.disabled=true;demoButton.title='Paper trading is disabled for this account.';demoButton.setAttribute('aria-pressed','false');}
@@ -187,7 +184,6 @@
           let banner=dashboard.querySelector('.zs-live-account-banner');
           if(!banner){banner=dashNode('div','zs-live-account-banner');dashboard.querySelector('.zs-head')?.after(banner);}
           banner.textContent=state.lang==='ru'?'LIVE РЕЖИМ ВЫБРАН · РЕАЛЬНЫЕ ОРДЕРА ОТКЛЮЧЕНЫ · БАЛАНС И МОНИТОРИНГ ДОСТУПНЫ':'LIVE MODE SELECTED · REAL ORDERS DISABLED · WALLET BALANCE AND MONITORING AVAILABLE';
-          dashboard.querySelector('button[data-zs-nav="5"]')?.click();
         }
       }
       // Read-only Live readiness panel. The dedicated endpoint performs the
