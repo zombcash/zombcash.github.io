@@ -1262,7 +1262,7 @@
       launchPanel.classList.toggle('zs-tab-hidden',tab!=='sniper');
       posSection.classList.toggle('zs-tab-hidden',tab!=='sniper'&&tab!=='history');
       if(tab==='history'){rightTitle.textContent=uiText('history');renderPositions('history');}
-      else{rightTitle.textContent=dcopy().active;}
+      else{rightTitle.textContent=dcopy().active;if(tab==='sniper')renderPositions('open');}
       journal.classList.toggle('zs-tab-hidden',tab!=='history');
       kpis.classList.toggle('zs-tab-hidden',tab!=='sniper'&&tab!=='stats');
       helpPanel.classList.toggle('zs-tab-hidden',tab!=='help');
