@@ -123,6 +123,8 @@
 @media(max-width:700px){.market-live .metrics,.soi-summary{grid-template-columns:repeat(2,minmax(0,1fr))}.market-live .market-table{font-size:11px}.market-live .market-table th,.market-live .market-table td{padding:8px 5px}.market-live .chart{height:360px}}
 </style>
 <style>
+.soi-launches-scroll{height:clamp(340px,62vh,620px);max-height:620px;overflow:auto;border:1px solid var(--line,#41473e);scrollbar-color:#657957 #101610;overscroll-behavior:contain;scrollbar-gutter:stable}.soi-launches-scroll .soi-table-wrap{overflow:visible;border-top:0}.soi-launches-scroll .soi-table thead{position:sticky;top:0;z-index:3;background:#111a13}.soi-launches-scroll .soi-table th{background:#111a13}.soi-launches-scroll:focus-visible{outline:2px solid #a6b58e;outline-offset:2px}
+@media(max-width:640px){.soi-launches-scroll{height:55vh;min-height:300px;max-height:480px}}
 .soi-history-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin:12px 0 8px}
 .soi-history-presets{display:flex;gap:6px;flex-wrap:wrap}
 .soi-history-presets button,.soi-history-dates button{border:1px solid #53614b;background:#101810;color:#cbd8c4;padding:7px 11px;font:600 11px system-ui,sans-serif;cursor:pointer}
@@ -170,7 +172,7 @@
 <div class="soi-summary soi-activity-summary" aria-live="polite"><div class="soi-stat"><small id="soi-buys-label">Buys · rolling 24h</small><strong id="soi-buys">—</strong></div><div class="soi-stat"><small id="soi-sells-label">Sells · rolling 24h</small><strong id="soi-sells">—</strong></div><div class="soi-stat"><small id="soi-pools-label">Pools created · rolling 24h</small><strong id="soi-pools">—</strong></div><div class="soi-stat"><small id="soi-observations-label">On-chain observations · rolling 24h</small><strong id="soi-observations">—</strong></div></div>
 <div class="soi-report-meta"><span id="soi-report-date">Rolling window: —</span><span id="soi-report-updated">Updated: —</span><span id="soi-coverage">Coverage: —</span></div>
 <div class="soi-source-health" id="soi-source-health" hidden aria-live="polite"></div>
-<div class="soi-table-wrap"><table class="soi-table"><thead><tr><th>Token / mint</th><th>Launch</th><th>Market Cap</th><th>Liquidity</th><th>First 60 min</th><th>Signals &amp; evidence</th></tr></thead><tbody id="soi-launches"><tr><td colspan="6">Waiting for a verified rolling report…</td></tr></tbody></table></div>
+<div class="soi-launches-scroll" role="region" aria-label="New Solana launches" tabindex="0"><div class="soi-table-wrap"><table class="soi-table"><thead><tr><th>Token / mint</th><th>Launch</th><th>Market Cap</th><th>Liquidity</th><th>First 60 min</th><th>Signals &amp; evidence</th></tr></thead><tbody id="soi-launches"><tr><td colspan="6">Waiting for a verified rolling report…</td></tr></tbody></table></div></div>
 <p class="soi-empty" id="soi-empty" hidden>No records match this filter. This does not mean no launches occurred; only events detected within the stated source coverage are included.</p>
 <h3 id="soi-history-title">Daily activity history (UTC)</h3><p class="soi-method" id="soi-history-note">The history accumulates from stored observations. Missing historical coverage is not reconstructed or guessed.</p>
 <div class="soi-history-toolbar" id="soi-history-toolbar">
