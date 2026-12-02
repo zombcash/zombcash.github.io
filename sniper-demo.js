@@ -63,7 +63,7 @@
 
   const $ = id => document.getElementById(id);
   function tradeFeedReady(feed=state.feed){return !!(feed&&(feed.pumpdevConnected||feed.shrineTradeConnected||feed.pumpportalTradeConnected));}
-  const state = { lang:'en', candidates:[], positions:[], timer:null, positionTimer:null, busy:false, syncStatusKey:'saved', historyRevision:0, source:'pumpportal', requireSocials:true, excludeMayhem:false, nameQuery:'', creatorFilter:'any', feed:{connected:false,pumpdevEnabled:false,pumpdevConnected:false,pumpdevStatus:'unknown',paperEngineEnabled:false,paperEngineStatus:'waiting_for_trade_data_source'} };
+  const state = { lang:'en', candidates:[], positions:[], timer:null, positionTimer:null, busy:false, syncStatusKey:'saved', historyRevision:0, source:'pumpportal', requireSocials:true, excludeMayhem:true, nameQuery:'', creatorFilter:'any', feed:{connected:false,pumpdevEnabled:false,pumpdevConnected:false,pumpdevStatus:'unknown',paperEngineEnabled:false,paperEngineStatus:'waiting_for_trade_data_source'} };
   let activeStorageKey = '';
   function detectLang(){
     const path = location.pathname.split('/').filter(Boolean);
@@ -121,7 +121,7 @@
           maxTradeSol:Math.min(Number($('sniper-capital')&&$('sniper-capital').value)||10,Number($('sniper-size')&&$('sniper-size').value)||0.01),
           maxOpenPositions:Math.max(1,Math.min(20,Math.round(Number($('sniper-max-open')&&$('sniper-max-open').value)||4))),
           maxDailyLossSol:Math.max(0,Math.min(1000,Number(($('sniper-max-daily-loss')||{}).value??1))),
-          minBuyCount:Math.max(1,Math.min(100,Math.round(Number($('sniper-min-buys')&&$('sniper-min-buys').value)||3))),
+          minBuyCount:Math.max(1,Math.min(100,Math.round(Number($('sniper-min-buys')&&$('sniper-min-buys').value)||4))),
           creatorPolicy:state.creatorFilter,
           requireSocials:!!state.requireSocials,
           takeProfitPct:Number($('sniper-target')&&$('sniper-target').value)||10,
@@ -239,7 +239,7 @@
         terminal.capital=Number(settings.paperCapitalSol)||terminal.capital;
         terminal.maxOpenPositions=Number(settings.maxOpenPositions)||terminal.maxOpenPositions;
         terminal.maxDailyLossSol=Number.isFinite(Number(settings.maxDailyLossSol))?Number(settings.maxDailyLossSol):(terminal.maxDailyLossSol??1);
-        terminal.minBuyCount=Number(settings.minBuyCount)||terminal.minBuyCount||3;
+        terminal.minBuyCount=Number(settings.minBuyCount)||terminal.minBuyCount||4;
         saveTerminal();
       }
       if(data.trading&&data.trading.mode==='paper'){
@@ -728,7 +728,7 @@
     return String(lang[key] || EVENT_COPY.en[key] || key).replace(/\{(\w+)\}/g, (_, name) => String(values[name] ?? ''));
   }
 
-  const terminal={auto:false,startedAt:0,capital:10,minLiquidity:0,maxTradeSize:10,maxOpenPositions:4,maxDailyLossSol:1,minBuyCount:3,idleTimeout:60,minMovePct:0.2,logs:[],seen:[],lastAuto:0,sessionStartCapital:10,equityHistory:[]};
+  const terminal={auto:false,startedAt:0,capital:10,minLiquidity:0,maxTradeSize:10,maxOpenPositions:4,maxDailyLossSol:1,minBuyCount:4,idleTimeout:60,minMovePct:0.2,logs:[],seen:[],lastAuto:0,sessionStartCapital:10,equityHistory:[]};
   const TERMINAL_KEY='zombcash_sniper_terminal_v1';
   const dcopy=()=>DASH_COPY[state.lang]||DASH_COPY.en;
   function renderHelpPanel(){
@@ -1004,7 +1004,7 @@
       const age=now-Number(c.eventAt||0),m=c.firstMinute||{};
       const buys=Number(m.buyCount||0),uniqueBuyers=Number(m.uniqueBuyers||0);
       const net=Number(m.netSol||0),move=Number(m.priceChangePct||0);
-      const minBuys=Math.max(1,Number(terminal.minBuyCount)||3);
+      const minBuys=Math.max(1,Number(terminal.minBuyCount)||4);
       const minMove=Math.max(0,Number(terminal.minMovePct)||0.2);
       // Apply the same observable entry gates as the registered server Paper Engine.
       return age>=0&&age<=Math.max(5,Number(terminal.buyWindowSeconds||60))*1000
@@ -1400,7 +1400,7 @@
     addVirtualField(fieldHost,'sniper-liquidity',dcopy().minliq,0,1000000,100,terminal.minLiquidity);
     addVirtualField(fieldHost,'sniper-idle-timeout',uiText('idleTimeout'),15,300,5,terminal.idleTimeout||60);
     addVirtualField(fieldHost,'sniper-min-move',uiText('minMove'),0.05,2,0.05,terminal.minMovePct||0.2);
-    addVirtualField(fieldHost,'sniper-min-buys',uiText('minBuys'),1,30,1,terminal.minBuyCount||3);
+    addVirtualField(fieldHost,'sniper-min-buys',uiText('minBuys'),1,30,1,terminal.minBuyCount||4);
     addVirtualField(fieldHost,'sniper-max-daily-loss',uiText('maxDailyLoss'),0,1000,0.01,Math.max(0,Math.min(1000,Number(terminal.maxDailyLossSol??1)||0)));
     const maxOpenField=addVirtualField(fieldHost,'sniper-max-open',uiText('maxOpen'),1,20,1,Number.isFinite(Number(terminal.maxOpenPositions))?Number(terminal.maxOpenPositions):4);
     const maxOpenInput=$('sniper-max-open');
