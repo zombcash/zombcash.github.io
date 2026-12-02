@@ -1344,7 +1344,7 @@
     const creatorSelect=dashNode('select','zs-creator-select');creatorSelect.setAttribute('aria-label','Creator history');
     [['any','anyDev'],['first','firstSeen'],['repeat','repeatDev']].forEach(([v,key])=>{const option=document.createElement('option');option.value=v;option.textContent=uiText(key);creatorSelect.append(option);});
     creatorSelect.value=state.creatorFilter;creatorSelect.addEventListener('change',()=>{state.creatorFilter=creatorSelect.value;renderCandidates();if(terminal.auto&&authToken())setServerPaperEnabled(true);});
-    toolbar.append(sourceSelect,socialsLabel,mayhemLabel,nameFilter,creatorSelect);if(refresh)toolbar.append(refresh);if(status)toolbar.append(status);launchPanel.append(toolbar);const launchWrap=dashNode('div','zs-launches');if(candidates)launchWrap.append(candidates);launchPanel.append(launchWrap);
+    const toolbarSecondary=dashNode('div','zs-toolbar-secondary');toolbarSecondary.append(creatorSelect);if(refresh)toolbarSecondary.append(refresh);if(status)toolbarSecondary.append(status);toolbar.append(sourceSelect,socialsLabel,mayhemLabel,nameFilter,toolbarSecondary);launchPanel.append(toolbar);const launchWrap=dashNode('div','zs-launches');if(candidates)launchWrap.append(candidates);launchPanel.append(launchWrap);
     right.append(launchPanel);layout.append(left,center,right);
     const journal=dashNode('section','zs-panel');journal.id='zs-journal-panel';const logTitle=dashNode('h3','',dcopy().journal);logTitle.id='zs-log-title';journal.append(logTitle);const log=dashNode('div','zs-log');log.id='zs-log';journal.append(log);
     const clearBar=dashNode('div','sniper-toolbar');if(clear)clearBar.append(clear);journal.append(clearBar);
