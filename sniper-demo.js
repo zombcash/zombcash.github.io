@@ -178,8 +178,11 @@
       const liveRows=dashNode('div','zs-live-rows');
       livePanel.append(liveHeader,liveSummary,liveRows);
       panel.append(livePanel);
-      const renderLiveStatus=status=>{
+      const renderLiveStatus=(status,trading={})=>{
         liveRows.replaceChildren();
+        const mode=String(trading.mode||'paper').toLowerCase();
+        const armed=trading.liveArmed===true;
+        const enabled=trading.enabled===true;
         const checks=[
           ['codeReady',state.lang==='ru'?'Код исполнения':'Execution code'],
           ['databaseReady',state.lang==='ru'?'Проверки базы данных':'Database checks'],
@@ -196,10 +199,19 @@
           row.append(name,valueNode);liveRows.append(row);
         });
         const ready=!!(status&&status.available===true);
-        liveSummary.textContent=ready
-          ?(state.lang==='ru'?'Все проверки пройдены. Live пока не активирован.':'All preflight checks passed. Live is still not armed.')
-          :(state.lang==='ru'?'Live заблокирован: смотри условия ниже.':'Live is locked: review the checks below.');
+        const liveSelected=mode==='live';
+        liveSummary.textContent=liveSelected&&!enabled&&!armed
+          ?(state.lang==='ru'?'LIVE РЕЖИМ ВЫБРАН · РЕАЛЬНЫЕ СДЕЛКИ ПРИОСТАНОВЛЕНЫ. Баланс и мониторинг доступны; ордера не отправляются.':'LIVE MODE SELECTED · REAL TRADING PAUSED. Wallet monitoring is available; no orders are sent.')
+          :liveSelected&&enabled&&armed
+            ?(state.lang==='ru'?'LIVE ВООРУЖЁН · ПРОВЕРЬТЕ ЛИМИТЫ И БАЛАНС':'LIVE ARMED · CHECK LIMITS AND WALLET BALANCE')
+            :ready
+              ?(state.lang==='ru'?'Проверки пройдены. Выберите Live в настройках; торговля не активируется автоматически.':'Preflight passed. Select Live in settings; trading is not armed automatically.')
+              :(state.lang==='ru'?'Live заблокирован: смотри условия ниже.':'Live is locked: review the checks below.');
         liveSummary.classList.toggle('is-ready',ready);
+        const modeLine=dashNode('p','zs-live-mode-line',
+          (state.lang==='ru'?'РЕЖИМ: ':'MODE: ')+(liveSelected?'LIVE':'PAPER')+
+          ' · '+(enabled&&armed?(state.lang==='ru'?'ОРДЕРА РАЗРЕШЕНЫ':'ORDERS ENABLED'):(state.lang==='ru'?'ОРДЕРА ВЫКЛЮЧЕНЫ':'ORDERS DISABLED')));
+        liveRows.prepend(modeLine);
       };
       const loadLiveStatus=async()=>{
         liveRefresh.disabled=true;
@@ -208,14 +220,14 @@
           const liveResponse=await fetch(AUTH_API+'/api/sniper/live-status',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
           const liveData=await liveResponse.json().catch(()=>({}));
           if(!liveResponse.ok)throw new Error(liveData.error||('Live status HTTP '+liveResponse.status));
-          renderLiveStatus(liveData.liveExecutionStatus||{});
+          renderLiveStatus(liveData.liveExecutionStatus||{},liveData);
         }catch(error){
           liveRows.replaceChildren();
           liveSummary.textContent=(state.lang==='ru'?'Ошибка проверки: ':'Status check failed: ')+(error&&error.message?error.message:'network unavailable');
         }finally{liveRefresh.disabled=false;}
       };
       liveRefresh.addEventListener('click',loadLiveStatus);
-      renderLiveStatus(data.trading&&data.trading.liveExecutionStatus||{});
+      renderLiveStatus(data.trading&&data.trading.liveExecutionStatus||{},data.trading||{});
       loadLiveStatus();
       if(data.trading&&data.trading.mode==='paper'){
         const settings=data.trading;
