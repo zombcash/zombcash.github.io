@@ -536,7 +536,14 @@
       const candidateResponse=await fetch(AUTH_API+'/api/sniper/candidates?source='+encodeURIComponent(state.source)+'&limit=40',{cache:'no-store'});
       if(!candidateResponse.ok)throw new Error('candidate source '+candidateResponse.status);
       const candidateData=await candidateResponse.json();
-      const feed=candidateData.feed||{};
+      // The candidates endpoint is not the feed-health endpoint. Read the shared
+      // launch monitor status separately so Shrine remains a valid live trade source.
+      let liveFeed={};
+      try{
+        const statusResponse=await fetch(AUTH_API+'/api/sniper/launches?limit=1',{cache:'no-store'});
+        if(statusResponse.ok){const statusData=await statusResponse.json();liveFeed=statusData.feed||{};}
+      }catch(_){}
+      const feed={...(candidateData.feed||{}),...liveFeed};
       state.feed={...state.feed,...feed};
       state.candidates=(Array.isArray(candidateData.candidates)?candidateData.candidates:[]).map(item=>{
         const address=String(item.mint||'');
