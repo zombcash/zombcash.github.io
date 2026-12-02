@@ -830,13 +830,17 @@
     const sessionStart=Number(terminal.startedAt)||0;
     const closed=state.positions.filter(p=>p.status==='closed'&&(!sessionStart||Number(p.closedAt||p.openedAt||0)>=sessionStart));
     const realized=closed.reduce((a,p)=>a+(Number(p.netPnl)||0),0);
+    // Keep the live P/L display account-wide, but the session curve must not
+    // import unrealized P/L from positions opened before this session began.
+    const sessionOpen=open.filter(p=>!sessionStart||Number(p.openedAt||0)>=sessionStart);
     const unrealized=open.reduce((a,p)=>a+(Number(p.netPnl)||0),0);
+    const sessionUnrealized=sessionOpen.reduce((a,p)=>a+(Number(p.netPnl)||0),0);
     const baseline=Math.max(0.000001,Number(terminal.sessionStartCapital)||Number(terminal.capital)||10);
-    const equity=baseline+realized+unrealized;
+    const equity=baseline+realized+sessionUnrealized;
     terminal.equityHistory=Array.isArray(terminal.equityHistory)?terminal.equityHistory:[];
     const now=Date.now(),last=terminal.equityHistory[terminal.equityHistory.length-1];
     if(!last||now-Number(last.at)>=5000){terminal.equityHistory.push({at:now,value:equity});terminal.equityHistory=terminal.equityHistory.slice(-180);saveTerminal();}
-    return {baseline,equity,realized,unrealized,open};
+    return {baseline,equity,realized,unrealized,sessionUnrealized,open};
   }
   function renderStats(){
     const host=$('zs-kpis');if(!host)return;
