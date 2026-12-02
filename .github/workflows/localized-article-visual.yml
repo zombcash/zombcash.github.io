@@ -123,8 +123,10 @@ jobs:
       - name: Test localized article pages and all nine Field Manual landing pages
         run: node tests/localized-article-visual.cjs
       - name: Test Zombie Sniper Help in all nine languages and responsive layouts
+        if: always()
         run: node tests/sniper-help-i18n.cjs
       - name: Test compact Zombie Sniper dashboard across desktop and mobile viewports
+        if: always()
         run: node tests/sniper-compact-layout.cjs
       - name: Upload screenshots and diagnostics
         if: always()
