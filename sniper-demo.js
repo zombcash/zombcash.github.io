@@ -879,7 +879,7 @@
     terminal.logs.slice(0,12).forEach(e=>{const row=dashNode('div','zs-logrow');row.append(dashNode('time','',new Date(e.at).toLocaleTimeString()),dashNode('b','zs-logkind',e.kind),dashNode('strong','',e.symbol),dashNode('span','',e.detailKey?eventText(e.detailKey,e.detailArgs):localizeLegacyLog(e.detail)));host.append(row);});
   }
   function renderDashboardState(){
-    const feedReady=!!(state.feed&&state.feed.pumpdevConnected);const btn=$('zs-auto-toggle');if(btn){btn.classList.toggle('is-on',!!terminal.auto&&feedReady);btn.textContent=terminal.auto&&!feedReady?uiText('waitingPumpDev'):(terminal.auto&&feedReady?dcopy().armed:dcopy().paused);if(terminal.auto&&!feedReady)btn.title=uiText('waitingPumpDevLong');else btn.removeAttribute('title');}
+    const feedReady=!!(state.feed&&state.feed.pumpdevConnected);const btn=$('zs-auto-toggle');if(btn){btn.classList.toggle('is-on',!!terminal.auto);btn.textContent=terminal.auto?dcopy().pause:dcopy().start;btn.title=terminal.auto?'Pause automatic paper trading':'Start automatic paper trading';btn.setAttribute('aria-pressed',String(!!terminal.auto));}const feedIndicator=$('zs-feed-indicator');if(feedIndicator){feedIndicator.classList.toggle('is-ready',feedReady);feedIndicator.classList.toggle('is-waiting',!feedReady);feedIndicator.textContent=feedReady?(state.lang==='ru'?'ТОРГОВЫЙ ПОТОК PUMPDEV ПОДКЛЮЧЁН':'PUMPDEV TRADE FEED CONNECTED'):(state.lang==='ru'?'НЕТ ТОРГОВЫХ СОБЫТИЙ PUMPDEV · ДЕМО ВКЛЮЧЕНО':'NO PUMPDEV TRADE EVENTS · DEMO IS ON');}
     const nav=document.querySelectorAll('[data-zs-nav]');nav.forEach(b=>{const i=Number(b.dataset.zsNav);if(dcopy().nav[i])b.textContent=dcopy().nav[i];else if(i===5)b.textContent=walletText('nav');});
     const root=$('zombie-sniper-demo');
     const activeTab=root&&root.dataset.activeTab;
@@ -1101,7 +1101,7 @@
     .zs-portrait:after{background:linear-gradient(90deg,#0b100ef0 0%,#0b100e5c 58%,#0b100e15),linear-gradient(0deg,#0b100ebd,transparent 68%)!important}
     .zs-portrait b{font-size:13px!important;letter-spacing:.17em!important;text-shadow:0 2px 9px #000}
     .zs-core{width:min(100%,160px)!important;min-height:132px!important;border:1px solid #a5bd9b!important;box-shadow:0 0 25px #8dbb7833,inset 0 0 30px #c2d1bd1c!important}
-    .zs-toggle{min-height:44px!important;box-shadow:0 0 18px #9dbd8d20,inset 0 1px #ffffff24}
+    .zs-toggle{min-height:44px!important;box-shadow:0 0 18px #9dbd8d20,inset 0 1px #ffffff24}.zs-feed-indicator{min-height:25px;padding:5px 7px;border:1px solid #806c4a;border-radius:4px;background:#302719;color:#f0c98b;text-align:center;font-size:9px;font-weight:800;letter-spacing:.035em;line-height:1.35}.zs-feed-indicator.is-ready{border-color:#688d68;background:#17291b;color:#b8e3ae}
     .zs-kpi{background:linear-gradient(135deg,#202e24,#111914)!important;border-color:#657b68!important}
     .zs-kpi strong{text-shadow:0 0 14px #b2d69a20}
     .zs-right{background:linear-gradient(145deg,#18231d,#0b110e)!important}
@@ -1327,12 +1327,12 @@
     const portrait=dashNode('div','zs-portrait');const pic=dashNode('img','');pic.src='/assets/zombcash-survivor-640.avif';pic.alt='ZombieCash anime survivor heroine';portrait.append(pic,dashNode('b','','$ZOMBCASH SURVIVOR'));
     const core=dashNode('div','zs-core');const coreText=dashNode('div','');coreText.append(dashNode('strong','', '◉'),dashNode('strong','',dcopy().autoCore),dashNode('span','', 'PAPER ENGINE'));core.append(coreText);
     const toggle=dashNode('button','zs-toggle',dcopy().paused);toggle.id='zs-auto-toggle';toggle.type='button';toggle.addEventListener('click',async()=>{if(terminal.auto){if(!await setServerPaperEnabled(false))return;terminal.auto=false;terminal.stoppedAt=Date.now();saveTerminal();renderDashboardState();logEvent('PAUSED','SYSTEM','','paused');}else showLaunchConfirm();});
-    const uptime=dashNode('div','zs-runtime-indicator');uptime.id='zs-runtime-indicator';uptime.setAttribute('role','status');
+    const uptime=dashNode('div','zs-runtime-indicator');uptime.id='zs-runtime-indicator';uptime.setAttribute('role','status');const feedIndicator=dashNode('div','zs-feed-indicator');feedIndicator.id='zs-feed-indicator';feedIndicator.setAttribute('role','status');
     const statsPanel=dashNode('div','zs-stats-extra zs-tab-hidden');statsPanel.id='zs-stats-extra';
     const statsHeading=dashNode('h3','',uiText('statsHeading'));statsHeading.id='zs-stats-heading';
     const statsGrid=dashNode('div','zs-stat-grid');statsGrid.id='zs-stat-grid';statsPanel.append(statsHeading,statsGrid);
     const centerSummary=dashNode('div','zs-center-summary');centerSummary.id='zs-center-summary';const chartPanel=dashNode('div','zs-chart-panel');const chartHead=dashNode('div','zs-chart-head');const chartTitle=dashNode('h3','',uiText('equityCurve'));chartTitle.id='zs-chart-title';chartHead.append(chartTitle,dashNode('span','zs-chart-range',uiText('sinceStart')));chartPanel.append(chartHead,dashNode('small','zs-equity-caption',''));const chart=dashNode('div','zs-chart');chart.id='zs-main-chart';chartPanel.append(chart);
-    center.append(portrait,core,toggle,uptime,centerSummary,chartPanel,statsPanel);
+    center.append(portrait,core,toggle,uptime,feedIndicator,centerSummary,chartPanel,statsPanel);
     const right=dashNode('section','zs-panel zs-right');const rightTitle=dashNode('h3','',dcopy().active);rightTitle.id='zs-right-title';right.append(rightTitle);const posSection=dashNode('div','zs-position-section');const posWrap=dashNode('div','zs-positions');posWrap.id='zs-positions-wrap';if(positions){positions.classList.add('zs-positions-inner');posWrap.append(positions);}posSection.append(posWrap);right.append(posSection);
     const launchPanel=dashNode('section','zs-panel zs-launch-panel');const launchTitle=dashNode('h3','',dcopy().launches);launchTitle.id='zs-launch-title';launchPanel.append(launchTitle);const toolbar=dashNode('div','sniper-toolbar zs-feed-toolbar');toolbar.style.cssText='display:grid!important;grid-template-columns:minmax(0,1.15fr) max-content max-content minmax(0,1fr)!important;grid-template-rows:auto auto!important;align-items:center;gap:8px 10px!important;margin:0 0 8px!important;padding:0 0 7px!important;min-height:0!important;height:auto!important;max-height:none!important;overflow:visible!important;flex:0 0 auto!important;width:100%;box-sizing:border-box;';
     const sourceSelect=dashNode('select','zs-source-select');sourceSelect.setAttribute('aria-label','Candidate source');
