@@ -76,11 +76,11 @@
   function readStore(){
     try {
       const value = JSON.parse(localStorage.getItem(storageKey()) || '{}');
-      state.positions = Array.isArray(value.positions) ? value.positions.slice(0,50).map(p=>({...p,_ownerTelegramId:telegramId()||'guest'})) : [];
+      state.positions = Array.isArray(value.positions) ? value.positions.slice(0,5000).map(p=>({...p,_ownerTelegramId:telegramId()||'guest'})) : [];
     } catch (_) { state.positions = []; }
   }
   function saveStore(){
-    try { localStorage.setItem(storageKey(), JSON.stringify({positions:state.positions.slice(0,50),savedAt:Date.now()})); } catch (_) {}
+    try { localStorage.setItem(storageKey(), JSON.stringify({positions:state.positions.slice(0,5000),savedAt:Date.now()})); } catch (_) {}
   }
   function updateSyncStatus(key){state.syncStatusKey=key;const node=document.querySelector('.sniper-demo [data-sniper-i18n="saved"]');if(node)node.textContent=t(key);}
   function makeUuid(){if(window.crypto&&typeof window.crypto.randomUUID==='function')return window.crypto.randomUUID();return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==='x'?r:(r&3|8)).toString(16);});}
@@ -362,7 +362,7 @@
       const local=state.positions.slice();
       const merged=new Map(local.map(p=>[String(p.id),p]));
       remote.forEach(p=>merged.set(String(p.id),p));
-      state.positions=Array.from(merged.values()).sort((a,b)=>Number(b.openedAt||0)-Number(a.openedAt||0)).slice(0,50);
+      state.positions=Array.from(merged.values()).sort((a,b)=>Number(b.openedAt||0)-Number(a.openedAt||0)).slice(0,5000);
       saveStore();renderPositions();
       const remoteIds=new Set(remote.map(p=>String(p.id)));
       for(const p of state.positions){if(!remoteIds.has(String(p.id)))await persistPosition(p);}
