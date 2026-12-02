@@ -358,14 +358,11 @@
       if(!response.ok){updateSyncStatus('syncError');return;}
       const data=await response.json();
       if(revision!==state.historyRevision||telegramId()!==accountId||authToken()!==token)return;
+      // The authenticated server list is authoritative. Never re-upload local-only
+      // rows here: they may have been deliberately deleted by the Clear History action.
       const remote=Array.isArray(data.positions)?data.positions.map(mapServerPosition):[];
-      const local=state.positions.slice();
-      const merged=new Map(local.map(p=>[String(p.id),p]));
-      remote.forEach(p=>merged.set(String(p.id),p));
-      state.positions=Array.from(merged.values()).sort((a,b)=>Number(b.openedAt||0)-Number(a.openedAt||0)).slice(0,5000);
+      state.positions=remote.sort((a,b)=>Number(b.openedAt||0)-Number(a.openedAt||0)).slice(0,5000);
       saveStore();renderPositions();
-      const remoteIds=new Set(remote.map(p=>String(p.id)));
-      for(const p of state.positions){if(!remoteIds.has(String(p.id)))await persistPosition(p);}
       updateSyncStatus('synced');
       refreshWalletInfo();
     }catch(_){if(telegramId()===accountId&&authToken()===token)updateSyncStatus('syncError');}
