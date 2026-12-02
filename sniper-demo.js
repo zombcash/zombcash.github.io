@@ -62,6 +62,7 @@
   };
 
   const $ = id => document.getElementById(id);
+  function tradeFeedReady(feed=state.feed){return !!(feed&&(feed.pumpdevConnected||feed.shrineTradeConnected||feed.pumpportalTradeConnected));}
   const state = { lang:'en', candidates:[], positions:[], timer:null, positionTimer:null, busy:false, syncStatusKey:'saved', historyRevision:0, source:'all', requireSocials:true, excludeMayhem:false, nameQuery:'', creatorFilter:'any', feed:{connected:false,pumpdevEnabled:false,pumpdevConnected:false,pumpdevStatus:'unknown',paperEngineEnabled:false,paperEngineStatus:'waiting_for_trade_data_source'} };
   let activeStorageKey = '';
   function detectLang(){
@@ -545,13 +546,13 @@
         const source=item.source||'community';
         return {...item,address,name:item.name||'Unknown',symbol:item.symbol||'TOKEN',
           priceNative:curvePrice,liquidityUsd:Number(item.liquidityUsd)||0,eventAt,
-          firstMinute,source,tradeStreamingEnabled:!!feed.tradeStreamingEnabled,
+          firstMinute,source,tradeStreamingEnabled:!!(feed.tradeStreamingEnabled||tradeFeedReady(feed)),
           creatorHistoryStatus:item.creatorHistoryStatus||'unknown'};
       }).filter(item=>item.address&&item.address!==OFFICIAL_MINT);
-      const tradeReady=!!feed.pumpdevConnected;
+      const tradeReady=tradeFeedReady(feed);
       const visibleSources=[...new Set(state.candidates.flatMap(x=>x.sources||[x.source]))];
       $('sniper-feed-status').textContent=uiText('sources')+(visibleSources.join(' · ')||'—')+
-        (tradeReady?' · PUMPDEV TRADE STREAM READY':' · PAPER FEED — LIVE TRADE STREAM NOT CONNECTED');
+        (tradeReady?' · TRADE STREAM READY':' · PAPER FEED — WAITING FOR TRADE STREAM');
       renderDashboardState();
     }catch(error){
       state.candidates=[];
@@ -879,7 +880,7 @@
     terminal.logs.slice(0,12).forEach(e=>{const row=dashNode('div','zs-logrow');row.append(dashNode('time','',new Date(e.at).toLocaleTimeString()),dashNode('b','zs-logkind',e.kind),dashNode('strong','',e.symbol),dashNode('span','',e.detailKey?eventText(e.detailKey,e.detailArgs):localizeLegacyLog(e.detail)));host.append(row);});
   }
   function renderDashboardState(){
-    const feedReady=!!(state.feed&&state.feed.pumpdevConnected);const btn=$('zs-auto-toggle');if(btn){btn.classList.toggle('is-on',!!terminal.auto);btn.textContent=terminal.auto?dcopy().pause:dcopy().start;btn.title=terminal.auto?'Pause automatic paper trading':'Start automatic paper trading';btn.setAttribute('aria-pressed',String(!!terminal.auto));}const feedIndicator=$('zs-feed-indicator');if(feedIndicator){feedIndicator.classList.toggle('is-ready',feedReady);feedIndicator.classList.toggle('is-waiting',!feedReady);feedIndicator.textContent=feedReady?(state.lang==='ru'?'ТОРГОВЫЙ ПОТОК PUMPDEV ПОДКЛЮЧЁН':'PUMPDEV TRADE FEED CONNECTED'):(state.lang==='ru'?'НЕТ ТОРГОВЫХ СОБЫТИЙ PUMPDEV · ДЕМО ВКЛЮЧЕНО':'NO PUMPDEV TRADE EVENTS · DEMO IS ON');}
+    const feedReady=tradeFeedReady(state.feed);const btn=$('zs-auto-toggle');if(btn){btn.classList.toggle('is-on',!!terminal.auto);btn.textContent=terminal.auto?dcopy().pause:dcopy().start;btn.title=terminal.auto?'Pause automatic paper trading':'Start automatic paper trading';btn.setAttribute('aria-pressed',String(!!terminal.auto));}const feedIndicator=$('zs-feed-indicator');if(feedIndicator){feedIndicator.classList.toggle('is-ready',feedReady);feedIndicator.classList.toggle('is-waiting',!feedReady);feedIndicator.textContent=feedReady?(state.lang==='ru'?'ТОРГОВЫЙ ПОТОК PUMPDEV / SHRINE ПОДКЛЮЧЁН':'PUMPDEV TRADE FEED CONNECTED'):(state.lang==='ru'?'НЕТ ПОДКЛЮЧЁННОГО ПОТОКА PUMPDEV / SHRINE · ДЕМО ВКЛЮЧЕНО':'NO PUMPDEV TRADE EVENTS · DEMO IS ON');}
     const nav=document.querySelectorAll('[data-zs-nav]');nav.forEach(b=>{const i=Number(b.dataset.zsNav);if(dcopy().nav[i])b.textContent=dcopy().nav[i];else if(i===5)b.textContent=walletText('nav');});
     const root=$('zombie-sniper-demo');
     const activeTab=root&&root.dataset.activeTab;
@@ -904,7 +905,7 @@
     if(!terminal.auto)return; // Paper demo may hold multiple positions; virtual capital remains the only sizing limit.
     const now=Date.now();
     const item=state.candidates.find(c=>{
-      if(!['pumpdev','pumpportal'].includes(c.source)||(state.source!=='all'&&!['pumpdev','pumpportal'].includes(state.source))||!state.feed.pumpdevConnected||!(c.priceNative>0)||terminal.seen.includes(c.address))return false;
+      if(!['pumpdev','pumpportal'].includes(c.source)||(state.source!=='all'&&!['pumpdev','pumpportal'].includes(state.source))||!tradeFeedReady(state.feed)||!(c.priceNative>0)||terminal.seen.includes(c.address))return false;
       if(state.requireSocials&&c.hasSocials!==true)return false;
       const q=String(state.nameQuery||'').trim().toLowerCase();
       if(q&&!(String(c.name||'')+' '+String(c.symbol||'')).toLowerCase().includes(q))return false;
@@ -936,7 +937,7 @@
     if(errors.length){window.alert('Нельзя запустить:\n'+errors.join('\n'));return;}
     const c=START_CONFIRM_COPY[state.lang]||START_CONFIRM_COPY.en;
     const rows=[{text:c[1]+': '+n('sniper-capital')+' SOL'},{text:c[2]+': '+n('sniper-size')+' SOL'},{text:c[3]+': +'+n('sniper-target')+'%'},{text:c[4]+': -'+n('sniper-stop')+'%'},{text:c[5]+': '+n('sniper-dex')+'%'},{text:c[6]+': '+n('sniper-slip')+'%'},{text:c[7]+': '+n('sniper-network')+' / '+n('sniper-priority')+' SOL'}];
-    if(!state.feed.pumpdevConnected)rows.push({text:uiText('waitingPumpDevLong'),warn:true});
+    if(!tradeFeedReady(state.feed))rows.push({text:state.lang==='ru'?'Автодемо ожидает подключения торгового потока PumpDev или Shrine.':'Auto demo is waiting for the PumpDev or Shrine trade feed.',warn:true});
     if(n('sniper-slip')>5)rows.push({text:'⚠ '+c[8],warn:true});
     if(n('sniper-dex')>2)rows.push({text:'⚠ '+c[9],warn:true});
     if(n('sniper-size')>0.05)rows.push({text:'⚠ '+c[10],warn:true});
