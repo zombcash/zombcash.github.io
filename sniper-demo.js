@@ -1423,12 +1423,90 @@
     [['any','anyDev'],['first','firstSeen'],['repeat','repeatDev']].forEach(([v,key])=>{const option=document.createElement('option');option.value=v;option.textContent=uiText(key);creatorSelect.append(option);});
     creatorSelect.value=state.creatorFilter;creatorSelect.addEventListener('change',()=>{state.creatorFilter=creatorSelect.value;renderCandidates();if(terminal.auto&&authToken())setServerPaperEnabled(true);});
     const toolbarSecondary=dashNode('div','zs-toolbar-secondary');toolbarSecondary.style.cssText='grid-column:1/-1!important;grid-row:2!important;display:grid!important;grid-template-columns:minmax(110px,1fr) auto minmax(0,1.2fr)!important;align-items:center;gap:8px!important;min-width:0;width:100%;';creatorSelect.style.width='100%';if(status){status.style.minWidth='0';status.style.overflowWrap='anywhere';}toolbarSecondary.append(creatorSelect);if(refresh)toolbarSecondary.append(refresh);if(status)toolbarSecondary.append(status);sourceSelect.style.gridColumn='1';socialsLabel.style.gridColumn='2';mayhemLabel.style.gridColumn='3';nameFilter.style.gridColumn='4';toolbar.append(sourceSelect,socialsLabel,mayhemLabel,nameFilter,toolbarSecondary);launchPanel.append(toolbar);const launchWrap=dashNode('div','zs-launches');if(candidates)launchWrap.append(candidates);launchPanel.append(launchWrap);
-    right.append(launchPanel);layout.append(left,center,right);
+    const boostPanel=dashNode('section','zs-panel zs-boost-paper');
+    boostPanel.id='zs-boost-paper-panel';
+    const boostHeading=dashNode('h3','', 'BOOST MONITOR · PAPER HUNTER');
+    const boostDescription=dashNode('p','zs-foot','Independent DexScreener momentum strategy. Paper only — no wallet signing or real orders.');
+    const boostEnabledLabel=dashNode('label','zs-filter-label');
+    const boostEnabled=dashNode('input','');boostEnabled.type='checkbox';boostEnabled.id='zs-boost-enabled';
+    boostEnabledLabel.append(boostEnabled,dashNode('span','','ENABLE BOOST PAPER'));
+    const boostFields=dashNode('div','zs-boost-fields');
+    const boostField=(id,label,value,min,max,step)=>{
+      const wrap=dashNode('label','zs-boost-field');wrap.append(dashNode('span','',label));
+      const input=dashNode('input','');input.type='number';input.id=id;input.value=String(value);input.min=String(min);input.max=String(max);input.step=String(step);wrap.append(input);boostFields.append(wrap);return input;
+    };
+    boostField('zs-boost-size','BUY SIZE (SOL)',0.02,0.001,1000,0.001);
+    boostField('zs-boost-max-open','MAX OPEN',2,1,20,1);
+    boostField('zs-boost-tp','TAKE PROFIT (%)',12,0.1,500,0.1);
+    boostField('zs-boost-sl','STOP LOSS (%)',15,0.1,100,0.1);
+    boostField('zs-boost-buys','MIN 5M BUYS',4,1,100,1);
+    const boostSave=dashNode('button','sniper-action','SAVE BOOST PAPER SETTINGS');boostSave.type='button';
+    const boostStatus=dashNode('p','zs-foot','Loading Boost Paper settings…');boostStatus.id='zs-boost-status';
+    const boostPositions=dashNode('div','zs-boost-positions');boostPositions.id='zs-boost-positions';
+    boostSave.addEventListener('click',async()=>{
+      const token=authToken();if(!token){boostStatus.textContent='Log in with Telegram to configure Boost Paper.';return;}
+      boostSave.disabled=true;boostStatus.textContent='Saving…';
+      try{
+        const response=await fetch(AUTH_API+'/api/sniper/boost-paper/settings',{method:'POST',
+          headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
+          body:JSON.stringify({enabled:boostEnabled.checked,buy_amount_sol:Number($('zs-boost-size').value),
+            max_open_positions:Number($('zs-boost-max-open').value),take_profit_pct:Number($('zs-boost-tp').value),
+            stop_loss_pct:Number($('zs-boost-sl').value),min_buy_count:Number($('zs-boost-buys').value)}),cache:'no-store'});
+        const data=await response.json().catch(()=>({}));
+        if(!response.ok||data.ok!==true)throw new Error(data.error||'Could not save settings');
+        boostStatus.textContent=data.settings.enabled?'BOOST PAPER ACTIVE · PAPER ONLY':'BOOST PAPER PAUSED';
+        await loadBoostPaperPositions();
+      }catch(error){boostStatus.textContent=String(error.message||error);}
+      finally{boostSave.disabled=false;}
+    });
+    async function loadBoostPaperPositions(){
+      const token=authToken();if(!token){boostPositions.textContent='Sign in to view Boost Paper positions.';return;}
+      try{
+        const response=await fetch(AUTH_API+'/api/sniper/boost-paper',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
+        const data=await response.json();if(!response.ok||data.ok!==true)throw new Error('Positions unavailable');
+        const rows=Array.isArray(data.positions)?data.positions:[];
+        const open=rows.filter(x=>x.status==='open'),closed=rows.filter(x=>x.status==='closed');
+        boostPositions.replaceChildren();
+        boostPositions.append(dashNode('p','zs-foot',open.length+' OPEN · '+closed.length+' CLOSED'));
+        rows.slice(0,8).forEach(p=>{
+          const line=dashNode('div','zs-boost-position');
+          const pnl=Number(p.net_pnl_sol)||0;
+          line.textContent=String(p.token_symbol||'TOKEN')+' · '+String(p.status).toUpperCase()+' · '+(pnl>=0?'+':'')+pnl.toFixed(5)+' SOL';
+          boostPositions.append(line);
+        });
+      }catch(_){boostPositions.textContent='Could not load Boost Paper positions.';}
+    }
+    async function loadBoostPaperSettings(){
+      const token=authToken();if(!token){boostStatus.textContent='Log in with Telegram to configure the independent Paper strategy.';return;}
+      try{
+        const response=await fetch(AUTH_API+'/api/sniper/boost-paper/settings',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
+        const data=await response.json();if(!response.ok||data.ok!==true)throw new Error('Settings unavailable');
+        const v=data.settings||{};
+        boostEnabled.checked=!!v.enabled;
+        $('zs-boost-size').value=String(v.buy_amount_sol??0.02);
+        $('zs-boost-max-open').value=String(v.max_open_positions??2);
+        $('zs-boost-tp').value=String(v.take_profit_pct??12);
+        $('zs-boost-sl').value=String(v.stop_loss_pct??15);
+        $('zs-boost-buys').value=String(v.min_buy_count??4);
+        boostStatus.textContent=v.enabled?'BOOST PAPER ACTIVE · PAPER ONLY':'BOOST PAPER PAUSED';
+        await loadBoostPaperPositions();
+      }catch(error){boostStatus.textContent=String(error.message||error);}
+    }
+    boostPanel.append(boostHeading,boostDescription,boostEnabledLabel,boostFields,boostSave,boostStatus,boostPositions);
+    right.append(launchPanel,boostPanel);layout.append(left,center,right);
+    loadBoostPaperSettings();
+    if(!window.__zsBoostPaperRefresh){window.__zsBoostPaperRefresh=window.setInterval(loadBoostPaperPositions,30000);}
     const journal=dashNode('section','zs-panel');journal.id='zs-journal-panel';const logTitle=dashNode('h3','',dcopy().journal);logTitle.id='zs-log-title';journal.append(logTitle);const log=dashNode('div','zs-log');log.id='zs-log';journal.append(log);
     const clearBar=dashNode('div','sniper-toolbar');if(clear)clearBar.append(clear);journal.append(clearBar);
     const foot=dashNode('p','zs-foot',dcopy().hint+' '+t('source'));
     const helpPanel=dashNode('section','zs-panel zs-help zs-tab-hidden');helpPanel.id='zs-help-panel';
     style.textContent += `
+      .zs-boost-paper{min-width:0}
+      .zs-boost-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0}
+      .zs-boost-field{display:grid;gap:4px;color:#c5d3ba;font-size:10px;font-weight:700;letter-spacing:.06em}
+      .zs-boost-field input{width:100%;min-width:0;box-sizing:border-box;padding:8px;background:#101713;border:1px solid #465449;color:#f0f3e9;border-radius:4px}
+      .zs-boost-positions{display:grid;gap:5px;margin-top:10px}
+      .zs-boost-position{padding:7px 9px;border:1px solid #35443a;background:#111a14;color:#dce6d7;font:11px/1.5 monospace}
       .zs-help{min-height:0;overflow:auto!important;padding:clamp(14px,2vw,24px)!important}
       .zs-help-heading{margin:0 0 12px!important;font-size:clamp(16px,1.5vw,21px)!important;letter-spacing:.1em;color:#e2e9df}
       .zs-help-notice{margin:0 0 16px;padding:13px 16px;border:1px solid #8c9a7b;border-left:4px solid #b3c39f;border-radius:4px;background:linear-gradient(100deg,#303a30,#1b241e);color:#f0f3e9;font-size:13px;line-height:1.65;font-weight:650}
