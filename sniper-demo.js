@@ -1314,7 +1314,7 @@
     addVirtualField(fieldHost,'sniper-idle-timeout',uiText('idleTimeout'),15,300,5,terminal.idleTimeout||60);
     addVirtualField(fieldHost,'sniper-min-move',uiText('minMove'),0.05,2,0.05,terminal.minMovePct||0.2);
     addVirtualField(fieldHost,'sniper-min-buys',uiText('minBuys'),1,30,1,terminal.minBuyCount||3);
-    addVirtualField(fieldHost,'sniper-max-daily-loss',uiText('maxDailyLoss'),0,1000,0.01,terminal.maxDailyLossSol??1,false);
+    addVirtualField(fieldHost,'sniper-max-daily-loss',uiText('maxDailyLoss'),0,1000,0.01,Math.max(0,Math.min(1000,Number(terminal.maxDailyLossSol??1)||0)));
     const maxOpenField=addVirtualField(fieldHost,'sniper-max-open',uiText('maxOpen'),1,20,1,Number.isFinite(Number(terminal.maxOpenPositions))?Number(terminal.maxOpenPositions):4);
     const maxOpenInput=$('sniper-max-open');
     if(maxOpenInput){
