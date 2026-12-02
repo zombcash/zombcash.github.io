@@ -1610,6 +1610,10 @@
 
   function init(){
     readStore();activeStorageKey=storageKey();detectLang();buildDashboard();translate();
+    // Load the authenticated account mode on page entry, not only after the
+    // user manually opens the Wallet tab. Live accounts must never land on
+    // the Paper demo dashboard by default.
+    if(authToken())refreshWalletInfo();
     $('sniper-refresh').addEventListener('click',()=>refreshFeed(true));
     $('sniper-clear').addEventListener('click',async()=>{
       const button=$('sniper-clear');
