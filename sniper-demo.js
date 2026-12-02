@@ -432,7 +432,6 @@
     host.replaceChildren();
     const visible = state.candidates.filter(item=>{
       if(state.requireSocials && item.hasSocials!==true)return false;
-      if(state.excludeMayhem && item.isMayhem!==true)return true;
       if(state.excludeMayhem && item.isMayhem===true)return false;
       const q=String(state.nameQuery||'').trim().toLowerCase();
       if(q && !(String(item.name||'')+' '+String(item.symbol||'')).toLowerCase().includes(q))return false;
