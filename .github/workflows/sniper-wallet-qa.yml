@@ -1,0 +1,61 @@
+name: Zombie Sniper wallet and dashboard QA
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/sniper-wallet-qa.yml'
+      - 'sniper-demo.js'
+      - 'tests/sniper-help-i18n.cjs'
+      - 'tests/sniper-compact-layout.cjs'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/sniper-wallet-qa.yml'
+      - 'sniper-demo.js'
+      - 'tests/sniper-help-i18n.cjs'
+      - 'tests/sniper-compact-layout.cjs'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sniper-wallet-qa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sniper-qa:
+    runs-on: ubuntu-latest
+    env:
+      SITE_URL: http://127.0.0.1:4173/
+    timeout-minutes: 20
+    steps:
+      - name: Check out site
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Validate Sniper scripts
+        run: |
+          node --check sniper-demo.js
+          node --check tests/sniper-help-i18n.cjs
+          node --check tests/sniper-compact-layout.cjs
+      - name: Install Playwright and Chromium
+        run: |
+          npm init -y
+          npm install --no-save playwright
+          npx playwright install --with-deps chromium
+      - name: Serve checked-out PR site for deterministic browser QA
+        run: |
+          python3 -m http.server 4173 --bind 127.0.0.1 >/tmp/zombcash-preview.log 2>&1 &
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:4173/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/zombcash-preview.log
+          exit 1
+      - name: Test Zombie Sniper Help in all nine languages and responsive layouts
+        run: node tests/sniper-help-i18n.cjs
+      - name: Test compact Zombie Sniper dashboard across desktop and mobile viewports
+        run: node tests/sniper-compact-layout.cjs
