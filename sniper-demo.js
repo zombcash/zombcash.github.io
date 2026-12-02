@@ -654,11 +654,24 @@
         if(token){
           try{
             const quote=await fetch(AUTH_API+'/api/sniper/trades?mint='+encodeURIComponent(p.address),{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
-            if(quote.ok){const data=await quote.json();price=Number(data.trade&&data.trade.priceSol)||0;}
+            if(quote.ok){
+              const data=await quote.json();
+              const trade=data&&data.trade&&typeof data.trade==='object'?data.trade:{};
+              const observedAt=Number(trade.eventAt)||0;
+              const ageMs=Date.now()-observedAt;
+              const trustedSource=['shrine','pumpdev','pumpportal','helius_standard_ws'].includes(String(trade.source||'').toLowerCase());
+              const fresh=trade.mint===p.address&&trustedSource&&Number.isFinite(ageMs)&&
+                ageMs>=-5000&&ageMs<=120000&&['buy','sell'].includes(String(trade.side||'').toLowerCase());
+              if(fresh)price=Number(trade.priceSol)||0;
+            }
           }catch(_){}
         }
+        // Never relabel an old bonding-curve trade as a current quote. If the
+        // trade tape is quiet, ask DexScreener for a currently indexed SOL pair.
         if(!(price>0)){
-          const pair=await fetchPairs(p.address);if(!pair)continue;price=Number(pair.priceNative);
+          const pair=await fetchPairs(p.address);
+          if(!pair)continue;
+          price=Number(pair.priceNative);
         }
         const now=Date.now();
         if(!Number.isFinite(price)||price<=0)continue;
