@@ -166,6 +166,24 @@
       const response=await fetch(AUTH_API+'/api/sniper/wallet',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
       if(!response.ok){const failure=await response.json().catch(()=>({}));throw new Error(failure.error||('Wallet API HTTP '+response.status));}
       const data=await response.json(),wallet=data.wallet;
+      const liveTrading=data.trading||{};
+      if(String(liveTrading.mode||'paper').toLowerCase()==='live'){
+        const dashboard=document.querySelector('#zombie-sniper-demo');
+        if(dashboard){
+          dashboard.classList.add('zs-live-monitor-only');
+          const demoButton=dashboard.querySelector('.zs-mode-btn:not(.is-locked)');
+          const liveButton=dashboard.querySelector('.zs-mode-btn.is-locked');
+          if(demoButton){demoButton.textContent='PAPER DEMO · OFF';demoButton.classList.remove('is-active');demoButton.disabled=true;demoButton.title='Paper trading is disabled for this account.';demoButton.setAttribute('aria-pressed','false');}
+          if(liveButton){liveButton.textContent=liveTrading.enabled&&liveTrading.liveArmed?'LIVE TRADING · ARMED':'LIVE MODE · PAUSED';liveButton.classList.remove('is-locked');liveButton.classList.add('is-active');liveButton.disabled=true;liveButton.title='Live mode selected. Real orders remain disabled until explicitly armed.';liveButton.setAttribute('aria-pressed','true');}
+          const engine=dashboard.querySelector('.zs-core span');
+          if(engine)engine.textContent='LIVE WALLET MONITOR · EXECUTION PAUSED';
+          const autoButton=dashboard.querySelector('#zs-auto-toggle');
+          if(autoButton){autoButton.disabled=true;autoButton.textContent=state.lang==='ru'?'LIVE ПАУЗА · СДЕЛКИ ВЫКЛЮЧЕНЫ':'LIVE PAUSED · NO ORDERS';autoButton.title='Real trading is intentionally paused. This control cannot start paper or live orders.';}
+          let banner=dashboard.querySelector('.zs-live-account-banner');
+          if(!banner){banner=dashNode('div','zs-live-account-banner');dashboard.querySelector('.zs-head')?.after(banner);}
+          banner.textContent=state.lang==='ru'?'LIVE РЕЖИМ ВЫБРАН · РЕАЛЬНЫЕ ОРДЕРА ОТКЛЮЧЕНЫ · БАЛАНС И МОНИТОРИНГ ДОСТУПНЫ':'LIVE MODE SELECTED · REAL ORDERS DISABLED · WALLET BALANCE AND MONITORING AVAILABLE';
+        }
+      }
       // Read-only Live readiness panel. The dedicated endpoint performs the
       // RPC probe; this UI never arms Live or submits an order.
       const livePanel=dashNode('section','zs-live-readiness');
