@@ -239,7 +239,7 @@
           if(demoButton){demoButton.textContent='PAPER DEMO';demoButton.classList.remove('is-active');demoButton.disabled=false;demoButton.title='Switch to Paper Demo.';demoButton.setAttribute('aria-pressed','false');}
           if(liveButton){liveButton.textContent=liveTrading.enabled&&liveTrading.liveArmed?'LIVE · ARMED':'LIVE MODE · PAUSED';liveButton.classList.add('is-active');liveButton.classList.remove('is-locked');liveButton.disabled=false;liveButton.title='Live wallet mode. Switching here does not arm real orders.';liveButton.setAttribute('aria-pressed','true');}
           const engine=dashboard.querySelector('.zs-core span');
-          if(engine){engine.textContent=state.lang==='ru'?'LIVE МОНИТОР КОШЕЛЬКА · СДЕЛКИ ПРИОСТАНОВЛЕНЫ':'LIVE WALLET MONITOR · EXECUTION PAUSED';engine.classList.add('zs-live-engine-label');}
+          if(engine){engine.textContent=state.lang==='ru'?'LIVE МОНИТОР КОШЕЛЬКА · ПРОВЕРКА СОСТОЯНИЯ':'LIVE WALLET MONITOR · CHECKING STATUS';engine.classList.add('zs-live-engine-label');}
           const core=dashboard.querySelector('.zs-core');
           if(core)core.classList.add('zs-live-monitor-core');
           const autoButton=dashboard.querySelector('#zs-auto-toggle');
@@ -292,6 +292,21 @@
         });
         const ready=!!(status&&status.available===true);
         const liveSelected=mode==='live';
+        const engineLabel=document.querySelector('#zombie-sniper-demo .zs-core span');
+        if(engineLabel){
+          engineLabel.classList.add('zs-live-engine-label');
+          engineLabel.textContent=liveSelected&&enabled&&armed&&ready
+            ?(state.lang==='ru'?'LIVE МОНИТОР КОШЕЛЬКА · ВООРУЖЁН · ОЖИДАНИЕ СИГНАЛА':'LIVE WALLET MONITOR · ARMED · WAITING FOR SIGNAL')
+            :liveSelected&&enabled&&armed
+              ?(state.lang==='ru'?'LIVE МОНИТОР КОШЕЛЬКА · ИСПОЛНЕНИЕ ЗАБЛОКИРОВАНО':'LIVE WALLET MONITOR · EXECUTION BLOCKED')
+              :(state.lang==='ru'?'LIVE МОНИТОР КОШЕЛЬКА · СДЕЛКИ ПРИОСТАНОВЛЕНЫ':'LIVE WALLET MONITOR · EXECUTION PAUSED');
+        }
+        const accountBanner=document.querySelector('#zombie-sniper-demo .zs-live-account-banner');
+        if(accountBanner){
+          accountBanner.textContent=liveSelected&&enabled&&armed&&ready
+            ?(state.lang==='ru'?'LIVE РЕЖИМ · ОРДЕРА ВООРУЖЕНЫ · ОЖИДАНИЕ ПОДХОДЯЩЕГО СИГНАЛА':'LIVE MODE · ORDERS ARMED · WAITING FOR A QUALIFIED SIGNAL')
+            :(state.lang==='ru'?'LIVE РЕЖИМ · РЕАЛЬНЫЕ ОРДЕРА ПРИОСТАНОВЛЕНЫ':'LIVE MODE · REAL ORDERS PAUSED');
+        }
         liveSummary.textContent=liveSelected&&!enabled&&!armed
           ?(state.lang==='ru'?'LIVE РЕЖИМ ВЫБРАН · РЕАЛЬНЫЕ СДЕЛКИ ПРИОСТАНОВЛЕНЫ. Баланс и мониторинг доступны; ордера не отправляются.':'LIVE MODE SELECTED · REAL TRADING PAUSED. Wallet monitoring is available; no orders are sent.')
           :liveSelected&&enabled&&armed
