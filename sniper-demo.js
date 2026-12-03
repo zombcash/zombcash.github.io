@@ -63,7 +63,7 @@
 
   const $ = id => document.getElementById(id);
   function tradeFeedReady(feed=state.feed){return !!(feed&&(feed.pumpdevConnected||feed.shrineTradeConnected||feed.pumpportalTradeConnected));}
-  const state = { tradingMode:'paper', lang:'en', candidates:[], positions:[], timer:null, positionTimer:null, busy:false, syncStatusKey:'saved', historyRevision:0, source:'pumpportal', requireSocials:false, excludeMayhem:false, nameQuery:'', creatorFilter:'any', feed:{connected:false,pumpdevEnabled:false,pumpdevConnected:false,pumpdevStatus:'unknown',paperEngineEnabled:false,paperEngineStatus:'waiting_for_trade_data_source'} };
+  const state = { tradingMode:'paper', liveEnabled:false, lang:'en', candidates:[], positions:[], timer:null, positionTimer:null, busy:false, syncStatusKey:'saved', historyRevision:0, source:'pumpportal', requireSocials:false, excludeMayhem:false, nameQuery:'', creatorFilter:'any', feed:{connected:false,pumpdevEnabled:false,pumpdevConnected:false,pumpdevStatus:'unknown',paperEngineEnabled:false,paperEngineStatus:'waiting_for_trade_data_source'} };
   let activeStorageKey = '';
   function detectLang(){
     const path = location.pathname.split('/').filter(Boolean);
@@ -176,6 +176,28 @@
     });
   }
 
+  async function stopLiveTrading(){
+    const token=authToken();
+    if(!token){window.alert(state.lang==='ru'?'Войдите через Telegram, чтобы остановить Live.':'Sign in with Telegram to stop Live.');return;}
+    const button=$('zs-auto-toggle');
+    if(button){button.disabled=true;button.textContent=state.lang==='ru'?'ОСТАНОВКА LIVE…':'STOPPING LIVE…';}
+    try{
+      const response=await fetch(AUTH_API+'/api/sniper/settings',{
+        method:'POST',
+        headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
+        body:JSON.stringify({enabled:false,mode:'live'}),
+        cache:'no-store'
+      });
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok||result.ok!==true)throw new Error(result.error||('Could not stop Live (HTTP '+response.status+')'));
+      state.liveEnabled=false;
+      window.location.reload();
+    }catch(error){
+      window.alert(error&&error.message?error.message:'Live stop failed.');
+      if(button&&button.isConnected){button.disabled=false;button.textContent=state.lang==='ru'?'LIVE АКТИВЕН · ОСТАНОВИТЬ':'LIVE ACTIVE · STOP';}
+    }
+  }
+
   async function startLiveTrading(){
     const token=authToken();
     if(!token){window.alert(state.lang==='ru'?'Войдите через Telegram перед запуском Live.':'Sign in with Telegram before starting Live.');return;}
@@ -206,7 +228,7 @@
     }catch(error){
       window.alert(error&&error.message?error.message:'Live activation failed.');
     }finally{
-      if(button&&button.isConnected){button.disabled=false;button.textContent=state.lang==='ru'?'ЗАПУСТИТЬ LIVE TRADING':'START LIVE TRADING';}
+      if(button&&button.isConnected){button.disabled=false;button.textContent=state.liveEnabled?(state.lang==='ru'?'LIVE АКТИВЕН · ОСТАНОВИТЬ':'LIVE ACTIVE · STOP'):(state.lang==='ru'?'ЗАПУСТИТЬ LIVE TRADING':'START LIVE TRADING');}
     }
   }
 
@@ -228,6 +250,7 @@
       const data=await response.json(),wallet=data.wallet;
       const liveTrading=data.trading||{};
       state.tradingMode=String(liveTrading.mode||'paper').toLowerCase();
+      state.liveEnabled=state.tradingMode==='live'&&liveTrading.enabled===true&&liveTrading.liveArmed===true;
       if(state.tradingMode==='live'){
         const dashboard=document.querySelector('#zombie-sniper-demo');
         if(dashboard){
@@ -1082,7 +1105,8 @@
     const seenEvents=Number(feed.pumpdevTradeEventsSeen||0)+Number(feed.pumpportalTradeEventsSeen||0)+Number(feed.shrineTradeEventsSeen||0);
     const savedTrades=Number(feed.tradesReceived||0);
     const btn=$('zs-auto-toggle');
-    if(btn){btn.classList.toggle('is-on',!!terminal.auto);btn.textContent=terminal.auto?dcopy().pause:dcopy().start;btn.title=terminal.auto?'Pause automatic paper trading':'Start automatic paper trading';btn.setAttribute('aria-pressed',String(!!terminal.auto));}
+    const isRunning=state.tradingMode==='live'?!!state.liveEnabled:!!terminal.auto;
+    if(btn){btn.classList.toggle('is-on',isRunning);btn.textContent=isRunning?dcopy().pause:dcopy().start;btn.title=isRunning?(state.tradingMode==='live'?'Stop Live trading':'Pause automatic paper trading'):(state.tradingMode==='live'?'Start Live trading':'Start automatic paper trading');btn.setAttribute('aria-pressed',String(isRunning));}
     const feedIndicator=$('zs-feed-indicator');
     if(feedIndicator){
       const feedText=!feedReady
@@ -1566,7 +1590,7 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
     const center=dashNode('section','zs-panel zs-center');center.id='zs-center';const centerTitle=dashNode('h3','',dcopy().autopilot);centerTitle.id='zs-center-title';center.append(centerTitle);
     const portrait=dashNode('div','zs-portrait');const pic=dashNode('img','');pic.src='/assets/zombcash-survivor-640.avif';pic.alt='ZombieCash anime survivor heroine';portrait.append(pic,dashNode('b','','$ZOMBCASH SURVIVOR'));
     const core=dashNode('div','zs-core');const coreText=dashNode('div','');coreText.append(dashNode('strong','', '◉'),dashNode('strong','',dcopy().autoCore),dashNode('span','', 'PAPER ENGINE'));core.append(coreText);
-    const toggle=dashNode('button','zs-toggle',dcopy().paused);toggle.id='zs-auto-toggle';toggle.type='button';toggle.addEventListener('click',async()=>{if(String(state.tradingMode||'paper').toLowerCase()==='live'){await startLiveTrading();return;}if(terminal.auto){if(!await setServerPaperEnabled(false))return;terminal.auto=false;terminal.stoppedAt=Date.now();saveTerminal();renderDashboardState();logEvent('PAUSED','SYSTEM','','paused');}else showLaunchConfirm();});
+    const toggle=dashNode('button','zs-toggle',dcopy().paused);toggle.id='zs-auto-toggle';toggle.type='button';toggle.addEventListener('click',async()=>{if(String(state.tradingMode||'paper').toLowerCase()==='live'){if(state.liveEnabled){await stopLiveTrading();}else{await startLiveTrading();}return;}if(terminal.auto){if(!await setServerPaperEnabled(false))return;terminal.auto=false;terminal.stoppedAt=Date.now();saveTerminal();renderDashboardState();logEvent('PAUSED','SYSTEM','','paused');}else showLaunchConfirm();});
     const uptime=dashNode('div','zs-runtime-indicator');uptime.id='zs-runtime-indicator';uptime.setAttribute('role','status');const feedIndicator=dashNode('div','zs-feed-indicator');feedIndicator.id='zs-feed-indicator';feedIndicator.setAttribute('role','status');
     const statsPanel=dashNode('div','zs-stats-extra zs-tab-hidden');statsPanel.id='zs-stats-extra';
     const statsHeading=dashNode('h3','',uiText('statsHeading'));statsHeading.id='zs-stats-heading';
@@ -1750,11 +1774,11 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
     ['sniper-capital','sniper-size','sniper-target','sniper-stop','sniper-min-move','sniper-idle-timeout','sniper-network','sniper-priority','sniper-dex','sniper-slip','sniper-min-buys','sniper-max-daily-loss','sniper-max-open'].forEach(id=>$(id)?.addEventListener('change',()=>{if(terminal.auto&&authToken())setServerPaperEnabled(true);}));
     refreshFeed(true);if(authToken())syncFromServer();else{updateSyncStatus('loginToSync');updatePositions();if(terminal.auto)setServerPaperEnabled(true);}
     window.addEventListener('pagehide',()=>{if(terminal.auto&&!authToken()){try{fetch(AUTH_API+'/api/sniper/demo-feed',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:false}),keepalive:true});}catch(_){}}});
-    if(terminal.auto&&!Number(terminal.startedAt)){terminal.startedAt=Date.now();saveTerminal();}const updateRuntimeIndicator=()=>{const node=$('zs-runtime-indicator');if(!node)return;const running=!!terminal.auto;const elapsed=running?Math.max(0,Math.floor((Date.now()-(Number(terminal.startedAt)||Date.now()))/1000)):0;const hh=String(Math.floor(elapsed/3600)).padStart(2,'0');const mm=String(Math.floor((elapsed%3600)/60)).padStart(2,'0');const ss=String(elapsed%60).padStart(2,'0');node.classList.toggle('is-running',running);node.classList.toggle('is-offline',!running);node.textContent=(running?uiText('runtimeRunning'):uiText('runtimeStopped'))+'  '+hh+':'+mm+':'+ss;};
+    if(terminal.auto&&!Number(terminal.startedAt)){terminal.startedAt=Date.now();saveTerminal();}const updateRuntimeIndicator=()=>{const node=$('zs-runtime-indicator');if(!node)return;const running=state.tradingMode==='live'?!!state.liveEnabled:!!terminal.auto;const elapsed=running?Math.max(0,Math.floor((Date.now()-(Number(terminal.startedAt)||Date.now()))/1000)):0;const hh=String(Math.floor(elapsed/3600)).padStart(2,'0');const mm=String(Math.floor((elapsed%3600)/60)).padStart(2,'0');const ss=String(elapsed%60).padStart(2,'0');node.classList.toggle('is-running',running);node.classList.toggle('is-offline',!running);node.textContent=(running?uiText('runtimeRunning'):uiText('runtimeStopped'))+'  '+hh+':'+mm+':'+ss;};
     updateRuntimeIndicator();window.setInterval(updateRuntimeIndicator,1000);
-    state.timer=window.setInterval(()=>{checkAccountChange();if(terminal.auto&&!document.hidden)refreshFeed();},15000);
-    state.positionTimer=window.setInterval(()=>{if(terminal.auto&&!document.hidden)refreshResultsNow();},10000);
-    document.addEventListener('visibilitychange',()=>{if(terminal.auto&&!document.hidden){refreshFeed();refreshResultsNow();}});
+    state.timer=window.setInterval(()=>{checkAccountChange();if((state.tradingMode==='live'?state.liveEnabled:terminal.auto)&&!document.hidden)refreshFeed();},15000);
+    state.positionTimer=window.setInterval(()=>{if((state.tradingMode==='live'?state.liveEnabled:terminal.auto)&&!document.hidden)refreshResultsNow();},10000);
+    document.addEventListener('visibilitychange',()=>{if((state.tradingMode==='live'?state.liveEnabled:terminal.auto)&&!document.hidden){refreshFeed();refreshResultsNow();}});
 
     document.addEventListener('zombcash:languagechange',()=>{detectLang();translate();if($('zs-kpis'))renderDashboardState();if($('zs-kpis'))renderHelpPanel();});
     document.addEventListener('zombcash:survivorlogin',()=>{if(!checkAccountChange())syncFromServer();});
