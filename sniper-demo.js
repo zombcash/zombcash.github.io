@@ -499,7 +499,53 @@
           setBaseline.disabled=false;
         }
       });
-      reconciliationRow.append(reconciliationStatus,setBaseline);
+      const scanHistory=dashNode('button','zs-wallet-scan-history',state.lang==='ru'?'СКАНИРОВАТЬ ИСТОРИЮ':'SCAN WALLET HISTORY');
+      scanHistory.type='button';
+      scanHistory.title=state.lang==='ru'?'Проверить следующую часть истории Solana. Сделки не отправляются.':'Scan the next page of Solana wallet history. No trades are sent.';
+      const scanProgress=dashNode('small','zs-wallet-scan-progress',state.lang==='ru'?'Сверка истории не запускалась.':'History scan has not started.');
+      let historyScanRunning=false;
+      scanHistory.addEventListener('click',async()=>{
+        if(historyScanRunning)return;
+        if(!authToken()){scanProgress.textContent=state.lang==='ru'?'Сессия Telegram истекла — войдите снова.':'Telegram session expired — sign in again.';return;}
+        historyScanRunning=true;scanHistory.disabled=true;
+        scanHistory.textContent=state.lang==='ru'?'СКАНИРОВАНИЕ…':'SCANNING…';
+        scanProgress.textContent=state.lang==='ru'?'Получаем архивную историю Helius…':'Fetching Helius archival history…';
+        try{
+          let complete=false, pages=0, total=0;
+          while(pages<4&&!complete){
+            const response=await fetch(AUTH_API+'/api/sniper/wallet/reconciliation/scan',{
+              method:'POST',
+              headers:{'Authorization':'Bearer '+authToken()},
+              cache:'no-store'
+            });
+            const data=await response.json().catch(()=>({}));
+            if(!response.ok||data.ok!==true)throw new Error(data.error||('History scan failed (HTTP '+response.status+')'));
+            pages++;
+            total=Number(data.progress&&data.progress.transactionCount)||total;
+            complete=data.complete===true;
+            const label=complete
+              ?(state.lang==='ru'?'ИСТОРИЯ СВЕРЕНА':'HISTORY RECONCILED')
+              :(state.lang==='ru'?'Страниц: ':'Pages: ')+pages+' · '+(state.lang==='ru'?'транзакций: ':'transactions: ')+total;
+            scanProgress.textContent=label;
+          }
+          if(!complete){
+            scanProgress.textContent+=(state.lang==='ru'?' · Нажмите ещё раз для продолжения':' · Click again to continue');
+          }else{
+            scanHistory.disabled=true;
+            scanHistory.textContent=state.lang==='ru'?'СВЕРКА ЗАВЕРШЕНА':'RECONCILIATION COMPLETE';
+          }
+          await loadReconciliationState();
+        }catch(error){
+          scanProgress.textContent=(state.lang==='ru'?'ОШИБКА СВЕРКИ: ':'RECONCILIATION ERROR: ')+(error&&error.message?error.message:'network unavailable');
+        }finally{
+          historyScanRunning=false;
+          if(!scanHistory.textContent.includes('COMPLETE')&&!scanHistory.textContent.includes('ЗАВЕРШЕНА')){
+            scanHistory.disabled=false;
+            scanHistory.textContent=state.lang==='ru'?'ПРОДОЛЖИТЬ СКАНИРОВАНИЕ':'CONTINUE HISTORY SCAN';
+          }
+        }
+      });
+      reconciliationRow.append(reconciliationStatus,setBaseline,scanHistory,scanProgress);
       const activityTitle=dashNode('strong','zs-wallet-activity-title',walletText('activity'));
       const activityHeader=dashNode('div','zs-wallet-activity-header');
       const activityRefresh=dashNode('button','zs-wallet-activity-refresh',walletText('refreshHistory'));
