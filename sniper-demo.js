@@ -63,7 +63,7 @@
 
   const $ = id => document.getElementById(id);
   function tradeFeedReady(feed=state.feed){return !!(feed&&(feed.pumpdevConnected||feed.shrineTradeConnected||feed.pumpportalTradeConnected));}
-  const state = { tradingMode:'paper', liveEnabled:false, lang:'en', candidates:[], positions:[], timer:null, positionTimer:null, busy:false, syncStatusKey:'saved', historyRevision:0, source:'pumpportal', requireSocials:false, excludeMayhem:false, nameQuery:'', creatorFilter:'any', feed:{connected:false,pumpdevEnabled:false,pumpdevConnected:false,pumpdevStatus:'unknown',paperEngineEnabled:false,paperEngineStatus:'waiting_for_trade_data_source'} };
+  const state = { tradingMode:'paper', liveEnabled:false, liveWalletBalanceText:'CHECKING…', lang:'en', candidates:[], positions:[], timer:null, positionTimer:null, busy:false, syncStatusKey:'saved', historyRevision:0, source:'pumpportal', requireSocials:false, excludeMayhem:false, nameQuery:'', creatorFilter:'any', feed:{connected:false,pumpdevEnabled:false,pumpdevConnected:false,pumpdevStatus:'unknown',paperEngineEnabled:false,paperEngineStatus:'waiting_for_trade_data_source'} };
   let activeStorageKey = '';
   function detectLang(){
     const path = location.pathname.split('/').filter(Boolean);
@@ -361,7 +361,9 @@
       renderLiveStatus(data.trading&&data.trading.liveExecutionStatus||{},data.trading||{});
       loadLiveStatus();
       // Load candidates as soon as the authenticated Live account state is known.
-      if(state.liveEnabled)refreshFeed(true);
+      // Live mode must still show the latest stored launch candidates while execution is paused.
+      // This is a one-shot read on entry; background polling remains tied to Live being armed.
+      if(state.tradingMode==='live')refreshFeed(true);
       if(data.trading&&data.trading.mode==='paper'){
         const settings=data.trading;
         if(['any','first','repeat'].includes(settings.creatorPolicy))state.creatorFilter=settings.creatorPolicy;
@@ -430,11 +432,15 @@
           const formattedBalance=balanceData.sol.toLocaleString(undefined,{minimumFractionDigits:4,maximumFractionDigits:9})+' SOL';
           balanceValue.textContent=formattedBalance;
           balanceValue.title=walletText('confirmed');
+          state.liveWalletBalanceText=formattedBalance;
           applyLiveBalanceCard(formattedBalance,true);
+          if(state.tradingMode==='live')renderStats();
         }catch(error){
           const unavailable=state.lang==='ru'?'НЕТ ДАННЫХ':'UNAVAILABLE';
           balanceValue.textContent=(walletText('error'))+(error&&error.message?error.message:(walletText('network')));
+          state.liveWalletBalanceText=unavailable;
           applyLiveBalanceCard(unavailable,false);
+          if(state.tradingMode==='live')renderStats();
         }finally{refreshBalance.disabled=false;}
       };
       refreshBalance.addEventListener('click',loadBalance);
@@ -1083,6 +1089,14 @@
   }
   function renderStats(){
     const host=$('zs-kpis');if(!host)return;
+    // Live and Paper are separate ledgers. Never derive a Live balance from
+    // terminal.capital, local Paper positions, or the Paper equity snapshot.
+    if(state.tradingMode==='live'){
+      const card=dashNode('div','zs-kpi zs-kpi-0');
+      card.append(dashNode('small','',state.lang==='ru'?'РЕАЛЬНЫЙ БАЛАНС КОШЕЛЬКА':'LIVE WALLET BALANCE'),dashNode('strong','zs-counter',state.liveWalletBalanceText||'CHECKING…'));
+      host.replaceChildren(card);
+      return;
+    }
     const sessionStart=Number(terminal.startedAt)||0;
     const closed=state.positions.filter(p=>p.status==='closed'&&(!sessionStart||Number(p.closedAt||p.openedAt||0)>=sessionStart)),wins=closed.filter(p=>(Number(p.netPnl)||0)>0).length;
     const losses=closed.filter(p=>(Number(p.netPnl)||0)<0).length;
@@ -1771,6 +1785,9 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
     const button=$('zs-refresh-results');
     if(button){button.disabled=true;button.textContent='UPDATING…';}
     try{
+      // The header refresh control also refreshes the read-only Live candidate list
+      // while Live is paused; it never arms execution or submits orders.
+      if(state.tradingMode==='live')await refreshFeed(true);
       // Registered accounts first pull the persistent server ledger, then
       // refresh market quotes so the displayed P/L is not left at an old snapshot.
       if(authToken())await syncFromServer();
