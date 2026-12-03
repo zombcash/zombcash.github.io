@@ -1268,6 +1268,9 @@
     .zs-log{grid-template-columns:repeat(3,minmax(0,1fr));max-height:58px;overflow:auto}.zs-logrow{grid-template-columns:55px 52px minmax(50px,auto);gap:5px;padding:5px 7px;font-size:10px}.zs-logrow span{grid-column:1/-1;color:#aeb9af}.zs-logkind{font-size:9px;letter-spacing:.05em}
     .zs-foot{font-size:10px}.zs-fullscreen .zs-foot{display:none!important}
     .zs-tab-hidden{display:none!important}
+    #zombie-sniper-demo .zs-wallet-view.zs-tab-hidden,
+    #zombie-sniper-demo .zs-wallet-view[hidden],
+    #zombie-sniper-demo .zs-wallet-view[aria-hidden="true"]{display:none!important}
     .zs-fullscreen .zs-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
     @media(max-width:1180px) and (min-width:761px){.zs-layout{grid-template-columns:minmax(300px,1fr) minmax(230px,.8fr) minmax(330px,1.1fr)}.zs-fullscreen .zs-fields{grid-template-columns:1fr}.zs-fullscreen .zs-field label{font-size:10px}}
     @media(max-height:760px) and (min-width:761px){.sniper-demo.zs-fullscreen{grid-template-rows:0 38px 34px 56px minmax(0,1fr) 0px!important;padding:7px 12px!important;gap:5px!important}.zs-fullscreen .zs-panel{padding:9px 11px}.zs-fullscreen .zs-kpi{padding:7px 10px}.zs-fullscreen .zs-portrait{height:55px}.zs-fullscreen .zs-core{width:100px;min-height:82px}.zs-fullscreen .zs-chart{height:55px}.zs-fullscreen .zs-field{padding:3px 0}.zs-fullscreen .zs-field label{font-size:10px}.zs-fullscreen .zs-log{max-height:42px}}
@@ -1392,7 +1395,14 @@
       journal.classList.toggle('zs-tab-hidden',tab!=='history');
       kpis.classList.toggle('zs-tab-hidden',tab!=='sniper'&&tab!=='stats');
       helpPanel.classList.toggle('zs-tab-hidden',tab!=='help');
-      layout.classList.toggle('zs-stats-layout',tab==='stats');layout.classList.toggle('zs-single-layout',tab==='history'||tab==='settings'||tab==='boost');walletView.classList.toggle('zs-tab-hidden',tab!=='wallet');if(tab==='wallet')refreshWalletInfo();layout.classList.toggle('zs-tab-hidden',tab==='help');
+      layout.classList.toggle('zs-stats-layout',tab==='stats');layout.classList.toggle('zs-single-layout',tab==='history'||tab==='settings'||tab==='boost');
+      const walletActive=tab==='wallet';
+      walletView.classList.toggle('zs-tab-hidden',!walletActive);
+      walletView.hidden=!walletActive;
+      walletView.setAttribute('aria-hidden',walletActive?'false':'true');
+      walletView.style.setProperty('display',walletActive?'block':'none','important');
+      if(walletActive)refreshWalletInfo();
+      layout.classList.toggle('zs-tab-hidden',tab==='help');
       
       if(tab==='stats'){renderStats();statsPanel.classList.remove('zs-tab-hidden');portrait.classList.add('zs-tab-hidden');core.classList.add('zs-tab-hidden');toggle.classList.add('zs-tab-hidden');uptime.classList.add('zs-tab-hidden');chartPanel.classList.add('zs-tab-hidden');}
       else{statsPanel.classList.add('zs-tab-hidden');portrait.classList.remove('zs-tab-hidden');core.classList.remove('zs-tab-hidden');toggle.classList.remove('zs-tab-hidden');uptime.classList.remove('zs-tab-hidden');chartPanel.classList.remove('zs-tab-hidden');}
