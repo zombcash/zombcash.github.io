@@ -327,7 +327,7 @@
           const liveResponse=await fetch(AUTH_API+'/api/sniper/live-status',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
           const liveData=await liveResponse.json().catch(()=>({}));
           if(!liveResponse.ok)throw new Error(liveData.error||('Live status HTTP '+liveResponse.status));
-          renderLiveStatus(liveData.liveExecutionStatus||{},liveData);
+          renderLiveStatus(liveData.liveExecutionStatus||{}, {...liveData, mode:liveTrading.mode, enabled:liveTrading.enabled, liveArmed:liveTrading.liveArmed});
         }catch(error){
           liveRows.replaceChildren();
           liveSummary.textContent=(state.lang==='ru'?'Ошибка проверки: ':'Status check failed: ')+(error&&error.message?error.message:'network unavailable');
