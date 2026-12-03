@@ -361,7 +361,9 @@
       renderLiveStatus(data.trading&&data.trading.liveExecutionStatus||{},data.trading||{});
       loadLiveStatus();
       // Load candidates as soon as the authenticated Live account state is known.
-      if(state.liveEnabled)refreshFeed(true);
+      // Live mode must still show the latest stored launch candidates while execution is paused.
+      // This is a one-shot read on entry; background polling remains tied to Live being armed.
+      if(state.tradingMode==='live')refreshFeed(true);
       if(data.trading&&data.trading.mode==='paper'){
         const settings=data.trading;
         if(['any','first','repeat'].includes(settings.creatorPolicy))state.creatorFilter=settings.creatorPolicy;
@@ -1771,6 +1773,9 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
     const button=$('zs-refresh-results');
     if(button){button.disabled=true;button.textContent='UPDATING…';}
     try{
+      // The header refresh control also refreshes the read-only Live candidate list
+      // while Live is paused; it never arms execution or submits orders.
+      if(state.tradingMode==='live')await refreshFeed(true);
       // Registered accounts first pull the persistent server ledger, then
       // refresh market quotes so the displayed P/L is not left at an old snapshot.
       if(authToken())await syncFromServer();
