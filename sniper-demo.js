@@ -178,9 +178,11 @@
           if(demoButton){demoButton.textContent='PAPER DEMO · OFF';demoButton.classList.remove('is-active');demoButton.disabled=true;demoButton.title='Paper trading is disabled for this account.';demoButton.setAttribute('aria-pressed','false');}
           if(liveButton){liveButton.textContent=liveTrading.enabled&&liveTrading.liveArmed?'LIVE TRADING · ARMED':'LIVE MODE · PAUSED';liveButton.classList.remove('is-locked');liveButton.classList.add('is-active');liveButton.disabled=true;liveButton.title='Live mode selected. Real orders remain disabled until explicitly armed.';liveButton.setAttribute('aria-pressed','true');}
           const engine=dashboard.querySelector('.zs-core span');
-          if(engine)engine.textContent='LIVE WALLET MONITOR · EXECUTION PAUSED';
+          if(engine){engine.textContent=state.lang==='ru'?'LIVE МОНИТОР КОШЕЛЬКА · СДЕЛКИ ПРИОСТАНОВЛЕНЫ':'LIVE WALLET MONITOR · EXECUTION PAUSED';engine.classList.add('zs-live-engine-label');}
+          const core=dashboard.querySelector('.zs-core');
+          if(core)core.classList.add('zs-live-monitor-core');
           const autoButton=dashboard.querySelector('#zs-auto-toggle');
-          if(autoButton){autoButton.disabled=true;autoButton.textContent=state.lang==='ru'?'LIVE ПАУЗА · СДЕЛКИ ВЫКЛЮЧЕНЫ':'LIVE PAUSED · NO ORDERS';autoButton.title='Real trading is intentionally paused. This control cannot start paper or live orders.';}
+          if(autoButton){autoButton.disabled=true;autoButton.setAttribute('aria-disabled','true');autoButton.textContent=state.lang==='ru'?'LIVE ПАУЗА · ОРДЕРА ВЫКЛЮЧЕНЫ':'LIVE PAUSED · ORDERS OFF';autoButton.title='Live monitoring only. No paper or live orders can be started from this control.';}
           let banner=dashboard.querySelector('.zs-live-account-banner');
           if(!banner){banner=dashNode('div','zs-live-account-banner');dashboard.querySelector('.zs-head')?.after(banner);}
           banner.textContent=state.lang==='ru'?'LIVE РЕЖИМ ВЫБРАН · РЕАЛЬНЫЕ ОРДЕРА ОТКЛЮЧЕНЫ · БАЛАНС И МОНИТОРИНГ ДОСТУПНЫ':'LIVE MODE SELECTED · REAL ORDERS DISABLED · WALLET BALANCE AND MONITORING AVAILABLE';
@@ -304,8 +306,15 @@
           const balanceResponse=await fetch(AUTH_API+'/api/sniper/wallet/balance',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
           const balanceData=await balanceResponse.json().catch(()=>({}));
           if(!balanceResponse.ok)throw new Error((balanceData.error||'Balance API error')+' (HTTP '+balanceResponse.status+')');
-          balanceValue.textContent=Number(balanceData.sol).toLocaleString(undefined,{minimumFractionDigits:4,maximumFractionDigits:9})+' SOL';
+          const formattedBalance=Number(balanceData.sol).toLocaleString(undefined,{minimumFractionDigits:4,maximumFractionDigits:9})+' SOL';
+          balanceValue.textContent=formattedBalance;
           balanceValue.title=walletText('confirmed');
+          const dashboard=document.querySelector('#zombie-sniper-demo');
+          if(dashboard&&String(liveTrading.mode||'paper').toLowerCase()==='live'){
+            let liveBalance=dashboard.querySelector('.zs-live-balance-banner');
+            if(!liveBalance){liveBalance=dashNode('div','zs-live-balance-banner');dashboard.querySelector('.zs-live-account-banner')?.after(liveBalance);}
+            liveBalance.replaceChildren(dashNode('span','',state.lang==='ru'?'БАЛАНС КОШЕЛЬКА':'LIVE WALLET BALANCE'),dashNode('strong','',formattedBalance));
+          }
         }catch(error){balanceValue.textContent=(walletText('error'))+(error&&error.message?error.message:(walletText('network')));}
         finally{refreshBalance.disabled=false;}
       };
@@ -1268,6 +1277,14 @@
     .zs-log{grid-template-columns:repeat(3,minmax(0,1fr));max-height:58px;overflow:auto}.zs-logrow{grid-template-columns:55px 52px minmax(50px,auto);gap:5px;padding:5px 7px;font-size:10px}.zs-logrow span{grid-column:1/-1;color:#aeb9af}.zs-logkind{font-size:9px;letter-spacing:.05em}
     .zs-foot{font-size:10px}.zs-fullscreen .zs-foot{display:none!important}
     .zs-tab-hidden{display:none!important}
+    #zombie-sniper-demo .zs-live-balance-banner{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:6px 0 8px;padding:10px 14px;border:1px solid #718b70;background:linear-gradient(90deg,#17251b,#0d1510);color:#c9d8c6;font:700 11px system-ui;letter-spacing:.08em}
+    #zombie-sniper-demo .zs-live-balance-banner strong{font-size:clamp(17px,2vw,23px);color:#e4f0dc;font-variant-numeric:tabular-nums}
+    #zombie-sniper-demo .zs-live-monitor-core{width:100%!important;max-width:100%!important;min-width:0!important;min-height:84px!important;padding:12px!important;box-sizing:border-box!important;display:flex!important;align-items:center!important;justify-content:center!important;overflow:visible!important}
+    #zombie-sniper-demo .zs-live-monitor-core>div{width:100%!important;min-width:0!important;display:flex!important;flex-wrap:wrap!important;align-items:center!important;justify-content:center!important;gap:7px!important;text-align:center!important}
+    #zombie-sniper-demo .zs-live-engine-label{display:block!important;flex:1 1 100%!important;min-width:0!important;max-width:100%!important;white-space:normal!important;overflow-wrap:anywhere!important;text-align:center!important;font-size:clamp(9px,1vw,12px)!important;line-height:1.35!important;letter-spacing:.06em!important}
+    #zombie-sniper-demo #zs-auto-toggle:disabled{opacity:.72!important;cursor:not-allowed!important;background:#222b25!important;color:#c5d0c4!important}
+    #zombie-sniper-demo .zs-mode-btn:disabled{opacity:1!important;filter:none!important;color:#c6d0c6!important;border-color:#788779!important}
+    #zombie-sniper-demo .zs-mode-btn.is-active:disabled{background:#35513d!important;color:#efffea!important;border-color:#a6c39b!important}
     #zombie-sniper-demo .zs-wallet-view.zs-tab-hidden,
     #zombie-sniper-demo .zs-wallet-view[hidden],
     #zombie-sniper-demo .zs-wallet-view[aria-hidden="true"]{display:none!important}
