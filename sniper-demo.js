@@ -408,23 +408,31 @@
       const balanceValue=dashNode('strong','zs-wallet-balance-value',walletText('loading'));
       const refreshBalance=dashNode('button','zs-wallet-refresh',walletText('refresh'));
       refreshBalance.type='button';
+      const applyLiveBalanceCard=(text,confirmed=false)=>{
+        const dashboard=document.querySelector('#zombie-sniper-demo');
+        if(!dashboard||String(liveTrading.mode||'paper').toLowerCase()!=='live')return;
+        const balanceCard=dashboard.querySelector('#zs-kpis .zs-kpi-0');
+        if(!balanceCard)return;
+        const label=balanceCard.querySelector('small'),value=balanceCard.querySelector('strong');
+        if(label)label.textContent=state.lang==='ru'?'РЕАЛЬНЫЙ БАЛАНС КОШЕЛЬКА':'LIVE WALLET BALANCE';
+        if(value){value.textContent=text;value.title=confirmed?walletText('confirmed'):(state.lang==='ru'?'Не удалось подтвердить баланс через Solana RPC':'Balance not confirmed by Solana RPC');}
+      };
       const loadBalance=async()=>{
         refreshBalance.disabled=true;balanceValue.textContent=walletText('loading');
         try{
           const balanceResponse=await fetch(AUTH_API+'/api/sniper/wallet/balance',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
           const balanceData=await balanceResponse.json().catch(()=>({}));
           if(!balanceResponse.ok)throw new Error((balanceData.error||'Balance API error')+' (HTTP '+balanceResponse.status+')');
-          const formattedBalance=Number(balanceData.sol).toLocaleString(undefined,{minimumFractionDigits:4,maximumFractionDigits:9})+' SOL';
+          if(typeof balanceData.sol!=='number'||!Number.isFinite(balanceData.sol)||balanceData.sol<0)throw new Error('Invalid confirmed wallet balance');
+          const formattedBalance=balanceData.sol.toLocaleString(undefined,{minimumFractionDigits:4,maximumFractionDigits:9})+' SOL';
           balanceValue.textContent=formattedBalance;
           balanceValue.title=walletText('confirmed');
-          const dashboard=document.querySelector('#zombie-sniper-demo');
-          if(dashboard&&String(liveTrading.mode||'paper').toLowerCase()==='live'){
-            dashboard.querySelector('.zs-live-balance-banner')?.remove();
-            const balanceCard=dashboard.querySelector('#zs-kpis .zs-kpi-0');
-            if(balanceCard){const label=balanceCard.querySelector('small'),value=balanceCard.querySelector('strong');if(label)label.textContent=state.lang==='ru'?'Баланс кошелька':'Wallet balance';if(value){value.textContent=formattedBalance;value.title=walletText('confirmed');}}
-          }
-        }catch(error){balanceValue.textContent=(walletText('error'))+(error&&error.message?error.message:(walletText('network')));}
-        finally{refreshBalance.disabled=false;}
+          applyLiveBalanceCard(formattedBalance,true);
+        }catch(error){
+          const unavailable=state.lang==='ru'?'НЕТ ДАННЫХ':'UNAVAILABLE';
+          balanceValue.textContent=(walletText('error'))+(error&&error.message?error.message:(walletText('network')));
+          applyLiveBalanceCard(unavailable,false);
+        }finally{refreshBalance.disabled=false;}
       };
       refreshBalance.addEventListener('click',loadBalance);
       balanceRow.append(balanceLabel,balanceValue,refreshBalance);
@@ -544,6 +552,7 @@
       activityRefresh.addEventListener('click',()=>loadActivity(false));
       panel.dataset.loading='false';panel.dataset.loaded='true';
       loadBalance();loadActivity();loadReconciliationState();
+      if(String(liveTrading.mode||'paper').toLowerCase()==='live')setInterval(()=>{if(document.visibilityState!=='hidden')loadBalance();},30000);
     }catch(error){
       panel.append(dashNode('small','zs-wallet-error',(walletText('walletError'))+(error&&error.message?error.message:(walletText('network')))));
       panel.dataset.loading='false';panel.dataset.loaded='true';
