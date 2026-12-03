@@ -183,9 +183,10 @@
           if(core)core.classList.add('zs-live-monitor-core');
           const autoButton=dashboard.querySelector('#zs-auto-toggle');
           if(autoButton){autoButton.disabled=true;autoButton.setAttribute('aria-disabled','true');autoButton.textContent=state.lang==='ru'?'LIVE ПАУЗА · ОРДЕРА ВЫКЛЮЧЕНЫ':'LIVE PAUSED · ORDERS OFF';autoButton.title='Live monitoring only. No paper or live orders can be started from this control.';}
+          dashboard.querySelector('.zs-live-balance-banner')?.remove();
           let banner=dashboard.querySelector('.zs-live-account-banner');
           if(!banner){banner=dashNode('div','zs-live-account-banner');dashboard.querySelector('.zs-head')?.after(banner);}
-          banner.textContent=state.lang==='ru'?'LIVE РЕЖИМ ВЫБРАН · РЕАЛЬНЫЕ ОРДЕРА ОТКЛЮЧЕНЫ · БАЛАНС И МОНИТОРИНГ ДОСТУПНЫ':'LIVE MODE SELECTED · REAL ORDERS DISABLED · WALLET BALANCE AND MONITORING AVAILABLE';
+          banner.textContent=state.lang==='ru'?'LIVE РЕЖИМ · РЕАЛЬНЫЕ ОРДЕРА ОТКЛЮЧЕНЫ · МОНИТОРИНГ ДОСТУПЕН':'LIVE MODE · REAL ORDERS DISABLED · MONITORING AVAILABLE';
         }
       }
       // Read-only Live readiness panel. The dedicated endpoint performs the
@@ -311,9 +312,9 @@
           balanceValue.title=walletText('confirmed');
           const dashboard=document.querySelector('#zombie-sniper-demo');
           if(dashboard&&String(liveTrading.mode||'paper').toLowerCase()==='live'){
-            let liveBalance=dashboard.querySelector('.zs-live-balance-banner');
-            if(!liveBalance){liveBalance=dashNode('div','zs-live-balance-banner');dashboard.querySelector('.zs-live-account-banner')?.after(liveBalance);}
-            liveBalance.replaceChildren(dashNode('span','',state.lang==='ru'?'БАЛАНС КОШЕЛЬКА':'LIVE WALLET BALANCE'),dashNode('strong','',formattedBalance));
+            dashboard.querySelector('.zs-live-balance-banner')?.remove();
+            const balanceCard=dashboard.querySelector('#zs-kpis .zs-kpi-0');
+            if(balanceCard){const label=balanceCard.querySelector('small'),value=balanceCard.querySelector('strong');if(label)label.textContent=state.lang==='ru'?'Баланс кошелька':'Wallet balance';if(value){value.textContent=formattedBalance;value.title=walletText('confirmed');}}
           }
         }catch(error){balanceValue.textContent=(walletText('error'))+(error&&error.message?error.message:(walletText('network')));}
         finally{refreshBalance.disabled=false;}
