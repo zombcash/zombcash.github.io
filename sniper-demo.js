@@ -251,6 +251,7 @@
       const liveTrading=data.trading||{};
       state.tradingMode=String(liveTrading.mode||'paper').toLowerCase();
       state.liveEnabled=state.tradingMode==='live'&&liveTrading.enabled===true&&liveTrading.liveArmed===true;
+      applyTradingModeLayout();
       if(state.tradingMode==='live'){
         const dashboard=document.querySelector('#zombie-sniper-demo');
         if(dashboard){
@@ -359,6 +360,8 @@
       liveRefresh.addEventListener('click',loadLiveStatus);
       renderLiveStatus(data.trading&&data.trading.liveExecutionStatus||{},data.trading||{});
       loadLiveStatus();
+      // Load candidates as soon as the authenticated Live account state is known.
+      if(state.liveEnabled)refreshFeed(true);
       if(data.trading&&data.trading.mode==='paper'){
         const settings=data.trading;
         if(['any','first','repeat'].includes(settings.creatorPolicy))state.creatorFilter=settings.creatorPolicy;
@@ -639,6 +642,7 @@
   }
   function renderCandidates(){
     const host=$('sniper-candidates'); if(!host)return;
+    const liveMode=state.tradingMode==='live';
     host.replaceChildren();
     const visible = state.candidates.filter(item=>{
       if(state.requireSocials && item.hasSocials!==true)return false;
@@ -678,10 +682,10 @@
       if(item.creatorHistoryStatus&&item.creatorHistoryStatus!=='unknown')stats.append(make('span','', 'DEV '+uiText(item.creatorHistoryStatus==='repeat'?'devRepeat':'devFirstSeen')+(item.creatorLaunchCount?' · '+item.creatorLaunchCount:'')));
       if(Number(item.boostTotal||item.boostAmount)>0)stats.append(make('span','',uiText('boosts')+' '+Number(item.boostTotal||item.boostAmount)));
       if(Number(item.communityVotes)>0)stats.append(make('span','',uiText('communityVotes')+' '+Number(item.communityVotes)+' · '+fmt(item.communityRating||0,1)+'/5'));
-      const action=make('button','sniper-action',item.priceNative>0?t('action'):t('waitingForPool'));
+      const action=make('button','sniper-action',liveMode?(state.lang==='ru'?'LIVE АВТО':'LIVE AUTO'):(item.priceNative>0?t('action'):t('waitingForPool')));
       action.type='button';
-      action.disabled=!(item.priceNative>0);
-      action.addEventListener('click',()=>openPaper(item));
+      action.disabled=liveMode||!(item.priceNative>0);
+      if(!liveMode)action.addEventListener('click',()=>openPaper(item));
       const link=make('a','sniper-link',item.source==='pumpportal'?'PUMP.FUN ↗':'DEXSCREENER ↗');
       link.href=item.source==='pumpportal'?'https://pump.fun/coin/'+encodeURIComponent(item.address):item.url;
       link.target='_blank';link.rel='noopener noreferrer';
@@ -738,11 +742,13 @@
     return valid[0]||null;
   }
   async function refreshFeed(force=false){
-    if(!terminal.auto&&!force)return;
+    const liveMonitoring=state.tradingMode==='live'&&state.liveEnabled;
+    if(!terminal.auto&&!liveMonitoring&&!force)return;
     if(state.busy)return;
     state.busy=true;renderCandidates();
     try{
-      const candidateResponse=await fetch(AUTH_API+'/api/sniper/candidates?source='+encodeURIComponent(state.source)+'&limit=40',{cache:'no-store'});
+      const candidateSource=state.tradingMode==='live'?'all':state.source;
+      const candidateResponse=await fetch(AUTH_API+'/api/sniper/candidates?source='+encodeURIComponent(candidateSource)+'&limit=40',{cache:'no-store'});
       if(!candidateResponse.ok)throw new Error('candidate source '+candidateResponse.status);
       const candidateData=await candidateResponse.json();
       // The candidates endpoint is not the feed-health endpoint. Read the shared
@@ -776,6 +782,7 @@
     }finally{state.busy=false;renderCandidates();}
   }
   function openPaper(item,automatic){
+    if(state.tradingMode==='live'){if(!automatic)window.alert(state.lang==='ru'?'В Live-режиме ручные Paper-покупки отключены.':'Paper buys are disabled while Live mode is selected.');return;}
     const openCount=state.positions.filter(p=>p.status==='open').length;
     const maxOpen=Math.max(1,Math.min(20,Math.round(Number(terminal.maxOpenPositions??4))));
     if(maxOpen===0||openCount>=maxOpen){if(!automatic)alert(maxOpen===0?uiText('noNewTrades'):uiText('maxOpenReached').replace('{count}',String(maxOpen)));return;}
@@ -1108,7 +1115,26 @@
     if(!terminal.logs.length){host.append(dashNode('p','sniper-muted',dcopy().empty));return;}
     terminal.logs.slice(0,12).forEach(e=>{const row=dashNode('div','zs-logrow');row.append(dashNode('time','',new Date(e.at).toLocaleTimeString()),dashNode('b','zs-logkind',e.kind),dashNode('strong','',e.symbol),dashNode('span','',e.detailKey?eventText(e.detailKey,e.detailArgs):localizeLegacyLog(e.detail)));host.append(row);});
   }
+  function applyTradingModeLayout(){
+    const root=$('zombie-sniper-demo');if(!root)return;
+    const live=state.tradingMode==='live';
+    root.classList.toggle('zs-mode-live',live);
+    root.classList.toggle('zs-mode-paper',!live);
+    if(!document.getElementById('zs-mode-separation-style')){
+      const style=document.createElement('style');
+      style.id='zs-mode-separation-style';
+      style.textContent=[
+        '#zombie-sniper-demo.zs-mode-live .zs-left{display:none!important}',
+        '#zombie-sniper-demo.zs-mode-live .zs-layout{grid-template-columns:minmax(230px,.78fr) minmax(340px,1.22fr)!important}',
+        '#zombie-sniper-demo.zs-mode-live .sniper-action{cursor:default;opacity:.72}',
+        '#zombie-sniper-demo.zs-mode-live .zs-presets{display:none!important}'
+      ].join('');
+      document.head.append(style);
+    }
+  }
+
   function renderDashboardState(){
+    applyTradingModeLayout();
     const feedReady=tradeFeedReady(state.feed);
     const feed=state.feed||{};
     const seenEvents=Number(feed.pumpdevTradeEventsSeen||0)+Number(feed.pumpportalTradeEventsSeen||0)+Number(feed.shrineTradeEventsSeen||0);
@@ -1148,6 +1174,7 @@
     renderStats();renderLog();
   }
   function maybeAutoEnter(){
+    if(state.tradingMode==='live')return;
     // Registered users are entered by the persistent server paper engine. Do not
     // create a duplicate browser-side position for the same Mint.
     if(authToken())return;
@@ -1610,8 +1637,8 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
     const launchPanel=dashNode('section','zs-panel zs-launch-panel');const launchTitle=dashNode('h3','',dcopy().launches);launchTitle.id='zs-launch-title';launchPanel.append(launchTitle);const toolbar=dashNode('div','sniper-toolbar zs-feed-toolbar');toolbar.style.cssText='display:grid!important;grid-template-columns:minmax(0,1.15fr) max-content max-content minmax(0,1fr)!important;grid-template-rows:auto auto!important;align-items:center;gap:8px 10px!important;margin:0 0 8px!important;padding:0 0 7px!important;min-height:0!important;height:auto!important;max-height:none!important;overflow:visible!important;flex:0 0 auto!important;width:100%;box-sizing:border-box;';
     const sourceSelect=dashNode('select','zs-source-select');sourceSelect.setAttribute('aria-label','Candidate source');
     [['pumpportal','pumpLaunches'],['boosts','boostMonitor'],['community','community']].forEach(([v,key])=>{const option=document.createElement('option');option.value=v;option.textContent=uiText(key);sourceSelect.append(option);});
-    sourceSelect.value=state.source;sourceSelect.addEventListener('change',()=>{state.source=sourceSelect.value;if(terminal.auto)refreshFeed();});
-    const socialsLabel=dashNode('label','zs-filter-label');const socialsCheck=dashNode('input','');socialsCheck.type='checkbox';socialsCheck.checked=state.requireSocials;socialsCheck.addEventListener('change',()=>{state.requireSocials=socialsCheck.checked;renderCandidates();if(terminal.auto&&authToken())setServerPaperEnabled(true);});socialsLabel.append(socialsCheck,dashNode('span','',uiText('socialsOnly')));
+    sourceSelect.value=state.source;sourceSelect.addEventListener('change',()=>{state.source=sourceSelect.value;if(terminal.auto||(state.tradingMode==='live'&&state.liveEnabled))refreshFeed();});
+    const socialsLabel=dashNode('label','zs-filter-label');const socialsCheck=dashNode('input','');socialsCheck.type='checkbox';socialsCheck.checked=state.requireSocials;socialsCheck.addEventListener('change',()=>{state.requireSocials=socialsCheck.checked;renderCandidates();if(state.tradingMode==='paper'&&terminal.auto&&authToken())setServerPaperEnabled(true);});socialsLabel.append(socialsCheck,dashNode('span','',uiText('socialsOnly')));
     const mayhemLabel=dashNode('label','zs-filter-label');const mayhemCheck=dashNode('input','');mayhemCheck.type='checkbox';mayhemCheck.checked=state.excludeMayhem;mayhemCheck.addEventListener('change',()=>{state.excludeMayhem=mayhemCheck.checked;renderCandidates();});mayhemLabel.append(mayhemCheck,dashNode('span','',uiText('excludeMayhem')));
     const nameFilter=dashNode('input','zs-name-filter');nameFilter.type='search';nameFilter.placeholder=uiText('filterTicker');nameFilter.value=state.nameQuery;nameFilter.addEventListener('input',()=>{state.nameQuery=nameFilter.value;renderCandidates();});
     const creatorSelect=dashNode('select','zs-creator-select');creatorSelect.setAttribute('aria-label','Creator history');
