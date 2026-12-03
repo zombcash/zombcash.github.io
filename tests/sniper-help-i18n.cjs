@@ -8,7 +8,7 @@ const locales = [
   { code: 'fr', marker: 'LE MODE DÉMO EST DISPONIBLE. LE TRADING RÉEL N’EST PAS ENCORE ACTIVÉ.' },
   { code: 'it', marker: 'LA DEMO È DISPONIBILE. IL TRADING REALE NON È ANCORA ATTIVO.' },
   { code: 'ja', marker: '現在利用できるのはデモモードのみです。実取引はまだ有効化されていません。' },
-  { code: 'zh-CN', marker: '目前仅开放模拟模式' },
+  { code: 'zh-CN', marker: '目前仅开放模拟模式，真实交易尚未启用。' },
   { code: 'tr', marker: 'ŞU ANDA YALNIZCA DEMO MODU AÇIKTIR. GERÇEK İŞLEM HENÜZ ETKİN DEĞİLDİR.' },
   { code: 'hi', marker: 'अभी केवल डेमो मोड उपलब्ध है। वास्तविक ट्रेडिंग अभी सक्षम नहीं है।' },
 ];
