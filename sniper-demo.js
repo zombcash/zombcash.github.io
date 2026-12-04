@@ -766,6 +766,34 @@
           ?'Подтверждённый ордер; размер ниже — запрошенный, а не подтверждённая стоимость покупки. Учёт исполнения отклонён проверкой проскальзывания. Повторная покупка не выполняется.'
           :'Confirmed order; the amount shown is the requested order size, not a reconciled purchase cost. Fill accounting was rejected by the slippage check. No replacement order is submitted.');
         row.append(head,note);
+        // Keep the full Mint address accessible even when the confirmed order
+        // has not yet been reconciled into a position.
+        const mint=String(o.mint||'');
+        const contract=make('div','zs-position-contract');
+        contract.append(make('small','',state.lang==='ru'?'КОНТРАКТ':'CONTRACT'));
+        const address=make('code','zs-position-address',mint?mint.slice(0,8)+'…'+mint.slice(-7):'—');
+        address.title=mint;
+        contract.append(address);
+        const copyBtn=make('button','zs-copy-address',walletText('copy'));
+        copyBtn.type='button';copyBtn.disabled=!mint;
+        copyBtn.addEventListener('click',async()=>{
+          let temp=null;
+          try{
+            if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(mint);
+            else{
+              temp=document.createElement('textarea');temp.value=mint;temp.style.position='fixed';temp.style.opacity='0';
+              document.body.append(temp);temp.select();
+              if(!document.execCommand('copy'))throw new Error('copy_failed');
+            }
+            copyBtn.textContent=walletText('copied');
+          }catch(_){copyBtn.textContent=walletText('failed');}
+          finally{if(temp)temp.remove();}
+        });
+        const mintLink=make('a','sniper-link','PUMP.FUN ↗');
+        if(mint){mintLink.href='https://pump.fun/coin/'+encodeURIComponent(mint);mintLink.target='_blank';mintLink.rel='noopener noreferrer';}
+        else mintLink.removeAttribute('href');
+        contract.append(copyBtn,mintLink);
+        row.append(contract);
         if(typeof o.walletNetChangeSol==='number'){
           const debit=make('small','zs-position-reason',
             (state.lang==='ru'?'Изменение SOL в кошельке: ':'Wallet net change: ')+
@@ -801,6 +829,7 @@
       const entry=Number(p.entryPrice)||0;
       const mark=Number(p.lastMarkPrice)||entry;
       const marketValue=quantity*mark;
+      if(!p.liveMarkAt&&p.lastMarkAt)p.liveMarkAt=p.lastMarkAt;
       const recordedFees=Math.max(0,Number(p.totalFeesSol)||0);
       const estimatedGross=marketValue-invested;
       const estimatedNet=estimatedGross-recordedFees;
@@ -852,6 +881,24 @@
       host.append(row);
     });
   }
+  async function refreshLiveWalletBalance(){
+    const token=authToken();
+    if(!token||state.tradingMode!=='live')return;
+    try{
+      const response=await fetch(AUTH_API+'/api/sniper/wallet/balance',{
+        headers:{'Authorization':'Bearer '+token},cache:'no-store'
+      });
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok||typeof data.sol!=='number'||!Number.isFinite(data.sol)||data.sol<0)
+        throw new Error(data.error||'Wallet balance unavailable');
+      const value=data.sol.toLocaleString(undefined,{minimumFractionDigits:6,maximumFractionDigits:9})+' SOL';
+      state.liveWalletBalanceText=value;
+      renderStats();
+    }catch(_){
+      if(!state.liveWalletBalanceText)state.liveWalletBalanceText=state.lang==='ru'?'НЕТ ДАННЫХ':'UNAVAILABLE';
+      renderStats();
+    }
+  }
   async function loadLiveDashboard(){
     const token=authToken(),accountId=telegramId();
     if(!token||!accountId||state.tradingMode!=='live'||state.liveDashboardLoading)return;
@@ -885,6 +932,7 @@
           }
         }catch(_){}
       }));
+      await refreshLiveWalletBalance();
       renderPositions();
       renderStats();
     }catch(error){
