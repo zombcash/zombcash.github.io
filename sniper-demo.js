@@ -920,6 +920,14 @@
       const pnlBase=isOpen?initialInvested:invested;
       const pnlPct=pnlBase>0?pnl/pnlBase*100:(Number(p.netPnlPct)||0);
       head.append(identity,make('strong','zs-position-pnl '+(pnl>=0?'is-positive':'is-negative'),(pnl>=0?'+':'')+fmt(pnl,6)+' SOL'));
+      const operationAt=p.closedAt||p.closed_at||p.openedAt||p.opened_at||p.createdAt||p.created_at;
+      if(operationAt){
+        const operationDate=new Date(operationAt);
+        if(Number.isFinite(operationDate.getTime())){
+          const stamp=operationDate.toLocaleString(state.lang==='ru'?'ru-RU':undefined,{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit'});
+          row.append(make('small','zs-position-operation-time',(state.lang==='ru'?'ОПЕРАЦИЯ: ':'OPERATION: ')+stamp));
+        }
+      }
       metric(state.lang==='ru'?'ПЕРВОНАЧАЛЬНЫЕ ВЛОЖЕНИЯ':'INITIAL INVESTMENT',fmt(initialInvested,6)+' SOL');
       if(realizedProceeds>0)metric(state.lang==='ru'?'ПОЛУЧЕНО ОТ ПРОДАЖ':'REALIZED PROCEEDS',fmt(realizedProceeds,6)+' SOL');
       if(isOpen&&Math.abs(initialInvested-invested)>0.0000005)metric(state.lang==='ru'?'ОСТАТОК СЕБЕСТОИМОСТИ':'REMAINING COST BASIS',fmt(invested,6)+' SOL');
@@ -1915,9 +1923,9 @@
     /* History: compact trade rows; reserve real viewport space for the event log */
     .sniper-demo.zs-fullscreen.zs-history-mode{grid-template-rows:0 44px 38px 0 minmax(0,1fr) 196px!important}
     /* Keep the normal History tab compact; scroll inside its two history panes. */
-    .sniper-demo.zs-history-mode:not(.zs-fullscreen)>.zs-layout{height:clamp(260px,48vh,430px)!important;min-height:260px!important;max-height:430px!important;overflow:hidden!important;align-self:start!important}
+    .sniper-demo.zs-history-mode:not(.zs-fullscreen)>.zs-layout{grid-template-columns:minmax(0,1fr)!important;width:100%!important;height:clamp(360px,62vh,680px)!important;min-height:360px!important;max-height:680px!important;overflow:hidden!important;align-self:stretch!important}.sniper-demo.zs-history-mode:not(.zs-fullscreen) .zs-right{width:100%!important;max-width:none!important;grid-column:1/-1!important}
     .sniper-demo.zs-history-mode:not(.zs-fullscreen) .zs-right{grid-template-rows:auto minmax(0,1fr)!important;height:100%!important;min-height:0!important;overflow:hidden!important}
-    .sniper-demo.zs-history-mode:not(.zs-fullscreen) .zs-position-section{min-height:0!important;max-height:100%!important;overflow-y:auto!important;overscroll-behavior:contain}
+    .sniper-demo.zs-history-mode:not(.zs-fullscreen) .zs-position-section{min-height:0!important;max-height:100%!important;overflow-y:auto!important;overscroll-behavior:contain}.zs-history-mode .zs-position-operation-time{display:block!important;order:2;width:100%;padding:5px 8px;border:1px solid #536357;background:#0a110e;color:#c5d2c4;font:600 11px/1.4 system-ui,sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.03em;box-sizing:border-box}.zs-history-mode .zs-position-card{width:100%!important;box-sizing:border-box!important}
     .sniper-demo.zs-history-mode:not(.zs-fullscreen)>.zs-layout+.zs-panel#zs-journal-panel{display:flex!important;flex-direction:column!important;gap:6px!important;height:190px!important;min-height:0!important;max-height:190px!important;overflow:hidden!important;margin-top:8px!important;padding:9px 12px!important}
     .sniper-demo.zs-history-mode:not(.zs-fullscreen) #zs-journal-panel h3,.sniper-demo.zs-history-mode:not(.zs-fullscreen) #zs-journal-panel>.sniper-toolbar{flex:0 0 auto!important;margin:0!important}
     .sniper-demo.zs-history-mode:not(.zs-fullscreen) #zs-log{flex:1 1 auto!important;min-height:0!important;height:auto!important;max-height:none!important;overflow-y:auto!important;overscroll-behavior:contain;grid-template-columns:repeat(2,minmax(0,1fr))!important;align-content:start!important}
