@@ -746,6 +746,48 @@
     });
     maybeAutoEnter();
   }
+  async function submitManualLiveClose(positionId, button){
+    const ru=state.lang==='ru';
+    const promptText=ru
+      ?'Это отправит РЕАЛЬНУЮ рыночную продажу всего оставшегося количества токенов. Продолжить?'
+      :'This submits a REAL market sell for the entire remaining token quantity. Continue?';
+    if(!window.confirm(promptText))return;
+    const original=button.textContent;
+    button.disabled=true;
+    button.textContent=ru?'ОТПРАВКА ПРОДАЖИ…':'SUBMITTING SELL…';
+    try{
+      const response=await fetch(AUTH_API+'/api/sniper/live-position/close',{
+        method:'POST',
+        headers:{'Authorization':'Bearer '+authToken(),'Content-Type':'application/json'},
+        body:JSON.stringify({positionId,confirmation:'CLOSE LIVE POSITION'}),
+        cache:'no-store'
+      });
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok||result.ok!==true)
+        throw new Error(result.error||result.order?.errorCode||('Manual close failed (HTTP '+response.status+')'));
+      const order=result.order||{};
+      if(order.status==='confirmed'){
+        window.alert(order.fillApplied
+          ?(ru?'Продажа подтверждена, исполнение записано в журнал.':'Sell confirmed and fill recorded in the ledger.')
+          :(ru?'Продажа подтверждена в сети. Учёт исполнения ожидает сверки; не отправляйте повторную продажу.':'Sell confirmed on-chain. Fill reconciliation is pending; do not submit another sell.'));
+      }else if(['prepared','broadcasting','submitted','unknown'].includes(order.status)){
+        window.alert(ru
+          ?'Результат продажи пока не окончательный ('+order.status+'). Дождитесь сверки. Не нажимайте повторно.'
+          :'Sell outcome is not final ('+order.status+'). Wait for reconciliation. Do not submit another sell.');
+      }else{
+        throw new Error(order.errorCode||('Sell status: '+(order.status||'unknown')));
+      }
+      await loadLiveDashboard();
+    }catch(error){
+      window.alert((ru?'Не удалось закрыть Live-позицию: ':'Could not close Live position: ')+(error&&error.message?error.message:'unknown error'));
+      await loadLiveDashboard();
+    }finally{
+      if(button.isConnected){
+        button.disabled=false;
+        button.textContent=original;
+      }
+    }
+  }
   function livePositionHistory(mode, host){
     const data=state.liveDashboard||{};
     const historyMode=mode==='history';
@@ -876,7 +918,21 @@
         const freshness=make('small','zs-position-reason',p.liveMarkAt
           ?(state.lang==='ru'?'Цена обновлена: ':'Price updated: ')+new Date(p.liveMarkAt).toLocaleTimeString()
           :(state.lang==='ru'?'Используется последняя сохранённая цена; обновление рынка недоступно':'Using last stored mark; live market refresh unavailable'));
-        row.append(head,detail,contract,freshness);
+        const pendingSell=orders.some(o=>String(o.mint||'')===mint&&o.side==='sell'&&(
+          ['prepared','broadcasting','submitted','unknown'].includes(String(o.status||''))||
+          (o.status==='confirmed'&&!fills.some(f=>String(f.orderId)===String(o.id)))
+        ));
+        const close=make('button','sniper-action sniper-close zs-position-close',
+          pendingSell
+            ?(state.lang==='ru'?'ПРОДАЖА ОЖИДАЕТ СВЕРКИ':'SELL PENDING RECONCILIATION')
+            :(state.lang==='ru'?'ЗАКРЫТЬ LIVE-ПОЗИЦИЮ':'CLOSE LIVE POSITION'));
+        close.type='button';
+        close.disabled=pendingSell;
+        close.title=pendingSell
+          ?(state.lang==='ru'?'Есть незавершённый ордер продажи. Повторная отправка заблокирована.':'A sell order is unresolved. Duplicate submission is blocked.')
+          :(state.lang==='ru'?'Отправить рыночную продажу всего остатка токенов. Потребуется подтверждение.':'Submit a market sell for the full remaining token quantity. Confirmation required.');
+        close.addEventListener('click',()=>submitManualLiveClose(String(p.id||''),close));
+        row.append(head,detail,contract,freshness,close);
       }else row.append(head,detail,contract);
       host.append(row);
     });
