@@ -746,6 +746,26 @@
     });
     maybeAutoEnter();
   }
+  function showLiveActionNotice(message, tone='warning'){
+    const existing=$('zs-live-action-notice');
+    if(existing)existing.remove();
+    const overlay=make('div','zs-live-action-overlay');
+    overlay.id='zs-live-action-notice';
+    Object.assign(overlay.style,{position:'fixed',inset:'0',zIndex:'100000',display:'grid',placeItems:'center',padding:'20px',background:'rgba(0,0,0,.78)'});
+    const panel=make('section','zs-live-action-dialog');
+    Object.assign(panel.style,{width:'min(560px,100%)',padding:'22px',border:'1px solid '+(tone==='success'?'#557d59':'#806b43'),borderRadius:'12px',background:'#101713',color:'#e6eee7',boxShadow:'0 18px 70px rgba(0,0,0,.65)'});
+    const heading=make('h3','',state.lang==='ru'?'СТАТУС LIVE-ПРОДАЖИ':'LIVE SELL STATUS');
+    Object.assign(heading.style,{margin:'0 0 12px',fontSize:'18px',letterSpacing:'.06em'});
+    const body=make('p','',message);
+    Object.assign(body.style,{margin:'0 0 20px',lineHeight:'1.55',whiteSpace:'pre-line',color:'#d2ddd4'});
+    const close=make('button','sniper-action',state.lang==='ru'?'ПОНЯТНО':'GOT IT');
+    close.type='button';
+    close.addEventListener('click',()=>overlay.remove());
+    panel.append(heading,body,close);overlay.append(panel);
+    overlay.addEventListener('click',event=>{if(event.target===overlay)overlay.remove();});
+    document.body.append(overlay);
+    close.focus();
+  }
   async function submitManualLiveClose(positionId, button){
     const ru=state.lang==='ru';
     const promptText=ru
@@ -754,33 +774,50 @@
     if(!window.confirm(promptText))return;
     const original=button.textContent;
     button.disabled=true;
-    button.textContent=ru?'ОТПРАВКА ПРОДАЖИ…':'SUBMITTING SELL…';
+    button.textContent=ru?'ПРОВЕРКА SELL / ОТПРАВКА…':'CHECKING SELL / SUBMITTING…';
+    let notice=null;
     try{
-      const response=await fetch(AUTH_API+'/api/sniper/live-position/close',{
-        method:'POST',
-        headers:{'Authorization':'Bearer '+authToken(),'Content-Type':'application/json'},
-        body:JSON.stringify({positionId,confirmation:'CLOSE LIVE POSITION'}),
-        cache:'no-store'
-      });
+      const controller=new AbortController();
+      const timeout=window.setTimeout(()=>controller.abort(),20000);
+      let response;
+      try{
+        response=await fetch(AUTH_API+'/api/sniper/live-position/close',{
+          method:'POST',
+          headers:{'Authorization':'Bearer '+authToken(),'Content-Type':'application/json'},
+          body:JSON.stringify({positionId,confirmation:'CLOSE LIVE POSITION'}),
+          cache:'no-store',signal:controller.signal
+        });
+      }finally{window.clearTimeout(timeout);}
       const result=await response.json().catch(()=>({}));
       if(!response.ok||result.ok!==true)
         throw new Error(result.error||result.order?.errorCode||('Manual close failed (HTTP '+response.status+')'));
       const order=result.order||{};
       if(order.status==='confirmed'){
-        window.alert(order.fillApplied
+        notice=order.fillApplied
           ?(ru?'Продажа подтверждена, исполнение записано в журнал.':'Sell confirmed and fill recorded in the ledger.')
-          :(ru?'Продажа подтверждена в сети. Учёт исполнения ожидает сверки; не отправляйте повторную продажу.':'Sell confirmed on-chain. Fill reconciliation is pending; do not submit another sell.'));
+          :(ru?'Продажа подтверждена в сети. Учёт исполнения ещё не завершён. Не отправляйте повторную продажу.':'Sell confirmed on-chain. Fill reconciliation is pending. Do not submit another sell.');
       }else if(['prepared','broadcasting','submitted','unknown'].includes(order.status)){
-        window.alert(ru
-          ?'Результат продажи пока не окончательный ('+order.status+'). Дождитесь сверки. Не нажимайте повторно.'
-          :'Sell outcome is not final ('+order.status+'). Wait for reconciliation. Do not submit another sell.');
+        notice=ru
+          ?'Результат продажи пока не окончательный ('+order.status+'). Дождитесь сверки. Не отправляйте повторную продажу.'
+          :'Sell outcome is not final ('+order.status+'). Wait for reconciliation. Do not submit another sell.';
       }else{
         throw new Error(order.errorCode||('Sell status: '+(order.status||'unknown')));
       }
       await loadLiveDashboard();
+      showLiveActionNotice(notice,order.status==='confirmed'?'success':'warning');
     }catch(error){
-      window.alert((ru?'Не удалось закрыть Live-позицию: ':'Could not close Live position: ')+(error&&error.message?error.message:'unknown error'));
+      const networkFailure=error&&(
+        error.name==='AbortError'||error instanceof TypeError||
+        /failed to fetch|networkerror/i.test(String(error.message||''))
+      );
+      const detail=error&&error.message?error.message:'unknown error';
+      notice=networkFailure
+        ?(ru
+          ?'Сервер Live API не ответил или соединение прервалось. Результат отправки НЕИЗВЕСТЕН: запрос мог дойти до сервера. Позиция останется в журнале до подтверждения блокчейном. Не нажимайте повторно, пока статус SELL не будет сверён. ('+detail+')'
+          :'The Live API did not respond or the connection was interrupted. Submission outcome is UNKNOWN: the request may have reached the server. The position remains in the ledger until chain confirmation. Do not retry until the SELL status is reconciled. ('+detail+')')
+        :(ru?'Продажа не завершена: ':'Sell was not completed: ')+detail;
       await loadLiveDashboard();
+      showLiveActionNotice(notice,'warning');
     }finally{
       if(button.isConnected){
         button.disabled=false;
@@ -801,7 +838,8 @@
         const row=make('article','sniper-position zs-position-card zs-live-unreconciled');
         const head=make('div','zs-position-topline');
         const identity=make('div','zs-position-identity');
-        identity.append(make('strong','zs-position-symbol',String(o.mint||'TOKEN').slice(0,7)+'…'+String(o.mint||'').slice(-5)));
+        const orderLabel=String(o.tokenSymbol||o.symbol||o.tokenName||o.name||'').trim()||String(o.mint||'TOKEN').slice(0,7)+'…'+String(o.mint||'').slice(-5);
+        identity.append(make('strong','zs-position-symbol',orderLabel));
         identity.append(make('span','zs-position-status is-closed',state.lang==='ru'?'ПОДТВЕРЖДЕНО · УЧЁТ НЕ ЗАВЕРШЁН':'CONFIRMED · FILL NOT RECONCILED'));
         head.append(identity,make('strong','zs-position-pnl',Number(o.amount||0).toFixed(5)+' SOL'));
         const note=make('p','sniper-muted',state.lang==='ru'
@@ -859,10 +897,14 @@
     }
     visible.forEach(p=>{
       const row=make('article','sniper-position zs-position-card');
-      const symbol=String(p.symbol||'TOKEN').toUpperCase();
+      const mintLabel=String(p.mint||'');
+      const symbol=String(p.symbol||p.name||((mintLabel.length>13)?mintLabel.slice(0,7)+'…'+mintLabel.slice(-5):mintLabel)||'TOKEN').toUpperCase();
+      const tokenName=String(p.name||'').trim();
+      const hasSeparateName=tokenName&&tokenName.toUpperCase()!==symbol;
       const head=make('div','zs-position-topline');
       const identity=make('div','zs-position-identity');
       identity.append(make('strong','zs-position-symbol',symbol));
+      if(hasSeparateName)identity.append(make('span','zs-position-token-name',tokenName));
       identity.append(make('span','zs-position-status '+(p.status==='open'?'is-open':'is-closed'),p.status.toUpperCase()));
       const detail=make('div','zs-position-metrics');
       const metric=(label,value)=>{const cell=make('div','zs-position-metric');cell.append(make('small','',label),make('strong','',value));detail.append(cell);};
@@ -930,12 +972,20 @@
         )).sort((a,b)=>Date.parse(b.createdAt||b.created_at||0)-Date.parse(a.createdAt||a.created_at||0))[0]||null;
         const pendingSell=!!pendingSellOrder;
         if(pendingSellOrder){
+          const exitStatus=make('span','zs-position-status is-closed',state.lang==='ru'?'ВЫХОД ЗАПУЩЕН · ОЖИДАЕТ ПОДТВЕРЖДЕНИЯ':'EXIT TRIGGERED · AWAITING CONFIRMATION');
+          identity.append(exitStatus);
+          row.classList.add('zs-live-exit-pending');
           const orderStatus=String(pendingSellOrder.status||'unknown').toUpperCase();
           const errorCode=String(pendingSellOrder.errorCode||pendingSellOrder.error_code||'');
           const pendingLabel=orderStatus==='UNKNOWN'
             ?(state.lang==='ru'?'SELL НЕ ПОДТВЕРЖДЁН · ПРОВЕРКА БЛОКЧЕЙНА':'SELL UNKNOWN · CHAIN CHECK')
             :(state.lang==='ru'?'SELL · СВЕРКА НЕ ЗАВЕРШЕНА':'SELL · RECONCILIATION PENDING');
           row.append(make('small','zs-position-reason',pendingLabel+(errorCode?' · '+errorCode:'')));
+          if(orderStatus==='UNKNOWN'||orderStatus==='FAILED'){
+            row.append(make('p','sniper-muted',state.lang==='ru'
+              ?'Стоп/выход уже инициирован. Позиция не считается закрытой, пока сеть не подтвердит продажу и исполнение не попадёт в журнал.'
+              :'An exit has been triggered. The position is not marked closed until the chain confirms the sell and the fill is recorded.'));
+          }
           if(pendingSellOrder.signature){
             const sellTx=make('a','sniper-link',state.lang==='ru'?'ПРОВЕРИТЬ SELL В SOLSCAN ↗':'CHECK SELL ON SOLSCAN ↗');
             sellTx.href='https://solscan.io/tx/'+encodeURIComponent(String(pendingSellOrder.signature));
