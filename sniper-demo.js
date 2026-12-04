@@ -763,9 +763,16 @@
         identity.append(make('span','zs-position-status is-closed',state.lang==='ru'?'ПОДТВЕРЖДЕНО · УЧЁТ НЕ ЗАВЕРШЁН':'CONFIRMED · FILL NOT RECONCILED'));
         head.append(identity,make('strong','zs-position-pnl',Number(o.amount||0).toFixed(5)+' SOL'));
         const note=make('p','sniper-muted',state.lang==='ru'
-          ?'Транзакция подтверждена в Solana, но исполнение не прошло проверку учёта. Это не считается открытой позицией; повторная покупка не выполняется.'
-          :'The Solana transaction is confirmed, but fill accounting has not passed validation. This is not counted as an open position; no replacement order is submitted.');
+          ?'Подтверждённый ордер; размер ниже — запрошенный, а не подтверждённая стоимость покупки. Учёт исполнения отклонён проверкой проскальзывания. Повторная покупка не выполняется.'
+          :'Confirmed order; the amount shown is the requested order size, not a reconciled purchase cost. Fill accounting was rejected by the slippage check. No replacement order is submitted.');
         row.append(head,note);
+        if(typeof o.walletNetChangeSol==='number'){
+          const debit=make('small','zs-position-reason',
+            (state.lang==='ru'?'Изменение SOL в кошельке: ':'Wallet net change: ')+
+            (o.walletNetChangeSol>0?'+':'')+Number(o.walletNetChangeSol).toFixed(9)+' SOL'+
+            (typeof o.walletFeeSol==='number'?' · '+(state.lang==='ru'?'комиссия ':'fee ')+Number(o.walletFeeSol).toFixed(9)+' SOL':''));
+          row.append(debit);
+        }
         if(o.signature){
           const link=make('a','sniper-link','SOLSCAN ↗');
           link.href='https://solscan.io/tx/'+encodeURIComponent(o.signature);
