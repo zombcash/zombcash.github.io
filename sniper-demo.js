@@ -63,7 +63,7 @@
 
   const $ = id => document.getElementById(id);
   function tradeFeedReady(feed=state.feed){return !!(feed&&(feed.pumpdevConnected||feed.shrineTradeConnected||feed.pumpportalTradeConnected));}
-  const state = { tradingMode:'paper', liveEnabled:false, liveWalletBalanceText:'CHECKING…', lang:'en', candidates:[], positions:[], timer:null, positionTimer:null, busy:false, syncStatusKey:'saved', historyRevision:0, source:'pumpportal', requireSocials:false, excludeMayhem:false, nameQuery:'', creatorFilter:'any', feed:{connected:false,pumpdevEnabled:false,pumpdevConnected:false,pumpdevStatus:'unknown',paperEngineEnabled:false,paperEngineStatus:'waiting_for_trade_data_source'} };
+  const state = { tradingMode:'paper', liveEnabled:false, liveWalletBalanceText:'CHECKING…', liveDashboard:{positions:[],orders:[],fills:[],balanceHistory:[],history:null}, liveDashboardLoading:false, lang:'en', candidates:[], positions:[], timer:null, positionTimer:null, busy:false, syncStatusKey:'saved', historyRevision:0, source:'pumpportal', requireSocials:false, excludeMayhem:false, nameQuery:'', creatorFilter:'any', feed:{connected:false,pumpdevEnabled:false,pumpdevConnected:false,pumpdevStatus:'unknown',paperEngineEnabled:false,paperEngineStatus:'waiting_for_trade_data_source'} };
   let activeStorageKey = '';
   function detectLang(){
     const path = location.pathname.split('/').filter(Boolean);
@@ -250,6 +250,7 @@
       const data=await response.json(),wallet=data.wallet;
       const liveTrading=data.trading||{};
       state.tradingMode=String(liveTrading.mode||'paper').toLowerCase();
+      if(state.tradingMode==='live')loadLiveDashboard();
       state.liveEnabled=state.tradingMode==='live'&&liveTrading.enabled===true&&liveTrading.liveArmed===true;
       applyTradingModeLayout();
       if(state.tradingMode==='live'){
@@ -745,13 +746,112 @@
     });
     maybeAutoEnter();
   }
+  function livePositionHistory(mode, host){
+    const data=state.liveDashboard||{};
+    const historyMode=mode==='history';
+    const positions=Array.isArray(data.positions)?data.positions:[];
+    const fills=Array.isArray(data.fills)?data.fills:[];
+    const orders=Array.isArray(data.orders)?data.orders:[];
+    const visible=positions.filter(p=>historyMode?p.status==='closed':p.status==='open'||p.status==='sell_pending');
+    const unmatched=orders.filter(o=>o.status==='confirmed'&&!fills.some(f=>String(f.orderId)===String(o.id)));
+    if(!historyMode){
+      unmatched.forEach(o=>{
+        const row=make('article','sniper-position zs-position-card zs-live-unreconciled');
+        const head=make('div','zs-position-topline');
+        const identity=make('div','zs-position-identity');
+        identity.append(make('strong','zs-position-symbol',String(o.mint||'TOKEN').slice(0,7)+'…'+String(o.mint||'').slice(-5)));
+        identity.append(make('span','zs-position-status is-closed',state.lang==='ru'?'ПОДТВЕРЖДЕНО · УЧЁТ НЕ ЗАВЕРШЁН':'CONFIRMED · FILL NOT RECONCILED'));
+        head.append(identity,make('strong','zs-position-pnl',Number(o.amount||0).toFixed(5)+' SOL'));
+        const note=make('p','sniper-muted',state.lang==='ru'
+          ?'Транзакция подтверждена в Solana, но исполнение не прошло проверку учёта. Это не считается открытой позицией; повторная покупка не выполняется.'
+          :'The Solana transaction is confirmed, but fill accounting has not passed validation. This is not counted as an open position; no replacement order is submitted.');
+        row.append(head,note);
+        if(o.signature){
+          const link=make('a','sniper-link','SOLSCAN ↗');
+          link.href='https://solscan.io/tx/'+encodeURIComponent(o.signature);
+          link.target='_blank';link.rel='noopener noreferrer';row.append(link);
+        }
+        host.append(row);
+      });
+    }
+    if(!visible.length&&!unmatched.length){
+      host.append(make('p','sniper-muted',historyMode
+        ?(state.lang==='ru'?'Закрытых Live-позиций пока нет.':'No closed Live positions yet.')
+        :(state.lang==='ru'?'Открытых Live-позиций пока нет.':'No open Live positions yet.')));
+      return;
+    }
+    visible.forEach(p=>{
+      const row=make('article','sniper-position zs-position-card');
+      const pnl=Number(p.netPnlSol)||0;
+      const symbol=String(p.symbol||'TOKEN').toUpperCase();
+      const head=make('div','zs-position-topline');
+      const identity=make('div','zs-position-identity');
+      identity.append(make('strong','zs-position-symbol',symbol));
+      identity.append(make('span','zs-position-status '+(p.status==='open'?'is-open':'is-closed'),p.status.toUpperCase()));
+      head.append(identity,make('strong','zs-position-pnl '+(pnl>=0?'is-positive':'is-negative'),(pnl>=0?'+':'')+fmt(pnl,6)+' SOL'));
+      const detail=make('div','zs-position-metrics');
+      const metric=(label,value)=>{const cell=make('div','zs-position-metric');cell.append(make('small','',label),make('strong','',value));detail.append(cell);};
+      const invested=Number(p.investedSol)||0;
+      const quantity=Number(p.quantity)||0;
+      const entry=Number(p.entryPrice)||0;
+      const mark=Number(p.lastMarkPrice)||entry;
+      metric(state.lang==='ru'?'ВЛОЖЕНО':'INVESTED',fmt(invested,6)+' SOL');
+      metric(state.lang==='ru'?'КОЛИЧЕСТВО':'TOKEN AMOUNT',fmt(quantity,4));
+      metric(state.lang==='ru'?'ЦЕНА ВХОДА':'ENTRY PRICE',fmt(entry,9)+' SOL');
+      metric(state.lang==='ru'?'ТЕКУЩАЯ ЦЕНА':'MARK PRICE',fmt(mark,9)+' SOL');
+      metric(state.lang==='ru'?'ОЦЕНКА ВЫХОДА':'MARKET VALUE',fmt(Number(p.expectedExitSol)||quantity*mark,6)+' SOL');
+      metric(state.lang==='ru'?'P/L':'P/L',((pnl>=0?'+':'')+fmt(pnl,6)+' SOL · '+fmt(Number(p.netPnlPct)||0,2)+'%'));
+      const contract=make('div','zs-position-contract');
+      contract.append(make('small','',state.lang==='ru'?'КОНТРАКТ':'CONTRACT'));
+      const mint=String(p.mint||'');
+      contract.append(make('code','zs-position-address',mint?mint.slice(0,8)+'…'+mint.slice(-7):'—'));
+      const link=make('a','sniper-link','PUMP.FUN ↗');
+      if(mint){link.href='https://pump.fun/coin/'+encodeURIComponent(mint);link.target='_blank';link.rel='noopener noreferrer';}
+      else link.removeAttribute('href');
+      contract.append(link);
+      row.append(head,detail,contract);
+      host.append(row);
+    });
+  }
+  async function loadLiveDashboard(){
+    const token=authToken(),accountId=telegramId();
+    if(!token||!accountId||state.tradingMode!=='live'||state.liveDashboardLoading)return;
+    state.liveDashboardLoading=true;
+    try{
+      const response=await fetch(AUTH_API+'/api/sniper/live-dashboard',{
+        headers:{'Authorization':'Bearer '+token},cache:'no-store'
+      });
+      const data=await response.json().catch(()=>({}));
+      if(telegramId()!==accountId||authToken()!==token)return;
+      if(response.status===401)throw new Error('session');
+      if(!response.ok||data.ok!==true)throw new Error(data.error||'Live dashboard unavailable');
+      state.liveDashboard={
+        positions:Array.isArray(data.positions)?data.positions:[],
+        orders:Array.isArray(data.orders)?data.orders:[],
+        fills:Array.isArray(data.fills)?data.fills:[],
+        balanceHistory:Array.isArray(data.balanceHistory)?data.balanceHistory:[],
+        history:data.history||null
+      };
+      renderPositions();
+      renderStats();
+    }catch(error){
+      state.liveDashboardError=error&&error.message?error.message:'Live dashboard unavailable';
+      if(state.tradingMode==='live'){
+        const host=$('sniper-positions');
+        if(host&&!state.liveDashboard.positions.length&&!state.liveDashboard.orders.length){
+          host.replaceChildren(make('p','sniper-muted',state.lang==='ru'?'Не удалось загрузить журнал Live.':'Could not load the Live ledger.'));
+        }
+      }
+    }finally{state.liveDashboardLoading=false;}
+  }
   function renderPositions(mode){
     if(!mode)mode=$('zombie-sniper-demo')?.dataset.activeTab==='history'?'history':'open';
     const host=$('sniper-positions');if(!host)return;
     host.replaceChildren();
     const historyMode=mode==='history';
     if(state.tradingMode==='live'){
-      host.append(make('p','sniper-muted',state.lang==='ru'?'Live-позиции появятся здесь после подтверждённых исполнений. Paper-позиции изолированы.':'Live positions will appear here after confirmed fills. Paper positions are isolated.'));
+      livePositionHistory(mode,host);
+      renderStats();
       return;
     }
     const visiblePositions=state.positions.filter(p=>historyMode?p.status==='closed':p.status==='open');
@@ -1138,9 +1238,52 @@
     // Live and Paper are separate ledgers. Never derive a Live balance from
     // terminal.capital, local Paper positions, or the Paper equity snapshot.
     if(state.tradingMode==='live'){
-      const card=dashNode('div','zs-kpi zs-kpi-0');
-      card.append(dashNode('small','',state.lang==='ru'?'РЕАЛЬНЫЙ БАЛАНС КОШЕЛЬКА':'LIVE WALLET BALANCE'),dashNode('strong','zs-counter',state.liveWalletBalanceText||'CHECKING…'));
-      host.replaceChildren(card);
+      const data=state.liveDashboard||{};
+      const positions=Array.isArray(data.positions)?data.positions:[];
+      const open=positions.filter(p=>p.status==='open'||p.status==='sell_pending');
+      const closed=positions.filter(p=>p.status==='closed');
+      const invested=open.reduce((sum,p)=>sum+(Number(p.investedSol)||0),0);
+      const marketValue=open.reduce((sum,p)=>sum+(Number(p.expectedExitSol)||((Number(p.quantity)||0)*(Number(p.lastMarkPrice)||Number(p.entryPrice)||0))),0);
+      const unrealized=open.reduce((sum,p)=>sum+(Number(p.netPnlSol)||0),0);
+      const realized=closed.reduce((sum,p)=>sum+(Number(p.netPnlSol)||0),0);
+      const total=unrealized+realized;
+      const ru=state.lang==='ru';
+      const vals=[
+        [ru?'БАЛАНС КОШЕЛЬКА':'WALLET BALANCE',state.liveWalletBalanceText||'CHECKING…'],
+        [ru?'ОТКРЫТЫЕ ПОЗИЦИИ':'OPEN POSITIONS',String(open.length)],
+        [ru?'ВЛОЖЕНО':'INVESTED',fmt(invested,6)+' SOL'],
+        [ru?'РЫНОЧНАЯ ОЦЕНКА':'MARKET VALUE',fmt(marketValue,6)+' SOL'],
+        [ru?'НЕРЕАЛИЗОВАННЫЙ P/L':'UNREALIZED P/L',(unrealized>=0?'+':'')+fmt(unrealized,6)+' SOL'],
+        [ru?'РЕАЛИЗОВАННЫЙ P/L':'REALIZED P/L',(realized>=0?'+':'')+fmt(realized,6)+' SOL'],
+        [ru?'ОБЩИЙ P/L':'TOTAL P/L',(total>=0?'+':'')+fmt(total,6)+' SOL']
+      ];
+      host.replaceChildren();
+      vals.forEach((v,i)=>{const card=dashNode('div','zs-kpi zs-kpi-'+i);card.append(dashNode('small','',v[0]),dashNode('strong','zs-counter',v[1]));host.append(card);});
+      const mainChart=$('zs-main-chart');
+      if(mainChart){mainChart.replaceChildren(equityChart(data.balanceHistory||[],state.lang));}
+      const caption=$('zs-equity-caption');
+      if(caption){
+        const points=Array.isArray(data.balanceHistory)?data.balanceHistory:[];
+        const first=points[0],last=points[points.length-1];
+        caption.textContent=first&&last
+          ?(ru?'ИСТОРИЯ С БАЗОВОГО СНИМКА':'HISTORY SINCE BASELINE')+' · '+points.length+' '+(ru?'ТОЧКИ':'POINTS')+' · '+fmt(Number(first.value),6)+' → '+fmt(Number(last.value),6)+' SOL'
+          :(ru?'История баланса пока не загружена':'Wallet balance history is not available yet');
+      }
+      const center=$('zs-center-summary');
+      if(center){
+        center.replaceChildren();
+        const left=dashNode('div','zs-center-token');
+        left.append(dashNode('small','',ru?'ОТКРЫТО ВЛОЖЕНО':'OPEN INVESTED'),dashNode('strong','',fmt(invested,6)+' SOL'),dashNode('span','',String(open.length)+' '+(ru?'ОТКРЫТЫХ ПОЗИЦИЙ':'OPEN POSITIONS')));
+        const right=dashNode('div','zs-center-pnl '+(unrealized>=0?'is-positive':'is-negative'));
+        right.append(dashNode('small','',ru?'НЕРЕАЛИЗОВАННЫЙ P/L':'UNREALIZED P/L'),dashNode('strong','',(unrealized>=0?'+':'')+fmt(unrealized,6)+' SOL'));
+        center.append(left,right);
+      }
+      const statGrid=$('zs-stat-grid');
+      if(statGrid){
+        const vals2=[[ru?'ЗАКРЫТЫЕ СДЕЛКИ':'CLOSED TRADES',String(closed.length)],[ru?'ПОДТВЕРЖДЁННЫЕ ИСПОЛНЕНИЯ':'CONFIRMED FILLS',String((data.fills||[]).length)],[ru?'ОРДЕРА':'ORDERS',String((data.orders||[]).length)],[ru?'УЧЁТ':'ACCOUNTING',String((data.orders||[]).filter(o=>o.status==='confirmed'&&!(data.fills||[]).some(f=>String(f.orderId)===String(o.id))).length)+' '+(ru?'ТРЕБУЮТ ПРОВЕРКИ':'NEED REVIEW')]];
+        statGrid.replaceChildren();
+        vals2.forEach((v,i)=>{const card=dashNode('div','zs-stat-card');card.append(dashNode('small','',v[0]),dashNode('strong','',v[1]));statGrid.append(card);});
+      }
       return;
     }
     const sessionStart=Number(terminal.startedAt)||0;
@@ -1194,9 +1337,9 @@
         '#zombie-sniper-demo.zs-mode-live .zs-layout{grid-template-columns:minmax(230px,.78fr) minmax(340px,1.22fr)!important}',
         '#zombie-sniper-demo.zs-mode-live .sniper-action{cursor:default;opacity:.72}',
         '#zombie-sniper-demo.zs-mode-live .zs-presets{display:none!important}',
-        '#zombie-sniper-demo.zs-mode-live #zs-kpis{grid-template-columns:minmax(0,1fr)!important}',
-        '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-kpi:not(.zs-kpi-0){display:none!important}',
-        '#zombie-sniper-demo.zs-mode-live .zs-center-summary,#zombie-sniper-demo.zs-mode-live .zs-chart-panel,#zombie-sniper-demo.zs-mode-live .zs-stats-extra{display:none!important}'
+        '#zombie-sniper-demo.zs-mode-live #zs-kpis{grid-template-columns:repeat(auto-fit,minmax(145px,1fr))!important}',
+        '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-kpi{display:flex!important}',
+        '#zombie-sniper-demo.zs-mode-live .zs-center-summary,#zombie-sniper-demo.zs-mode-live .zs-chart-panel,#zombie-sniper-demo.zs-mode-live .zs-stats-extra{display:block!important}'
       ].join('');
       document.head.append(style);
     }
@@ -1887,7 +2030,7 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
     if(terminal.auto&&!Number(terminal.startedAt)){terminal.startedAt=Date.now();saveTerminal();}const updateRuntimeIndicator=()=>{const node=$('zs-runtime-indicator');if(!node)return;const running=state.tradingMode==='live'?!!state.liveEnabled:!!terminal.auto;const elapsed=running?Math.max(0,Math.floor((Date.now()-(Number(terminal.startedAt)||Date.now()))/1000)):0;const hh=String(Math.floor(elapsed/3600)).padStart(2,'0');const mm=String(Math.floor((elapsed%3600)/60)).padStart(2,'0');const ss=String(elapsed%60).padStart(2,'0');node.classList.toggle('is-running',running);node.classList.toggle('is-offline',!running);node.textContent=(running?uiText('runtimeRunning'):uiText('runtimeStopped'))+'  '+hh+':'+mm+':'+ss;};
     updateRuntimeIndicator();window.setInterval(updateRuntimeIndicator,1000);
     state.timer=window.setInterval(()=>{checkAccountChange();if((state.tradingMode==='live'?state.liveEnabled:terminal.auto)&&!document.hidden)refreshFeed();},15000);
-    state.positionTimer=window.setInterval(()=>{if((state.tradingMode==='live'?state.liveEnabled:terminal.auto)&&!document.hidden)refreshResultsNow();},10000);
+    state.positionTimer=window.setInterval(()=>{if(document.hidden)return;if(state.tradingMode==='live')loadLiveDashboard();else if(terminal.auto)refreshResultsNow();},15000);
     document.addEventListener('visibilitychange',()=>{if((state.tradingMode==='live'?state.liveEnabled:terminal.auto)&&!document.hidden){refreshFeed();refreshResultsNow();}});
 
     document.addEventListener('zombcash:languagechange',()=>{detectLang();translate();if($('zs-kpis'))renderDashboardState();if($('zs-kpis'))renderHelpPanel();});
