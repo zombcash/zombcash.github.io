@@ -789,34 +789,66 @@
     }
     visible.forEach(p=>{
       const row=make('article','sniper-position zs-position-card');
-      const pnl=Number(p.netPnlSol)||0;
       const symbol=String(p.symbol||'TOKEN').toUpperCase();
       const head=make('div','zs-position-topline');
       const identity=make('div','zs-position-identity');
       identity.append(make('strong','zs-position-symbol',symbol));
       identity.append(make('span','zs-position-status '+(p.status==='open'?'is-open':'is-closed'),p.status.toUpperCase()));
-      head.append(identity,make('strong','zs-position-pnl '+(pnl>=0?'is-positive':'is-negative'),(pnl>=0?'+':'')+fmt(pnl,6)+' SOL'));
       const detail=make('div','zs-position-metrics');
       const metric=(label,value)=>{const cell=make('div','zs-position-metric');cell.append(make('small','',label),make('strong','',value));detail.append(cell);};
       const invested=Number(p.investedSol)||0;
       const quantity=Number(p.quantity)||0;
       const entry=Number(p.entryPrice)||0;
       const mark=Number(p.lastMarkPrice)||entry;
+      const marketValue=quantity*mark;
+      const recordedFees=Math.max(0,Number(p.totalFeesSol)||0);
+      const estimatedGross=marketValue-invested;
+      const estimatedNet=estimatedGross-recordedFees;
+      const isOpen=p.status==='open'||p.status==='sell_pending';
+      const pnl=isOpen?estimatedNet:(Number(p.netPnlSol)||0);
+      const pnlPct=invested>0?pnl/invested*100:(Number(p.netPnlPct)||0);
+      head.append(identity,make('strong','zs-position-pnl '+(pnl>=0?'is-positive':'is-negative'),(pnl>=0?'+':'')+fmt(pnl,6)+' SOL'));
       metric(state.lang==='ru'?'ВЛОЖЕНО':'INVESTED',fmt(invested,6)+' SOL');
       metric(state.lang==='ru'?'КОЛИЧЕСТВО':'TOKEN AMOUNT',fmt(quantity,4));
       metric(state.lang==='ru'?'ЦЕНА ВХОДА':'ENTRY PRICE',fmt(entry,9)+' SOL');
-      metric(state.lang==='ru'?'ТЕКУЩАЯ ЦЕНА':'MARK PRICE',fmt(mark,9)+' SOL');
-      metric(state.lang==='ru'?'ОЦЕНКА ВЫХОДА':'MARKET VALUE',fmt(Number(p.expectedExitSol)||quantity*mark,6)+' SOL');
-      metric(state.lang==='ru'?'P/L':'P/L',((pnl>=0?'+':'')+fmt(pnl,6)+' SOL · '+fmt(Number(p.netPnlPct)||0,2)+'%'));
+      metric(state.lang==='ru'?'ТЕКУЩАЯ ЦЕНА':'CURRENT PRICE',fmt(mark,9)+' SOL');
+      metric(state.lang==='ru'?'ТЕКУЩАЯ ОЦЕНКА':'CURRENT VALUE',fmt(marketValue,6)+' SOL');
+      metric(state.lang==='ru'?'ЗАПИСАННЫЕ КОМИССИИ':'RECORDED FEES',fmt(recordedFees,6)+' SOL');
+      metric(isOpen?(state.lang==='ru'?'ТЕКУЩИЙ P/L (ОЦЕНКА)':'CURRENT P/L (EST.)'):(state.lang==='ru'?'РЕЗУЛЬТАТ':'TRADE RESULT'),
+        (pnl>=0?'+':'')+fmt(pnl,6)+' SOL · '+(pnlPct>=0?'+':'')+fmt(pnlPct,2)+'%');
+      if(isOpen){
+        metric(state.lang==='ru'?'ВАЛОВЫЙ P/L':'GROSS P/L',(estimatedGross>=0?'+':'')+fmt(estimatedGross,6)+' SOL');
+      }
       const contract=make('div','zs-position-contract');
       contract.append(make('small','',state.lang==='ru'?'КОНТРАКТ':'CONTRACT'));
       const mint=String(p.mint||'');
-      contract.append(make('code','zs-position-address',mint?mint.slice(0,8)+'…'+mint.slice(-7):'—'));
+      const address=make('code','zs-position-address',mint?mint.slice(0,8)+'…'+mint.slice(-7):'—');
+      address.title=mint;
+      contract.append(address);
+      const copyBtn=make('button','zs-copy-address',walletText('copy'));
+      copyBtn.type='button';copyBtn.disabled=!mint;
+      copyBtn.addEventListener('click',async()=>{
+        try{
+          if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(mint);
+          else{
+            const temp=document.createElement('textarea');temp.value=mint;temp.style.position='fixed';temp.style.opacity='0';
+            document.body.append(temp);temp.select();
+            if(!document.execCommand('copy'))throw new Error('copy_failed');
+            temp.remove();
+          }
+          copyBtn.textContent=walletText('copied');
+        }catch(_){copyBtn.textContent=walletText('failed');}
+      });
       const link=make('a','sniper-link','PUMP.FUN ↗');
       if(mint){link.href='https://pump.fun/coin/'+encodeURIComponent(mint);link.target='_blank';link.rel='noopener noreferrer';}
       else link.removeAttribute('href');
-      contract.append(link);
-      row.append(head,detail,contract);
+      contract.append(copyBtn,link);
+      if(isOpen){
+        const freshness=make('small','zs-position-reason',p.liveMarkAt
+          ?(state.lang==='ru'?'Цена обновлена: ':'Price updated: ')+new Date(p.liveMarkAt).toLocaleTimeString()
+          :(state.lang==='ru'?'Используется последняя сохранённая цена; обновление рынка недоступно':'Using last stored mark; live market refresh unavailable'));
+        row.append(head,detail,contract,freshness);
+      }else row.append(head,detail,contract);
       host.append(row);
     });
   }
@@ -839,6 +871,20 @@
         balanceHistory:Array.isArray(data.balanceHistory)?data.balanceHistory:[],
         history:data.history||null
       };
+      // Refresh each open token's SOL mark from DexScreener; calculate an
+      // estimate locally from token quantity, invested SOL and recorded fees.
+      const openMarks=state.liveDashboard.positions.filter(p=>(p.status==='open'||p.status==='sell_pending')&&p.mint);
+      await Promise.all(openMarks.map(async p=>{
+        try{
+          const pair=await fetchPairs(String(p.mint));
+          if(pair&&Number(pair.priceNative)>0){
+            p.lastMarkPrice=Number(pair.priceNative);
+            p.expectedExitSol=(Number(p.quantity)||0)*p.lastMarkPrice;
+            p.liveMarkAt=Date.now();
+            p.liveMarkSource='dexscreener';
+          }
+        }catch(_){}
+      }));
       renderPositions();
       renderStats();
     }catch(error){
@@ -1250,8 +1296,11 @@
       const open=positions.filter(p=>p.status==='open'||p.status==='sell_pending');
       const closed=positions.filter(p=>p.status==='closed');
       const invested=open.reduce((sum,p)=>sum+(Number(p.investedSol)||0),0);
-      const marketValue=open.reduce((sum,p)=>sum+(Number(p.expectedExitSol)||((Number(p.quantity)||0)*(Number(p.lastMarkPrice)||Number(p.entryPrice)||0))),0);
-      const unrealized=open.reduce((sum,p)=>sum+(Number(p.netPnlSol)||0),0);
+      const marketValue=open.reduce((sum,p)=>sum+(Number(p.quantity)||0)*(Number(p.lastMarkPrice)||Number(p.entryPrice)||0),0);
+      const unrealized=open.reduce((sum,p)=>{
+        const gross=(Number(p.quantity)||0)*(Number(p.lastMarkPrice)||Number(p.entryPrice)||0)-(Number(p.investedSol)||0);
+        return sum+gross-Math.max(0,Number(p.totalFeesSol)||0);
+      },0);
       const realized=closed.reduce((sum,p)=>sum+(Number(p.netPnlSol)||0),0);
       const total=unrealized+realized;
       const ru=state.lang==='ru';
