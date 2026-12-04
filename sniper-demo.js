@@ -899,8 +899,8 @@
       const hasSeparateName=!!tokenName;
       const head=make('div','zs-position-topline');
       const identity=make('div','zs-position-identity');
-      identity.append(make('strong','zs-position-symbol',symbol));
-      if(hasSeparateName)identity.append(make('span','zs-position-token-name',tokenName));
+      identity.append(make('strong','zs-position-symbol',tokenName||symbol));
+      if(tokenName&&tokenName.toUpperCase()!==symbol)identity.append(make('span','zs-position-token-name',symbol));
       identity.append(make('span','zs-position-status '+(p.status==='open'?'is-open':'is-closed'),p.status.toUpperCase()));
       const detail=make('div','zs-position-metrics');
       const metric=(label,value)=>{const cell=make('div','zs-position-metric');cell.append(make('small','',label),make('strong','',value));detail.append(cell);};
