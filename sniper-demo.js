@@ -920,16 +920,34 @@
       else link.removeAttribute('href');
       contract.append(copyBtn,link);
       if(isOpen){
-        const freshness=make('small','zs-position-reason',p.liveMarkAt
-          ?(state.lang==='ru'?'Цена обновлена: ':'Price updated: ')+new Date(p.liveMarkAt).toLocaleTimeString()
-          :(state.lang==='ru'?'Используется последняя сохранённая цена; обновление рынка недоступно':'Using last stored mark; live market refresh unavailable'));
-        const pendingSell=orders.some(o=>String(o.mint||'')===mint&&o.side==='sell'&&(
+        const markAgeSeconds=p.liveMarkAt?Math.max(0,Math.round((Date.now()-Number(p.liveMarkAt))/1000)):null;
+      const freshness=make('small','zs-position-reason',p.liveMarkAt
+          ?(state.lang==='ru'?'Рынок: ':'Market: ')+new Date(p.liveMarkAt).toLocaleTimeString()+' · '+(state.lang==='ru'?'обновлено ':'updated ')+markAgeSeconds+'s · '+String(p.liveMarkSource||'DexScreener').toUpperCase()
+          :(state.lang==='ru'?'НЕТ СВЕЖЕЙ КОТИРОВКИ · показана последняя сохранённая цена':'NO FRESH QUOTE · showing last stored mark'));
+        const pendingSellOrder=orders.filter(o=>String(o.mint||'')===mint&&o.side==='sell'&&(
           ['prepared','broadcasting','submitted','unknown'].includes(String(o.status||''))||
           (o.status==='confirmed'&&!fills.some(f=>String(f.orderId)===String(o.id)))
-        ));
+        )).sort((a,b)=>Date.parse(b.createdAt||b.created_at||0)-Date.parse(a.createdAt||a.created_at||0))[0]||null;
+        const pendingSell=!!pendingSellOrder;
+        if(pendingSellOrder){
+          const orderStatus=String(pendingSellOrder.status||'unknown').toUpperCase();
+          const errorCode=String(pendingSellOrder.errorCode||pendingSellOrder.error_code||'');
+          const pendingLabel=orderStatus==='UNKNOWN'
+            ?(state.lang==='ru'?'SELL НЕ ПОДТВЕРЖДЁН · ПРОВЕРКА БЛОКЧЕЙНА':'SELL UNKNOWN · CHAIN CHECK')
+            :(state.lang==='ru'?'SELL · СВЕРКА НЕ ЗАВЕРШЕНА':'SELL · RECONCILIATION PENDING');
+          row.append(make('small','zs-position-reason',pendingLabel+(errorCode?' · '+errorCode:'')));
+          if(pendingSellOrder.signature){
+            const sellTx=make('a','sniper-link',state.lang==='ru'?'ПРОВЕРИТЬ SELL В SOLSCAN ↗':'CHECK SELL ON SOLSCAN ↗');
+            sellTx.href='https://solscan.io/tx/'+encodeURIComponent(String(pendingSellOrder.signature));
+            sellTx.target='_blank';sellTx.rel='noopener noreferrer';
+            row.append(sellTx);
+          }
+        }
         const close=make('button','sniper-action sniper-close zs-position-close',
           pendingSell
-            ?(state.lang==='ru'?'ПРОДАЖА ОЖИДАЕТ СВЕРКИ':'SELL PENDING RECONCILIATION')
+            ?(pendingSellOrder.status==='unknown'
+              ?(state.lang==='ru'?'SELL НЕИЗВЕСТЕН · ПОВТОР ЗАБЛОКИРОВАН':'SELL UNKNOWN · RETRY BLOCKED')
+              :(state.lang==='ru'?'ПРОДАЖА ОЖИДАЕТ СВЕРКИ':'SELL PENDING RECONCILIATION'))
             :(state.lang==='ru'?'ЗАКРЫТЬ LIVE-ПОЗИЦИЮ':'CLOSE LIVE POSITION'));
         close.type='button';
         close.disabled=pendingSell;
@@ -2207,12 +2225,12 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
     });
     ['sniper-network','sniper-priority','sniper-dex','sniper-slip','sniper-target','sniper-stop'].forEach(id=>$(id).addEventListener('change',updatePositions));
     ['sniper-capital','sniper-size','sniper-target','sniper-stop','sniper-min-move','sniper-idle-timeout','sniper-network','sniper-priority','sniper-dex','sniper-slip','sniper-min-buys','sniper-max-daily-loss','sniper-max-open'].forEach(id=>$(id)?.addEventListener('change',()=>{if(terminal.auto&&authToken())setServerPaperEnabled(true);}));
-    if(state.tradingMode==='live'?state.liveEnabled:terminal.auto)refreshFeed(true);if(authToken())syncFromServer();else{updateSyncStatus('loginToSync');updatePositions();if(terminal.auto)setServerPaperEnabled(true);}
+    if(state.tradingMode==='live'?state.liveEnabled:terminal.auto)refreshFeed(true);if(authToken()){syncFromServer();if(state.tradingMode==='live')loadLiveDashboard();}else{updateSyncStatus('loginToSync');updatePositions();if(terminal.auto)setServerPaperEnabled(true);}
     window.addEventListener('pagehide',()=>{if(terminal.auto&&!authToken()){try{fetch(AUTH_API+'/api/sniper/demo-feed',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:false}),keepalive:true});}catch(_){}}});
     if(terminal.auto&&!Number(terminal.startedAt)){terminal.startedAt=Date.now();saveTerminal();}const updateRuntimeIndicator=()=>{const node=$('zs-runtime-indicator');if(!node)return;const running=state.tradingMode==='live'?!!state.liveEnabled:!!terminal.auto;const elapsed=running?Math.max(0,Math.floor((Date.now()-(Number(terminal.startedAt)||Date.now()))/1000)):0;const hh=String(Math.floor(elapsed/3600)).padStart(2,'0');const mm=String(Math.floor((elapsed%3600)/60)).padStart(2,'0');const ss=String(elapsed%60).padStart(2,'0');node.classList.toggle('is-running',running);node.classList.toggle('is-offline',!running);node.textContent=(running?uiText('runtimeRunning'):uiText('runtimeStopped'))+'  '+hh+':'+mm+':'+ss;};
     updateRuntimeIndicator();window.setInterval(updateRuntimeIndicator,1000);
     state.timer=window.setInterval(()=>{checkAccountChange();if((state.tradingMode==='live'?state.liveEnabled:terminal.auto)&&!document.hidden)refreshFeed();},15000);
-    state.positionTimer=window.setInterval(()=>{if(document.hidden)return;if(state.tradingMode==='live')loadLiveDashboard();else if(terminal.auto)refreshResultsNow();},15000);
+    state.positionTimer=window.setInterval(()=>{if(document.hidden)return;if(state.tradingMode==='live')loadLiveDashboard();else if(terminal.auto)refreshResultsNow();},state.tradingMode==='live'?5000:15000);
     document.addEventListener('visibilitychange',()=>{if((state.tradingMode==='live'?state.liveEnabled:terminal.auto)&&!document.hidden){refreshFeed();refreshResultsNow();}});
 
     document.addEventListener('zombcash:languagechange',()=>{detectLang();translate();if($('zs-kpis'))renderDashboardState();if($('zs-kpis'))renderHelpPanel();});
