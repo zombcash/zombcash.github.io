@@ -896,7 +896,7 @@
       const mintLabel=String(p.mint||'');
       const tokenName=String(p.tokenName||p.token_name||(p.metadata&&p.metadata.name)||p.name||'').trim();
       const symbol=String(p.symbol||p.ticker||tokenName||((mintLabel.length>13)?mintLabel.slice(0,7)+'…'+mintLabel.slice(-5):mintLabel)||'TOKEN').toUpperCase();
-      const hasSeparateName=tokenName&&tokenName.toUpperCase()!==symbol;
+      const hasSeparateName=!!tokenName;
       const head=make('div','zs-position-topline');
       const identity=make('div','zs-position-identity');
       identity.append(make('strong','zs-position-symbol',symbol));
@@ -1059,15 +1059,20 @@
       };
       // Refresh each open token's SOL mark from DexScreener; calculate an
       // estimate locally from token quantity, invested SOL and recorded fees.
-      const openMarks=state.liveDashboard.positions.filter(p=>(p.status==='open'||p.status==='sell_pending')&&p.mint);
-      await Promise.all(openMarks.map(async p=>{
+      const dashboardPositions=state.liveDashboard.positions.filter(p=>p&&p.mint);
+      await Promise.all(dashboardPositions.map(async p=>{
         try{
           const pair=await fetchPairs(String(p.mint));
-          if(pair&&Number(pair.priceNative)>0){
-            p.lastMarkPrice=Number(pair.priceNative);
-            p.expectedExitSol=(Number(p.quantity)||0)*p.lastMarkPrice;
-            p.liveMarkAt=Date.now();
-            p.liveMarkSource='dexscreener';
+          if(pair){
+            const base=pair.baseToken||{};
+            if(base.name)p.tokenName=String(base.name);
+            if(base.symbol)p.symbol=String(base.symbol);
+            if((p.status==='open'||p.status==='sell_pending')&&Number(pair.priceNative)>0){
+              p.lastMarkPrice=Number(pair.priceNative);
+              p.expectedExitSol=(Number(p.quantity)||0)*p.lastMarkPrice;
+              p.liveMarkAt=Date.now();
+              p.liveMarkSource='dexscreener';
+            }
           }
         }catch(_){}
       }));
