@@ -53,16 +53,12 @@
       if (document.querySelector('script[src*="googletagmanager.com/gtag/js?id=G-2FZH07QTR7"]')) return;
       const gaScript = document.createElement('script');
       gaScript.async = true;
-      gaScript.fetchPriority = 'low';
       gaScript.src = 'https://www.googletagmanager.com/gtag/js?id=G-2FZH07QTR7';
       document.head.appendChild(gaScript);
     };
-    const scheduleGaScript = () => {
-      if ('requestIdleCallback' in window) window.requestIdleCallback(loadGaScript, {timeout:2500});
-      else window.setTimeout(loadGaScript, 1500);
-    };
-    if (document.readyState === 'complete') scheduleGaScript();
-    else window.addEventListener('load', scheduleGaScript, {once:true});
+    // Start the async request as soon as the shared navigation executes.
+    // Waiting for window.load + idle time can miss short visits and page exits.
+    loadGaScript();
   }
   } catch (error) { console.warn('[ZombieCash] Optional analytics initialization skipped:', error); }
   const file = (location.pathname.split('/').pop() || 'index.html').toLowerCase();
