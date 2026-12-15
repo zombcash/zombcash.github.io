@@ -1022,7 +1022,8 @@
   }
   async function refreshLiveWalletBalance(){
     const token=authToken();
-    if(!token||state.tradingMode!=='live')return;
+    if(!token||state.tradingMode!=='live'||state.liveWalletBalanceLoading)return;
+    state.liveWalletBalanceLoading=true;
     try{
       const response=await fetch(AUTH_API+'/api/sniper/wallet/balance',{
         headers:{'Authorization':'Bearer '+token},cache:'no-store'
@@ -1036,49 +1037,66 @@
     }catch(_){
       if(!state.liveWalletBalanceText)state.liveWalletBalanceText=state.lang==='ru'?'НЕТ ДАННЫХ':'UNAVAILABLE';
       renderStats();
+    }finally{
+      state.liveWalletBalanceLoading=false;
     }
   }
   async function loadLiveDashboard(){
     const token=authToken(),accountId=telegramId();
     if(!token||!accountId||state.tradingMode!=='live'||state.liveDashboardLoading)return;
     state.liveDashboardLoading=true;
+    const controller=new AbortController();
+    const timeout=window.setTimeout(()=>controller.abort(),8000);
     try{
       const response=await fetch(AUTH_API+'/api/sniper/live-dashboard',{
-        headers:{'Authorization':'Bearer '+token},cache:'no-store'
+        headers:{'Authorization':'Bearer '+token},cache:'no-store',signal:controller.signal
       });
       const data=await response.json().catch(()=>({}));
       if(telegramId()!==accountId||authToken()!==token)return;
       if(response.status===401)throw new Error('session');
       if(!response.ok||data.ok!==true)throw new Error(data.error||'Live dashboard unavailable');
-      state.liveDashboard={
+      const snapshot={
         positions:Array.isArray(data.positions)?data.positions:[],
         orders:Array.isArray(data.orders)?data.orders:[],
         fills:Array.isArray(data.fills)?data.fills:[],
         balanceHistory:Array.isArray(data.balanceHistory)?data.balanceHistory:[],
         history:data.history||null
       };
-      // Refresh each open token's SOL mark from DexScreener; calculate an
-      // estimate locally from token quantity, invested SOL and recorded fees.
-      const dashboardPositions=state.liveDashboard.positions.filter(p=>p&&p.mint);
-      await Promise.all(dashboardPositions.map(async p=>{
-        try{
-          const pair=await fetchPairs(String(p.mint));
-          if(pair){
-            const base=pair.baseToken||{};
-            if(base.name)p.tokenName=String(base.name);
-            if(base.symbol)p.symbol=String(base.symbol);
-            if((p.status==='open'||p.status==='sell_pending')&&Number(pair.priceNative)>0){
-              p.lastMarkPrice=Number(pair.priceNative);
-              p.expectedExitSol=(Number(p.quantity)||0)*p.lastMarkPrice;
-              p.liveMarkAt=Date.now();
-              p.liveMarkSource='dexscreener';
-            }
-          }
-        }catch(_){}
-      }));
-      await refreshLiveWalletBalance();
+      state.liveDashboard=snapshot;
+      state.liveDashboardError=null;
+      // Render the authoritative order/fill/position snapshot immediately.
+      // External price and wallet calls must never delay transaction visibility.
       renderPositions();
       renderStats();
+      // Enrich marks and wallet balance in the background without blocking
+      // the next dashboard poll. Prevent overlapping mark refresh batches.
+      if(!state.liveMarksLoading){
+        state.liveMarksLoading=true;
+        Promise.all(snapshot.positions.filter(p=>p&&p.mint).map(async p=>{
+          try{
+            const pair=await fetchPairs(String(p.mint));
+            if(state.liveDashboard!==snapshot||telegramId()!==accountId||authToken()!==token)return;
+            if(pair){
+              const base=pair.baseToken||{};
+              if(base.name)p.tokenName=String(base.name);
+              if(base.symbol)p.symbol=String(base.symbol);
+              if((p.status==='open'||p.status==='sell_pending')&&Number(pair.priceNative)>0){
+                p.lastMarkPrice=Number(pair.priceNative);
+                p.expectedExitSol=(Number(p.quantity)||0)*p.lastMarkPrice;
+                p.liveMarkAt=Date.now();
+                p.liveMarkSource='dexscreener';
+              }
+            }
+          }catch(_){}
+        })).then(()=>{
+          if(state.liveDashboard===snapshot&&telegramId()===accountId&&authToken()===token){
+            renderPositions();
+            renderStats();
+          }
+        }).finally(()=>{state.liveMarksLoading=false;});
+      }
+      // Wallet balance is ancillary; fetch it independently.
+      void refreshLiveWalletBalance();
     }catch(error){
       state.liveDashboardError=error&&error.message?error.message:'Live dashboard unavailable';
       if(state.tradingMode==='live'){
@@ -1087,7 +1105,10 @@
           host.replaceChildren(make('p','sniper-muted',state.lang==='ru'?'Не удалось загрузить журнал Live.':'Could not load the Live ledger.'));
         }
       }
-    }finally{state.liveDashboardLoading=false;}
+    }finally{
+      window.clearTimeout(timeout);
+      state.liveDashboardLoading=false;
+    }
   }
   function renderPositions(mode){
     if(!mode)mode=$('zombie-sniper-demo')?.dataset.activeTab==='history'?'history':'open';
@@ -2303,7 +2324,7 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
     if(terminal.auto&&!Number(terminal.startedAt)){terminal.startedAt=Date.now();saveTerminal();}const updateRuntimeIndicator=()=>{const node=$('zs-runtime-indicator');if(!node)return;const running=state.tradingMode==='live'?!!state.liveEnabled:!!terminal.auto;const elapsed=running?Math.max(0,Math.floor((Date.now()-(Number(terminal.startedAt)||Date.now()))/1000)):0;const hh=String(Math.floor(elapsed/3600)).padStart(2,'0');const mm=String(Math.floor((elapsed%3600)/60)).padStart(2,'0');const ss=String(elapsed%60).padStart(2,'0');node.classList.toggle('is-running',running);node.classList.toggle('is-offline',!running);node.textContent=(running?uiText('runtimeRunning'):uiText('runtimeStopped'))+'  '+hh+':'+mm+':'+ss;};
     updateRuntimeIndicator();window.setInterval(updateRuntimeIndicator,1000);
     state.timer=window.setInterval(()=>{checkAccountChange();if((state.tradingMode==='live'?state.liveEnabled:terminal.auto)&&!document.hidden)refreshFeed();},15000);
-    state.positionTimer=window.setInterval(()=>{if(document.hidden)return;if(state.tradingMode==='live')loadLiveDashboard();else if(terminal.auto)refreshResultsNow();},state.tradingMode==='live'?5000:15000);
+    state.positionTimer=window.setInterval(()=>{if(document.hidden)return;if(state.tradingMode==='live')loadLiveDashboard();else if(terminal.auto)refreshResultsNow();},state.tradingMode==='live'?3000:15000);
     document.addEventListener('visibilitychange',()=>{if((state.tradingMode==='live'?state.liveEnabled:terminal.auto)&&!document.hidden){refreshFeed();refreshResultsNow();}});
 
     document.addEventListener('zombcash:languagechange',()=>{detectLang();translate();if($('zs-kpis'))renderDashboardState();if($('zs-kpis'))renderHelpPanel();});
