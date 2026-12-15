@@ -829,6 +829,7 @@
     const orders=Array.isArray(data.orders)?data.orders:[];
     const visible=positions.filter(p=>historyMode?p.status==='closed':p.status==='open'||p.status==='sell_pending');
     const unmatched=orders.filter(o=>o.status==='confirmed'&&!fills.some(f=>String(f.orderId)===String(o.id)));
+    const failedOrders=historyMode?orders.filter(o=>String(o.status||'').toLowerCase()==='failed'):[];
     if(!historyMode){
       unmatched.forEach(o=>{
         const row=make('article','sniper-position zs-position-card zs-live-unreconciled');
@@ -885,7 +886,7 @@
         host.append(row);
       });
     }
-    if(!visible.length&&!unmatched.length){
+    if(!visible.length&&!unmatched.length&&!failedOrders.length){
       host.append(make('p','sniper-muted',historyMode
         ?(state.lang==='ru'?'Закрытых Live-позиций пока нет.':'No closed Live positions yet.')
         :(state.lang==='ru'?'Открытых Live-позиций пока нет.':'No open Live positions yet.')));
@@ -1019,6 +1020,52 @@
       }else row.append(head,detail,contract);
       host.append(row);
     });
+    if(historyMode&&failedOrders.length){
+      const section=make('section','zs-live-failed-orders');
+      section.append(make('h3','zs-position-section-title',state.lang==='ru'?'ОТКЛОНЁННЫЕ ОРДЕРА · НЕ ИСПОЛНЕНЫ':'REJECTED ORDERS · NOT EXECUTED'));
+      failedOrders.slice().sort((a,b)=>Date.parse(b.createdAt||b.created_at||0)-Date.parse(a.createdAt||a.created_at||0)).forEach(o=>{
+        const row=make('article','sniper-position zs-position-card zs-live-failed-order');
+        const mint=String(o.mint||'');
+        const tokenName=String(o.tokenName||o.tokenSymbol||'').trim();
+        const symbol=tokenName||((mint.length>13)?mint.slice(0,7)+'…'+mint.slice(-5):mint)||'TOKEN';
+        const side=String(o.side||'').toUpperCase();
+        const unit=String(o.amountUnit||o.amount_unit||(side==='BUY'?'SOL':'token')).toUpperCase();
+        const amount=Number(o.amount);
+        const stamp=o.createdAt||o.created_at;
+        const head=make('div','zs-position-topline');
+        const identity=make('div','zs-position-identity');
+        identity.append(make('strong','zs-position-symbol',symbol));
+        identity.append(make('span','zs-position-status is-closed',state.lang==='ru'?'ОТКЛОНЁН':'FAILED'));
+        head.append(identity,make('strong','zs-position-pnl',side+' · '+(Number.isFinite(amount)?amount.toLocaleString(undefined,{maximumFractionDigits:8}):'—')+' '+unit));
+        row.append(head);
+        if(stamp){
+          const date=new Date(stamp);
+          if(Number.isFinite(date.getTime()))row.append(make('small','zs-position-operation-time',date.toLocaleString(state.lang==='ru'?'ru-RU':undefined)));
+        }
+        const reason=String(o.errorCode||o.error_code||'execution_failed');
+        row.append(make('small','zs-position-reason',(state.lang==='ru'?'Причина: ':'Reason: ')+reason));
+        if(mint){
+          const contract=make('div','zs-position-contract');
+          contract.append(make('small','',state.lang==='ru'?'КОНТРАКТ':'MINT'));
+          const address=make('code','zs-position-address',mint.slice(0,8)+'…'+mint.slice(-7));
+          address.title=mint;
+          contract.append(address);
+          const link=make('a','sniper-link','PUMP.FUN ↗');
+          link.href='https://pump.fun/coin/'+encodeURIComponent(mint);link.target='_blank';link.rel='noopener noreferrer';
+          contract.append(link);row.append(contract);
+        }
+        if(o.signature){
+          const tx=make('a','sniper-link','SOLSCAN ↗');
+          tx.href='https://solscan.io/tx/'+encodeURIComponent(String(o.signature));tx.target='_blank';tx.rel='noopener noreferrer';
+          row.append(tx);
+        }
+        row.append(make('p','sniper-muted',state.lang==='ru'
+          ?'Эта попытка не получила подтверждённого исполнения и не включена в P/L или список исполненных сделок.'
+          :'This attempt has no confirmed execution and is excluded from P/L and completed-trade totals.'));
+        section.append(row);
+      });
+      host.append(section);
+    }
   }
   async function refreshLiveWalletBalance(){
     const token=authToken();
