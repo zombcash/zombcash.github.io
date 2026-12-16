@@ -1261,6 +1261,64 @@
       state.liveDashboardLoading=false;
     }
   }
+  let liveDashboardStreamController=null;
+  let liveDashboardStreamAccount='';
+  let liveDashboardStreamConnected=false;
+  function stopLiveDashboardStream(){
+    if(liveDashboardStreamController)liveDashboardStreamController.abort();
+    liveDashboardStreamController=null;
+    liveDashboardStreamAccount='';
+    liveDashboardStreamConnected=false;
+  }
+  function startLiveDashboardStream(){
+    const token=authToken(),accountId=telegramId();
+    if(!token||!accountId||state.tradingMode!=='live'||document.hidden)return;
+    const accountKey=accountId+':'+token;
+    if(liveDashboardStreamAccount===accountKey)return;
+    stopLiveDashboardStream();
+    const controller=new AbortController();
+    liveDashboardStreamController=controller;
+    liveDashboardStreamAccount=accountKey;
+    (async()=>{
+      while(!controller.signal.aborted&&authToken()===token&&telegramId()===accountId&&state.tradingMode==='live'){
+        try{
+          const response=await fetch(AUTH_API+'/api/sniper/live-dashboard/events',{
+            headers:{'Authorization':'Bearer '+token,'Accept':'text/event-stream'},
+            cache:'no-store',signal:controller.signal
+          });
+          if(response.status===401)throw new Error('session');
+          if(!response.ok||!response.body)throw new Error('Live event stream unavailable');
+          liveDashboardStreamConnected=true;
+          const reader=response.body.getReader();
+          const decoder=new TextDecoder();
+          let buffer='';
+          while(!controller.signal.aborted){
+            const part=await reader.read();
+            if(part.done)break;
+            buffer+=decoder.decode(part.value,{stream:true});
+            const frames=buffer.split(/\\r?\\n\\r?\\n/);
+            buffer=frames.pop()||'';
+            for(const frame of frames){
+              if(frame.startsWith('event: snapshot'))void loadLiveDashboard();
+              if(frame.startsWith('event: degraded'))liveDashboardStreamConnected=false;
+            }
+          }
+        }catch(error){
+          if(controller.signal.aborted)break;
+          liveDashboardStreamConnected=false;
+          if(error&&error.message==='session')break;
+        }
+        if(!controller.signal.aborted){
+          await new Promise(resolve=>window.setTimeout(resolve,2000));
+        }
+      }
+      if(liveDashboardStreamController===controller){
+        liveDashboardStreamController=null;
+        liveDashboardStreamAccount='';
+        liveDashboardStreamConnected=false;
+      }
+    })();
+  }
   function renderPositions(mode){
     if(!mode)mode=$('zombie-sniper-demo')?.dataset.activeTab==='history'?'history':'open';
     const host=$('sniper-positions');if(!host)return;
@@ -2475,7 +2533,7 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
     if(terminal.auto&&!Number(terminal.startedAt)){terminal.startedAt=Date.now();saveTerminal();}const updateRuntimeIndicator=()=>{const node=$('zs-runtime-indicator');if(!node)return;const running=state.tradingMode==='live'?!!state.liveEnabled:!!terminal.auto;const elapsed=running?Math.max(0,Math.floor((Date.now()-(Number(terminal.startedAt)||Date.now()))/1000)):0;const hh=String(Math.floor(elapsed/3600)).padStart(2,'0');const mm=String(Math.floor((elapsed%3600)/60)).padStart(2,'0');const ss=String(elapsed%60).padStart(2,'0');node.classList.toggle('is-running',running);node.classList.toggle('is-offline',!running);node.textContent=(running?uiText('runtimeRunning'):uiText('runtimeStopped'))+'  '+hh+':'+mm+':'+ss;};
     updateRuntimeIndicator();window.setInterval(updateRuntimeIndicator,1000);
     state.timer=window.setInterval(()=>{checkAccountChange();if((state.tradingMode==='live'?state.liveEnabled:terminal.auto)&&!document.hidden)refreshFeed();},15000);
-    state.positionTimer=window.setInterval(()=>{if(document.hidden)return;if(state.tradingMode==='live')loadLiveDashboard();else if(terminal.auto)refreshResultsNow();},state.tradingMode==='live'?3000:15000);
+    state.positionTimer=window.setInterval(()=>{if(document.hidden)return;if(state.tradingMode==='live'){startLiveDashboardStream();loadLiveDashboard();}else if(terminal.auto)refreshResultsNow();},15000);
     document.addEventListener('visibilitychange',()=>{if((state.tradingMode==='live'?state.liveEnabled:terminal.auto)&&!document.hidden){refreshFeed();refreshResultsNow();}});
 
     document.addEventListener('zombcash:languagechange',()=>{detectLang();translate();if($('zs-kpis'))renderDashboardState();if($('zs-kpis'))renderHelpPanel();});
