@@ -433,12 +433,14 @@
           const formattedBalance=balanceData.sol.toLocaleString(undefined,{minimumFractionDigits:4,maximumFractionDigits:9})+' SOL';
           balanceValue.textContent=formattedBalance;
           balanceValue.title=walletText('confirmed');
+          renderTokenBalances(balanceData.tokens);
           state.liveWalletBalanceText=formattedBalance;
           applyLiveBalanceCard(formattedBalance,true);
           if(state.tradingMode==='live')renderStats();
         }catch(error){
           const unavailable=state.lang==='ru'?'НЕТ ДАННЫХ':'UNAVAILABLE';
           balanceValue.textContent=(walletText('error'))+(error&&error.message?error.message:(walletText('network')));
+          renderTokenBalances(null,error&&error.message?error.message:'network unavailable');
           state.liveWalletBalanceText=unavailable;
           applyLiveBalanceCard(unavailable,false);
           if(state.tradingMode==='live')renderStats();
@@ -446,6 +448,57 @@
       };
       refreshBalance.addEventListener('click',loadBalance);
       balanceRow.append(balanceLabel,balanceValue,refreshBalance);
+      const tokenSection=dashNode('section','zs-wallet-token-section');
+      const tokenHeading=dashNode('div','zs-wallet-token-heading',
+        state.lang==='ru'?'ТОКЕНЫ В КОШЕЛЬКЕ':'TOKENS IN WALLET');
+      const tokenCount=dashNode('small','zs-wallet-token-count','—');
+      tokenHeading.append(tokenCount);
+      const tokenList=dashNode('div','zs-wallet-token-list');
+      const renderTokenBalances=(tokens,error='')=>{
+        tokenList.replaceChildren();
+        if(error){
+          tokenList.append(dashNode('small','zs-wallet-token-empty',
+            (state.lang==='ru'?'Не удалось загрузить токены: ':'Could not load token balances: ')+error));
+          tokenCount.textContent='—';
+          return;
+        }
+        const items=Array.isArray(tokens)?tokens:[];
+        tokenCount.textContent=String(items.length);
+        if(!items.length){
+          tokenList.append(dashNode('small','zs-wallet-token-empty',
+            state.lang==='ru'?'Токены SPL не обнаружены.':'No SPL or Token-2022 assets detected.'));
+          return;
+        }
+        items.forEach(item=>{
+          const row=dashNode('div','zs-wallet-token-row');
+          const details=dashNode('div','zs-wallet-token-details');
+          const mint=String(item.mint||'');
+          const shortMint=mint.length>18?mint.slice(0,9)+'…'+mint.slice(-7):mint;
+          const mintNode=dashNode('code','zs-wallet-token-mint',shortMint);
+          mintNode.title=mint;
+          const meta=dashNode('small','zs-wallet-token-meta',
+            (Number(item.accounts)||1)+' '+(state.lang==='ru'?'счёт.':'account(s)')+' · '+(Number(item.decimals)||0)+' decimals');
+          const amount=dashNode('strong','zs-wallet-token-amount',String(item.amount||'0'));
+          const copyMint=dashNode('button','zs-wallet-token-copy',state.lang==='ru'?'КОПИРОВАТЬ MINT':'COPY MINT');
+          copyMint.type='button';
+          copyMint.addEventListener('click',async()=>{
+            try{await navigator.clipboard.writeText(mint);copyMint.textContent=state.lang==='ru'?'СКОПИРОВАНО':'COPIED';}
+            catch(_){copyMint.textContent=walletText('failed');}
+          });
+          details.append(mintNode,meta);
+          row.append(details,amount,copyMint);
+          tokenList.append(row);
+        });
+      };
+      if(!document.getElementById('zs-wallet-token-styles')){
+        const style=dashNode('style','');
+        style.id='zs-wallet-token-styles';
+        style.textContent='.zs-wallet-token-section{margin:12px 0 16px;padding:12px;border:1px solid rgba(170,210,160,.22);background:rgba(5,15,10,.48)}.zs-wallet-token-heading{display:flex;justify-content:space-between;align-items:center;color:#c5d9b8;font-size:12px;font-weight:700;letter-spacing:.08em;margin-bottom:8px}.zs-wallet-token-count{opacity:.7}.zs-wallet-token-list{display:grid;gap:6px}.zs-wallet-token-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px;background:rgba(255,255,255,.035);border:1px solid rgba(170,210,160,.12);min-width:0}.zs-wallet-token-details{display:grid;gap:4px;min-width:0}.zs-wallet-token-mint{font-size:11px;overflow:hidden;text-overflow:ellipsis}.zs-wallet-token-meta,.zs-wallet-token-empty{font-size:10px;color:#91a08e}.zs-wallet-token-amount{font-size:12px;color:#d4e7c7;overflow-wrap:anywhere}.zs-wallet-token-copy{font-size:9px;padding:5px 7px;white-space:nowrap}@media(max-width:600px){.zs-wallet-token-row{grid-template-columns:minmax(0,1fr) auto}.zs-wallet-token-copy{grid-column:1/-1;justify-self:start}}';
+        document.head.append(style);
+      }
+      tokenSection.append(tokenHeading,tokenList);
+      panel.append(tokenSection);
+      renderTokenBalances(null);
       const depositNote=dashNode('small','zs-wallet-note',walletText('deposit'));
       const reconciliationRow=dashNode('div','zs-wallet-reconciliation');
       const reconciliationStatus=dashNode('small','zs-wallet-reconciliation-status',walletText('baselineUnset'));
