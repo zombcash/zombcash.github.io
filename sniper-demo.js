@@ -526,9 +526,14 @@
                 const finalStatus=String(result.status||'unknown');
                 const sold=String(result.soldAmount||result.submittedChunk||'0');
                 const remaining=String(result.remainingAmount||'0');
+                const receivedSol=result.receivedSolComplete===true&&result.receivedSol!==null&&result.receivedSol!==undefined
+                  ?Number(result.receivedSol):null;
+                const receivedSolLine=receivedSol!==null&&Number.isFinite(receivedSol)
+                  ?(state.lang==='ru'?'Получено SOL: ':'SOL received: ')+receivedSol.toLocaleString(undefined,{minimumFractionDigits:0,maximumFractionDigits:9})
+                  :(state.lang==='ru'?'Получено SOL: ожидает подтверждения':'SOL received: awaiting confirmation');
                 window.alert(finalStatus==='confirmed'
-                  ?(state.lang==='ru'?'ПРОДАЖА ЗАВЕРШЕНА\nПродано токенов: '+sold+'\nОстаток: 0':'SALE COMPLETED\nTokens sold: '+sold+'\nRemaining: 0')
-                  :(state.lang==='ru'?'ЧАСТИЧНАЯ ПРОДАЖА / ОЖИДАНИЕ СВЕРКИ\nПродано: '+sold+'\nОстаток: '+remaining+'\nОбновляю баланс…':'PARTIAL SALE / RECONCILIATION\nSold: '+sold+'\nRemaining: '+remaining+'\nRefreshing balance…'));
+                  ?(state.lang==='ru'?'ПРОДАЖА ЗАВЕРШЕНА\nПродано токенов: '+sold+'\n'+receivedSolLine+'\nОстаток: 0':'SALE COMPLETED\nTokens sold: '+sold+'\n'+receivedSolLine+'\nRemaining: 0')
+                  :(state.lang==='ru'?'ЧАСТИЧНАЯ ПРОДАЖА / ОЖИДАНИЕ СВЕРКИ\nПродано: '+sold+'\n'+receivedSolLine+'\nОстаток: '+remaining+'\nОбновляю баланс…':'PARTIAL SALE / RECONCILIATION\nSold: '+sold+'\n'+receivedSolLine+'\nRemaining: '+remaining+'\nRefreshing balance…'));
                 await loadBalance();
               }catch(error){
                 window.alert((state.lang==='ru'?'ПРОДАЖА НЕ ВЫПОЛНЕНА\n':'SELL NOT COMPLETED\n')+(error&&error.message?error.message:'unknown error'));
