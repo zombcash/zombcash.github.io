@@ -501,13 +501,14 @@
               :(state.lang==='ru'?'Ручная продажа припаркованной позиции':'Manually sell this parked position');
             sellParked.addEventListener('click',async()=>{
               const amountText=String(item.amount||'0');
+              const ledgerText=String(parkedPosition.quantity||'0');
               const promptText=state.lang==='ru'
-                ?'РЕАЛЬНАЯ ПРОДАЖА\\n\\nТокен: '+shortMint+'\\nБаланс кошелька: '+amountText+'\\n\\nБудет продано не больше остатка позиции и подтверждённого баланса. Продолжить?'
-                :'REAL TOKEN SALE\\n\\nToken: '+shortMint+'\\nWallet balance: '+amountText+'\\n\\nThe sale is capped at the parked ledger quantity and confirmed wallet balance. Continue?';
+                ?'РЕАЛЬНАЯ ПРОДАЖА\n\nПолный mint: '+mint+'\nБаланс кошелька: '+amountText+'\nОстаток позиции: '+ledgerText+'\n\nПродажа будет выполнена безопасными частями с проверкой каждой транзакции. Продолжить?'
+                :'REAL TOKEN SALE\n\nFull mint: '+mint+'\nWallet balance: '+amountText+'\nParked position: '+ledgerText+'\n\nThe sale will use safe chunks and verify every transaction. Continue?';
               if(!window.confirm(promptText))return;
               const oldLabel=sellParked.textContent;
               sellParked.disabled=true;
-              sellParked.textContent=state.lang==='ru'?'ПРОВЕРКА / ПРОДАЖА…':'SIMULATING / SELLING…';
+              sellParked.textContent=state.lang==='ru'?'ПРОВЕРКА / ПРОДАЖА…':'CHECKING / SELLING…';
               try{
                 const response=await fetch(AUTH_API+'/api/sniper/wallet/parked-sell',{
                   method:'POST',
@@ -516,15 +517,21 @@
                   cache:'no-store'
                 });
                 const result=await response.json().catch(()=>({}));
-                if(!response.ok||result.ok!==true)throw new Error(result.error||('SELL failed (HTTP '+response.status+')'));
-                const order=result.order||{};
-                const finalStatus=String(order.status||'unknown');
+                if(!response.ok||result.ok!==true){
+                  const sim=result.simulation||{};
+                  const logs=Array.isArray(sim.logs)?sim.logs.slice(-8).join('\n'):'';
+                  const detail=[result.error||('SELL failed (HTTP '+response.status+')'),result.errorCode||'',sim.error?JSON.stringify(sim.error):'',logs].filter(Boolean).join('\n');
+                  throw new Error(detail);
+                }
+                const finalStatus=String(result.status||'unknown');
+                const sold=String(result.soldAmount||result.submittedChunk||'0');
+                const remaining=String(result.remainingAmount||'0');
                 window.alert(finalStatus==='confirmed'
-                  ?(state.lang==='ru'?'Продажа подтверждена. Обновляю баланс.':'Sell confirmed. Refreshing balances.')
-                  :(state.lang==='ru'?'Продажа отправлена, статус не окончательный: ':'Sell submitted; outcome is not final: ')+finalStatus+'. '+(state.lang==='ru'?'Не повторяйте продажу до сверки.':'Do not retry until reconciliation.'));
+                  ?(state.lang==='ru'?'ПРОДАЖА ЗАВЕРШЕНА\nПродано токенов: '+sold+'\nОстаток: 0':'SALE COMPLETED\nTokens sold: '+sold+'\nRemaining: 0')
+                  :(state.lang==='ru'?'ЧАСТИЧНАЯ ПРОДАЖА / ОЖИДАНИЕ СВЕРКИ\nПродано: '+sold+'\nОстаток: '+remaining+'\nОбновляю баланс…':'PARTIAL SALE / RECONCILIATION\nSold: '+sold+'\nRemaining: '+remaining+'\nRefreshing balance…'));
                 await loadBalance();
               }catch(error){
-                window.alert((state.lang==='ru'?'Продажа не выполнена: ':'Sell was not completed: ')+(error&&error.message?error.message:'unknown error'));
+                window.alert((state.lang==='ru'?'ПРОДАЖА НЕ ВЫПОЛНЕНА\n':'SELL NOT COMPLETED\n')+(error&&error.message?error.message:'unknown error'));
                 sellParked.disabled=false;
                 sellParked.textContent=oldLabel;
               }
@@ -537,7 +544,7 @@
       if(!document.getElementById('zs-wallet-token-styles')){
         const style=dashNode('style','');
         style.id='zs-wallet-token-styles';
-        style.textContent='.zs-wallet-token-section{margin:12px 0 16px;padding:12px;border:1px solid rgba(170,210,160,.22);background:rgba(5,15,10,.48)}.zs-wallet-token-heading{display:flex;justify-content:space-between;align-items:center;color:#c5d9b8;font-size:12px;font-weight:700;letter-spacing:.08em;margin-bottom:8px}.zs-wallet-token-count{opacity:.7}.zs-wallet-token-list{display:grid;gap:6px}.zs-wallet-token-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px;background:rgba(255,255,255,.035);border:1px solid rgba(170,210,160,.12);min-width:0}.zs-wallet-token-details{display:grid;gap:4px;min-width:0}.zs-wallet-token-mint{font-size:11px;overflow:hidden;text-overflow:ellipsis}.zs-wallet-token-meta,.zs-wallet-token-empty{font-size:10px;color:#91a08e}.zs-wallet-token-amount{font-size:12px;color:#d4e7c7;overflow-wrap:anywhere}.zs-wallet-token-copy,.zs-wallet-token-sell{font-size:9px;padding:5px 7px;white-space:nowrap}.zs-wallet-token-sell{border:1px solid rgba(220,170,100,.5);color:#e5c28b;background:rgba(90,55,20,.25)}.zs-wallet-token-sell:disabled{opacity:.35;cursor:not-allowed}@media(max-width:600px){.zs-wallet-token-row{grid-template-columns:minmax(0,1fr) auto}.zs-wallet-token-copy,.zs-wallet-token-sell{grid-column:1/-1;justify-self:start}}';
+        style.textContent='.zs-wallet-token-section{margin:12px 0 16px;padding:12px;border:1px solid rgba(170,210,160,.22);background:rgba(5,15,10,.48)}.zs-wallet-token-heading{display:flex;justify-content:space-between;align-items:center;color:#c5d9b8;font-size:12px;font-weight:700;letter-spacing:.08em;margin-bottom:8px}.zs-wallet-token-count{opacity:.7}.zs-wallet-token-list{display:grid;gap:6px}.zs-wallet-token-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px;background:rgba(255,255,255,.035);border:1px solid rgba(170,210,160,.12);min-width:0}.zs-wallet-token-details{display:grid;gap:4px;min-width:0}.zs-wallet-token-mint{font-size:12px;color:#e0ebdc;overflow-wrap:anywhere}.zs-wallet-token-meta,.zs-wallet-token-empty{font-size:11px;color:#aab9a8}.zs-wallet-token-amount{font-size:15px;font-weight:800;color:#e4ffd4;overflow-wrap:anywhere}.zs-wallet-token-copy,.zs-wallet-token-sell{font-size:10px;font-weight:800;padding:8px 10px;white-space:nowrap}.zs-wallet-token-sell{border:1px solid #d8b36c;color:#fff0c8;background:linear-gradient(135deg,#60431e,#302311);min-width:64px;min-height:34px}.zs-wallet-token-sell:disabled{opacity:.45;cursor:not-allowed}@media(max-width:600px){.zs-wallet-token-row{grid-template-columns:minmax(0,1fr) auto}.zs-wallet-token-copy,.zs-wallet-token-sell{grid-column:1/-1;justify-self:start}}';
         document.head.append(style);
       }
       tokenSection.append(tokenHeading,tokenList);
