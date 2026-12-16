@@ -491,14 +491,20 @@
           if(parked.length){
             const parkedPosition=parked[0];
             const latestStatus=String(parkedPosition.latest_sell_status||'').toLowerCase();
-            const unresolved=['prepared','broadcasting','submitted','unknown'].includes(latestStatus)||
+            const latestSellAge=Date.now()-Date.parse(String(parkedPosition.latest_sell_created_at||''));
+            const staleSignaturelessBroadcast=latestStatus==='broadcasting'&&
+              !String(parkedPosition.latest_sell_signature||'').trim()&&
+              Number.isFinite(latestSellAge)&&latestSellAge>=180000;
+            const unresolved=(['prepared','broadcasting','submitted','unknown'].includes(latestStatus)&&!staleSignaturelessBroadcast)||
               (latestStatus==='confirmed'&&parkedPosition.latest_sell_fill_exists!==true);
             const sellParked=dashNode('button','zs-wallet-token-sell',state.lang==='ru'?'ПРОДАТЬ':'SELL');
             sellParked.type='button';
             sellParked.disabled=unresolved;
-            sellParked.title=unresolved
-              ?(state.lang==='ru'?'Предыдущая продажа ещё сверяется':'Previous SELL is awaiting reconciliation')
-              :(state.lang==='ru'?'Ручная продажа припаркованной позиции':'Manually sell this parked position');
+            sellParked.title=staleSignaturelessBroadcast
+              ?(state.lang==='ru'?'Проверить зависшую продажу; повтор разрешён только после проверки Solana':'Check stale SELL; retry is allowed only after Solana verification')
+              :unresolved
+                ?(state.lang==='ru'?'Предыдущая продажа ещё сверяется':'Previous SELL is awaiting reconciliation')
+                :(state.lang==='ru'?'Ручная продажа припаркованной позиции':'Manually sell this parked position');
             sellParked.addEventListener('click',async()=>{
               const amountText=String(item.amount||'0');
               const ledgerText=String(parkedPosition.quantity||'0');
