@@ -1296,7 +1296,7 @@
             const part=await reader.read();
             if(part.done)break;
             buffer+=decoder.decode(part.value,{stream:true});
-            const frames=buffer.split(/\\r?\\n\\r?\\n/);
+            const frames=buffer.split(/\r?\n\r?\n/);
             buffer=frames.pop()||'';
             for(const frame of frames){
               if(frame.startsWith('event: snapshot'))void loadLiveDashboard();
@@ -2528,13 +2528,13 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
     });
     ['sniper-network','sniper-priority','sniper-dex','sniper-slip','sniper-target','sniper-stop'].forEach(id=>$(id).addEventListener('change',updatePositions));
     ['sniper-capital','sniper-size','sniper-target','sniper-stop','sniper-min-move','sniper-idle-timeout','sniper-network','sniper-priority','sniper-dex','sniper-slip','sniper-min-buys','sniper-max-daily-loss','sniper-max-open'].forEach(id=>$(id)?.addEventListener('change',()=>{if(terminal.auto&&authToken())setServerPaperEnabled(true);}));
-    if(state.tradingMode==='live'?state.liveEnabled:terminal.auto)refreshFeed(true);if(authToken()){syncFromServer();if(state.tradingMode==='live')loadLiveDashboard();}else{updateSyncStatus('loginToSync');updatePositions();if(terminal.auto)setServerPaperEnabled(true);}
+    if(state.tradingMode==='live'?state.liveEnabled:terminal.auto)refreshFeed(true);if(authToken()){syncFromServer();if(state.tradingMode==='live'){loadLiveDashboard();startLiveDashboardStream();}}else{updateSyncStatus('loginToSync');updatePositions();if(terminal.auto)setServerPaperEnabled(true);}
     window.addEventListener('pagehide',()=>{if(terminal.auto&&!authToken()){try{fetch(AUTH_API+'/api/sniper/demo-feed',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:false}),keepalive:true});}catch(_){}}});
     if(terminal.auto&&!Number(terminal.startedAt)){terminal.startedAt=Date.now();saveTerminal();}const updateRuntimeIndicator=()=>{const node=$('zs-runtime-indicator');if(!node)return;const running=state.tradingMode==='live'?!!state.liveEnabled:!!terminal.auto;const elapsed=running?Math.max(0,Math.floor((Date.now()-(Number(terminal.startedAt)||Date.now()))/1000)):0;const hh=String(Math.floor(elapsed/3600)).padStart(2,'0');const mm=String(Math.floor((elapsed%3600)/60)).padStart(2,'0');const ss=String(elapsed%60).padStart(2,'0');node.classList.toggle('is-running',running);node.classList.toggle('is-offline',!running);node.textContent=(running?uiText('runtimeRunning'):uiText('runtimeStopped'))+'  '+hh+':'+mm+':'+ss;};
     updateRuntimeIndicator();window.setInterval(updateRuntimeIndicator,1000);
     state.timer=window.setInterval(()=>{checkAccountChange();if((state.tradingMode==='live'?state.liveEnabled:terminal.auto)&&!document.hidden)refreshFeed();},15000);
     state.positionTimer=window.setInterval(()=>{if(document.hidden)return;if(state.tradingMode==='live'){startLiveDashboardStream();loadLiveDashboard();}else if(terminal.auto)refreshResultsNow();},15000);
-    document.addEventListener('visibilitychange',()=>{if((state.tradingMode==='live'?state.liveEnabled:terminal.auto)&&!document.hidden){refreshFeed();refreshResultsNow();}});
+    document.addEventListener('visibilitychange',()=>{if((state.tradingMode==='live'?state.liveEnabled:terminal.auto)&&!document.hidden){refreshFeed();refreshResultsNow();if(state.tradingMode==='live')startLiveDashboardStream();}else if(document.hidden)stopLiveDashboardStream();});
 
     document.addEventListener('zombcash:languagechange',()=>{detectLang();translate();if($('zs-kpis'))renderDashboardState();if($('zs-kpis'))renderHelpPanel();});
     document.addEventListener('zombcash:survivorlogin',()=>{if(!checkAccountChange())syncFromServer();});
