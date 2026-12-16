@@ -433,14 +433,14 @@
           const formattedBalance=balanceData.sol.toLocaleString(undefined,{minimumFractionDigits:4,maximumFractionDigits:9})+' SOL';
           balanceValue.textContent=formattedBalance;
           balanceValue.title=walletText('confirmed');
-          renderTokenBalances(balanceData.tokens);
+          renderTokenBalances(balanceData.tokens,balanceData.parkedPositions||[]);
           state.liveWalletBalanceText=formattedBalance;
           applyLiveBalanceCard(formattedBalance,true);
           if(state.tradingMode==='live')renderStats();
         }catch(error){
           const unavailable=state.lang==='ru'?'НЕТ ДАННЫХ':'UNAVAILABLE';
           balanceValue.textContent=(walletText('error'))+(error&&error.message?error.message:(walletText('network')));
-          renderTokenBalances(null,error&&error.message?error.message:'network unavailable');
+          renderTokenBalances(null,[],error&&error.message?error.message:'network unavailable');
           state.liveWalletBalanceText=unavailable;
           applyLiveBalanceCard(unavailable,false);
           if(state.tradingMode==='live')renderStats();
@@ -454,7 +454,7 @@
       const tokenCount=dashNode('small','zs-wallet-token-count','—');
       tokenHeading.append(tokenCount);
       const tokenList=dashNode('div','zs-wallet-token-list');
-      const renderTokenBalances=(tokens,error='')=>{
+      const renderTokenBalances=(tokens,parkedPositions=[],error='')=>{
         tokenList.replaceChildren();
         if(error){
           tokenList.append(dashNode('small','zs-wallet-token-empty',
@@ -487,13 +487,64 @@
           });
           details.append(mintNode,meta);
           row.append(details,amount,copyMint);
+          const parked=(Array.isArray(parkedPositions)?parkedPositions:[]).filter(p=>String(p.mint||'')===mint&&Number(p.quantity)>0);
+          if(parked.length){
+            const parkedPosition=parked[0];
+            const latestStatus=String(parkedPosition.latest_sell_status||'').toLowerCase();
+            const unresolved=['prepared','broadcasting','submitted','unknown'].includes(latestStatus)||
+              (latestStatus==='confirmed'&&parkedPosition.latest_sell_fill_exists!==true);
+            const sellParked=dashNode('button','zs-wallet-token-sell',
+              state.lang==='ru'?'ПРОДАТЬ':'SELL');
+            sellParked.type='button';
+            sellParked.disabled=unresolved;
+            sellParked.title=unresolved
+              ?(state.lang==='ru'?'Предыдущая продажа ещё сверяется':'Previous SELL is awaiting reconciliation')
+              :(state.lang==='ru'?'Ручная продажа припаркованной позиции':'Manually sell this parked position');
+            sellParked.addEventListener('click',async()=>{
+              const amountText=String(item.amount||'0');
+              const promptText=state.lang==='ru'
+                ?'РЕАЛЬНАЯ ПРОДАЖА\n\nТокен: '+shortMint+'\nБаланс кошелька: '+amountText+'\n\nБудет продано не больше остатка позиции и подтверждённого баланса. Продолжить?'
+                :'REAL TOKEN SALE\n\nToken: '+shortMint+'\nWallet balance: '+amountText+'\n\nThe sale is capped at the parked ledger quantity and confirmed wallet balance. Continue?';
+              if(!window.confirm(promptText))return;
+              const oldLabel=sellParked.textContent;
+              sellParked.disabled=true;
+              sellParked.textContent=state.lang==='ru'?'ПРОВЕРКА / ПРОДАЖА…':'SIMULATING / SELLING…';
+              try{
+                const response=await fetch(AUTH_API+'/api/sniper/wallet/parked-sell',{
+                  method:'POST',
+                  headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
+                  body:JSON.stringify({positionId:String(parkedPosition.position_id||''),confirmation:'SELL PARKED TOKEN'}),
+                  cache:'no-store'
+                });
+                const result=await response.json().catch(()=>({}));
+                if(!response.ok||result.ok!==true)throw new Error(result.error||('SELL failed (HTTP '+response.status+')'));
+                const order=result.order||{};
+                const finalStatus=String(order.status||'unknown');
+                if(finalStatus==='confirmed'){
+                  window.alert(state.lang==='ru'
+                    ?'Продажа подтверждена. Проверяю обновлённый остаток.'
+                    :'Sell confirmed. Refreshing the wallet balance.');
+                }else{
+                  window.alert((state.lang==='ru'
+                    ?'Продажа отправлена, статус пока не окончательный: '
+                    :'Sell submitted; outcome is not final: ')+finalStatus+'. '+(state.lang==='ru'?'Не повторяйте продажу до сверки.':'Do not retry until reconciliation.'));
+                }
+                await loadBalance();
+              }catch(error){
+                window.alert((state.lang==='ru'?'Продажа не выполнена: ':'Sell was not completed: ')+(error&&error.message?error.message:'unknown error'));
+                sellParked.disabled=false;
+                sellParked.textContent=oldLabel;
+              }
+            });
+            row.append(sellParked);
+          }
           tokenList.append(row);
         });
       };
       if(!document.getElementById('zs-wallet-token-styles')){
         const style=dashNode('style','');
         style.id='zs-wallet-token-styles';
-        style.textContent='.zs-wallet-token-section{margin:12px 0 16px;padding:12px;border:1px solid rgba(170,210,160,.22);background:rgba(5,15,10,.48)}.zs-wallet-token-heading{display:flex;justify-content:space-between;align-items:center;color:#c5d9b8;font-size:12px;font-weight:700;letter-spacing:.08em;margin-bottom:8px}.zs-wallet-token-count{opacity:.7}.zs-wallet-token-list{display:grid;gap:6px}.zs-wallet-token-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px;background:rgba(255,255,255,.035);border:1px solid rgba(170,210,160,.12);min-width:0}.zs-wallet-token-details{display:grid;gap:4px;min-width:0}.zs-wallet-token-mint{font-size:11px;overflow:hidden;text-overflow:ellipsis}.zs-wallet-token-meta,.zs-wallet-token-empty{font-size:10px;color:#91a08e}.zs-wallet-token-amount{font-size:12px;color:#d4e7c7;overflow-wrap:anywhere}.zs-wallet-token-copy{font-size:9px;padding:5px 7px;white-space:nowrap}@media(max-width:600px){.zs-wallet-token-row{grid-template-columns:minmax(0,1fr) auto}.zs-wallet-token-copy{grid-column:1/-1;justify-self:start}}';
+        style.textContent='.zs-wallet-token-section{margin:12px 0 16px;padding:12px;border:1px solid rgba(170,210,160,.22);background:rgba(5,15,10,.48)}.zs-wallet-token-heading{display:flex;justify-content:space-between;align-items:center;color:#c5d9b8;font-size:12px;font-weight:700;letter-spacing:.08em;margin-bottom:8px}.zs-wallet-token-count{opacity:.7}.zs-wallet-token-list{display:grid;gap:6px}.zs-wallet-token-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px;background:rgba(255,255,255,.035);border:1px solid rgba(170,210,160,.12);min-width:0}.zs-wallet-token-details{display:grid;gap:4px;min-width:0}.zs-wallet-token-mint{font-size:11px;overflow:hidden;text-overflow:ellipsis}.zs-wallet-token-meta,.zs-wallet-token-empty{font-size:10px;color:#91a08e}.zs-wallet-token-amount{font-size:12px;color:#d4e7c7;overflow-wrap:anywhere}.zs-wallet-token-copy,.zs-wallet-token-sell{font-size:9px;padding:5px 7px;white-space:nowrap}.zs-wallet-token-sell{border:1px solid rgba(220,170,100,.5);color:#e5c28b;background:rgba(90,55,20,.25)}.zs-wallet-token-sell:disabled{opacity:.35;cursor:not-allowed}@media(max-width:600px){.zs-wallet-token-row{grid-template-columns:minmax(0,1fr) auto}.zs-wallet-token-copy,.zs-wallet-token-sell{grid-column:1/-1;justify-self:start}}';
         document.head.append(style);
       }
       tokenSection.append(tokenHeading,tokenList);
