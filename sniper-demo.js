@@ -1203,9 +1203,13 @@
       state.liveWalletBalanceLoading=false;
     }
   }
-  async function loadLiveDashboard(){
+  async function loadLiveDashboard(force=false){
     const token=authToken(),accountId=telegramId();
-    if(!token||!accountId||state.tradingMode!=='live'||state.liveDashboardLoading)return;
+    if(!token||!accountId||state.tradingMode!=='live')return;
+    if(state.liveDashboardLoading){
+      if(force)state.liveDashboardRefreshQueued=true;
+      return;
+    }
     state.liveDashboardLoading=true;
     const controller=new AbortController();
     const timeout=window.setTimeout(()=>controller.abort(),8000);
@@ -1270,6 +1274,10 @@
     }finally{
       window.clearTimeout(timeout);
       state.liveDashboardLoading=false;
+      if(state.liveDashboardRefreshQueued){
+        state.liveDashboardRefreshQueued=false;
+        window.setTimeout(()=>loadLiveDashboard(true),0);
+      }
     }
   }
   let liveDashboardStreamController=null;
@@ -2490,18 +2498,27 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
     const button=$('zs-refresh-results');
     if(button){button.disabled=true;button.textContent='UPDATING…';}
     try{
-      // The header refresh control also refreshes the read-only Live candidate list
-      // while Live is paused; it never arms execution or submits orders.
-      if(state.tradingMode==='live')await refreshFeed(true);
-      // Registered accounts first pull the persistent server ledger, then
-      // refresh market quotes so the displayed P/L is not left at an old snapshot.
-      if(authToken())await syncFromServer();
-      await updatePositions();
+      // Live refresh reads the authoritative order/fill/position ledger directly.
+      // It is read-only: it never arms execution or submits a trade.
+      if(state.tradingMode==='live'){
+        await refreshFeed(true);
+        await loadLiveDashboard(true);
+        await refreshLiveWalletBalance();
+      }else{
+        if(authToken())await syncFromServer();
+        await updatePositions();
+      }
       renderDashboardState();
       renderPositions();
-      if(button)button.textContent='UPDATED '+new Date().toLocaleTimeString();
-    }catch(_){
-      if(button)button.textContent='UPDATE FAILED';
+      if(button){
+        button.textContent='UPDATED '+new Date().toLocaleTimeString();
+        button.title=state.lang==='ru'?'Результаты и журнал обновлены':'Results and ledger refreshed';
+      }
+    }catch(error){
+      if(button){
+        button.textContent='UPDATE FAILED';
+        button.title=(error&&error.message)||'Refresh failed';
+      }
     }finally{
       state.resultsRefreshing=false;
       if(button)button.disabled=false;
