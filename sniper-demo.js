@@ -542,9 +542,22 @@
                   :(state.lang==='ru'?'ЧАСТИЧНАЯ ПРОДАЖА / ОЖИДАНИЕ СВЕРКИ\nПродано: '+sold+'\n'+receivedSolLine+'\nОстаток: '+remaining+'\nОбновляю баланс…':'PARTIAL SALE / RECONCILIATION\nSold: '+sold+'\n'+receivedSolLine+'\nRemaining: '+remaining+'\nRefreshing balance…'));
                 await loadBalance();
               }catch(error){
-                window.alert((state.lang==='ru'?'ПРОДАЖА НЕ ВЫПОЛНЕНА\n':'SELL NOT COMPLETED\n')+(error&&error.message?error.message:'unknown error'));
-                sellParked.disabled=false;
-                sellParked.textContent=oldLabel;
+                const detail=error&&error.message?error.message:'unknown error';
+                const networkFailure=!!(error&&(error.name==='AbortError'||error instanceof TypeError||
+                  /failed to fetch|networkerror/i.test(String(error.message||''))));
+                window.alert((state.lang==='ru'?'ПРОДАЖА НЕ ВЫПОЛНЕНА\n':'SELL NOT COMPLETED\n')+
+                  detail+(networkFailure
+                    ?(state.lang==='ru'?'\n\nРЕЗУЛЬТАТ ЗАПРОСА НЕИЗВЕСТЕН. Сверяю статус с сервером. Не повторяйте продажу до обновления.':'\n\nREQUEST OUTCOME IS UNKNOWN. Checking the server ledger. Do not retry until it refreshes.')
+                    :'\n\n'+(state.lang==='ru'?'Обновляю подтверждённый баланс и статус ордера перед повторной попыткой.':'Refreshing confirmed balance and order status before allowing another attempt.')));
+                // Never unlock a SELL from a browser-side exception alone. The
+                // request may have reached the server and produced a pending or
+                // confirmed transaction. loadBalance rebuilds this row from the
+                // authoritative wallet/parked-position snapshot; unresolved
+                // orders stay disabled, while a definitive failed/no-order state
+                // can safely render a fresh SELL control.
+                sellParked.disabled=true;
+                sellParked.textContent=state.lang==='ru'?'ПРОВЕРКА СТАТУСА…':'CHECKING SELL STATUS…';
+                await loadBalance();
               }
             });
             row.append(sellParked);
