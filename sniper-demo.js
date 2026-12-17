@@ -464,7 +464,7 @@
             headers:{'Authorization':'Bearer '+token},cache:'no-store'
           });
           const result=await response.json().catch(()=>({}));
-          if(!response.ok||result.ok===false&&result.status!=='unknown'){
+          if(!response.ok||result.ok===false&&!['unknown','failed'].includes(result.status)){
             throw new Error(result.error||('Status check failed (HTTP '+response.status+')'));
           }
           const signature=result.signature?'\\nSignature: '+result.signature:'';
