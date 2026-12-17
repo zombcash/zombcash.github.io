@@ -545,10 +545,40 @@
                 const detail=error&&error.message?error.message:'unknown error';
                 const networkFailure=!!(error&&(error.name==='AbortError'||error instanceof TypeError||
                   /failed to fetch|networkerror/i.test(String(error.message||''))));
+                const errorCodeMatch=detail.match(/\b(live_sell_[a-z0-9_]+|pump_program_overflow_6024|[^\s,]*6003[^\s,]*)\b/i);
+                const errorCode=errorCodeMatch?errorCodeMatch[1].toLowerCase():'';
+                const safeNoBroadcast=/signed:false/i.test(detail)&&/broadcast:false/i.test(detail);
+                let friendlyReason='';
+                if(errorCode==='live_sell_no_safe_chunk'){
+                  friendlyReason=state.lang==='ru'
+                    ?'Не найден безопасный объём для продажи. Возможные причины: недостаточные резервы пула, слишком сильное проскальзывание или сумма меньше сетевой комиссии.'
+                    :'No safe sell size was found. The pool may have insufficient reserves, excessive slippage, or proceeds may be below network fees.';
+                }else if(errorCode==='live_sell_preflight_cooldown'){
+                  friendlyReason=state.lang==='ru'
+                    ?'Недавно уже проверяли маршрут продажи. Подожди завершения паузы и обновления баланса.'
+                    :'The sell route was checked recently. Wait for the short cooldown and refresh the balance.';
+                }else if(/6003|TooLittleSolReceived/i.test(detail)){
+                  friendlyReason=state.lang==='ru'
+                    ?'Пул не обеспечивает минимальный выход SOL для этого объёма.'
+                    :'The pool cannot provide the minimum SOL output for this amount.';
+                }else if(/6024|0x1788/i.test(detail)){
+                  friendlyReason=state.lang==='ru'
+                    ?'Объём превышает доступные резервы пула. Сервер проверил меньшие части, но безопасный размер не найден.'
+                    :'The amount exceeds the pool reserves. Smaller chunks were checked, but no safe size was found.';
+                }else if(errorCode==='wallet_token_balance_unavailable'||errorCode==='wallet_token_balance_invalid'){
+                  friendlyReason=state.lang==='ru'
+                    ?'Не удалось достоверно получить баланс токена в Solana. Продажа остановлена до успешной сверки.'
+                    :'The confirmed Solana token balance could not be verified. Selling is paused until reconciliation succeeds.';
+                }else if(errorCode==='live_sell_preflight_cooldown'){
+                  friendlyReason=state.lang==='ru'?'Повторная проверка временно ограничена.':'A retry is temporarily rate-limited.';
+                }
+                const outcomeLine=networkFailure
+                  ?(state.lang==='ru'?'РЕЗУЛЬТАТ ЗАПРОСА НЕИЗВЕСТЕН. Проверяю ордер и баланс. Не повторяй продажу до завершения сверки.':'REQUEST OUTCOME UNKNOWN. Checking the order and balance. Do not retry until reconciliation finishes.')
+                  :safeNoBroadcast
+                    ?(state.lang==='ru'?'Транзакция не подписывалась и не отправлялась. Баланс токена не должен был измениться.':'No transaction was signed or broadcast. The token balance should be unchanged.')
+                    :(state.lang==='ru'?'Обновляю подтверждённый баланс и статус ордера.':'Refreshing the confirmed balance and order status.');
                 window.alert((state.lang==='ru'?'ПРОДАЖА НЕ ВЫПОЛНЕНА\n':'SELL NOT COMPLETED\n')+
-                  detail+(networkFailure
-                    ?(state.lang==='ru'?'\n\nРЕЗУЛЬТАТ ЗАПРОСА НЕИЗВЕСТЕН. Сверяю статус с сервером. Не повторяйте продажу до обновления.':'\n\nREQUEST OUTCOME IS UNKNOWN. Checking the server ledger. Do not retry until it refreshes.')
-                    :'\n\n'+(state.lang==='ru'?'Обновляю подтверждённый баланс и статус ордера перед повторной попыткой.':'Refreshing confirmed balance and order status before allowing another attempt.')));
+                  (friendlyReason||detail)+'\n\n'+outcomeLine);
                 // Never unlock a SELL from a browser-side exception alone. The
                 // request may have reached the server and produced a pending or
                 // confirmed transaction. loadBalance rebuilds this row from the
