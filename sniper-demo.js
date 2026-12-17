@@ -253,6 +253,7 @@
       const withdrawalEnabled=withdrawalConfig.enabled===true&&typeof withdrawalConfig.destination==='string';
       const withdrawalDestination=withdrawalConfig.destination||'';
       state.tradingMode=String(liveTrading.mode||'paper').toLowerCase();
+      if(window.__zombcashSetLivePositionsTab)window.__zombcashSetLivePositionsTab(state.tradingMode==='live');
       if(state.tradingMode==='live')loadLiveDashboard();
       state.liveEnabled=state.tradingMode==='live'&&liveTrading.enabled===true&&liveTrading.liveArmed===true;
       applyTradingModeLayout();
@@ -1369,6 +1370,23 @@
       state.liveWalletBalanceLoading=false;
     }
   }
+  function renderLivePositionsPanel(){
+    const view=$('zs-live-positions-view');if(!view||state.tradingMode!=='live')return;
+    const data=state.liveDashboard||{},positions=(Array.isArray(data.positions)?data.positions:[]).filter(p=>p&&['open','sell_pending'].includes(String(p.status||'').toLowerCase()));
+    const summary=$('zs-live-positions-summary'),list=$('zs-live-positions-list');if(!summary||!list)return;summary.replaceChildren();
+    const metric=(label,value,extra='')=>{const card=make('div','zs-live-position-kpi');card.append(make('small','',label),make('strong',extra,value));summary.append(card);};
+    const value=positions.reduce((sum,p)=>sum+Math.max(0,Number(p.quantity)||0)*Math.max(0,Number(p.lastMarkPrice)||Number(p.entryPrice)||0),0);
+    const pnl=positions.reduce((sum,p)=>sum+Math.max(0,Number(p.realizedProceedsSol)||0)+Math.max(0,Number(p.quantity)||0)*Math.max(0,Number(p.lastMarkPrice)||Number(p.entryPrice)||0)-Math.max(0,Number(p.initialInvestedSol)||Number(p.investedSol)||0)-Math.max(0,Number(p.totalFeesSol)||0),0);
+    metric(state.lang==='ru'?'БАЛАНС КОШЕЛЬКА':'WALLET BALANCE',state.liveWalletBalanceText||'—');
+    metric(state.lang==='ru'?'ОТКРЫТЫЕ ПОЗИЦИИ':'OPEN POSITIONS',String(positions.length));
+    metric(state.lang==='ru'?'ТЕКУЩАЯ ОЦЕНКА':'MARKET VALUE',fmt(value,6)+' SOL');
+    metric(state.lang==='ru'?'ТЕКУЩИЙ P/L':'CURRENT P/L',(pnl>=0?'+':'')+fmt(pnl,6)+' SOL',pnl>=0?'is-positive':'is-negative');
+    const heading=$('zs-live-positions-heading'),note=$('zs-live-positions-note');
+    if(heading)heading.textContent=state.lang==='ru'?'ОТКРЫТЫЕ LIVE-ПОЗИЦИИ':'OPEN LIVE POSITIONS';
+    if(note)note.textContent=state.lang==='ru'?'Только реальные позиции из Live-журнала. Paper-позиции здесь не отображаются.':'Real positions from the Live ledger only. Paper positions are never shown here.';
+    list.replaceChildren();livePositionHistory('open',list);
+  }
+
   async function loadLiveDashboard(force=false){
     const token=authToken(),accountId=telegramId();
     if(!token||!accountId||state.tradingMode!=='live')return;
@@ -1399,6 +1417,7 @@
       // Render the authoritative order/fill/position snapshot immediately.
       // External price and wallet calls must never delay transaction visibility.
       renderPositions();
+      renderLivePositionsPanel();
       renderStats();
       // Enrich marks and wallet balance in the background without blocking
       // the next dashboard poll. Prevent overlapping mark refresh batches.
@@ -1423,6 +1442,7 @@
         })).then(()=>{
           if(state.liveDashboard===snapshot&&telegramId()===accountId&&authToken()===token){
             renderPositions();
+            renderLivePositionsPanel();
             renderStats();
           }
         }).finally(()=>{state.liveMarksLoading=false;});
@@ -2442,7 +2462,7 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
     });
     headActions.append(refreshResultsBtn,expand);header.append(brand,title,headActions);
     const nav=dashNode('nav','zs-nav');nav.setAttribute('aria-label','Zombie Sniper navigation');
-    const tabTargets=['sniper','stats','history','settings','help','wallet','boost'];
+    const tabTargets=['sniper','stats','history','settings','help','wallet','boost','live-positions'];
     function selectTab(tab){
       root.dataset.activeTab=tab;
       // Full-screen wallet mode previously left !important inline styles behind,
@@ -2458,10 +2478,12 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
       root.classList.toggle('zs-history-mode',tab==='history');
       root.classList.toggle('zs-sniper-mode',tab==='sniper');
       root.classList.toggle('zs-boost-mode',tab==='boost');
+      root.classList.toggle('zs-live-positions-mode',tab==='live-positions');
       nav.querySelectorAll('button[data-zs-nav]').forEach(b=>{const active=tabTargets[Number(b.dataset.zsNav)]===tab;b.classList.toggle('is-active',active);b.setAttribute('aria-selected',active?'true':'false');});
       left.classList.toggle('zs-tab-hidden',tab!=='sniper'&&tab!=='settings');
       center.classList.toggle('zs-tab-hidden',tab!=='sniper'&&tab!=='stats');
       right.classList.toggle('zs-tab-hidden',tab!=='sniper'&&tab!=='history'&&tab!=='boost');
+      livePositionsView.classList.toggle('zs-tab-hidden',tab!=='live-positions');livePositionsView.hidden=tab!=='live-positions';
       launchPanel.classList.toggle('zs-tab-hidden',tab!=='sniper');
       boostPanel.classList.toggle('zs-tab-hidden',tab!=='boost');
       posSection.classList.toggle('zs-tab-hidden',tab!=='sniper'&&tab!=='history');
@@ -2472,6 +2494,7 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
       kpis.classList.toggle('zs-tab-hidden',tab!=='sniper'&&tab!=='stats');
       helpPanel.classList.toggle('zs-tab-hidden',tab!=='help');
       layout.classList.toggle('zs-stats-layout',tab==='stats');layout.classList.toggle('zs-single-layout',tab==='history'||tab==='settings'||tab==='boost');
+      layout.classList.toggle('zs-tab-hidden',tab==='live-positions');if(tab==='live-positions')renderLivePositionsPanel();
       const walletActive=tab==='wallet';
       walletView.classList.toggle('zs-tab-hidden',!walletActive);
       walletView.hidden=!walletActive;
@@ -2486,6 +2509,8 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
     dcopy().nav.forEach((label,i)=>{if(i===5)label=walletText('nav');const b=dashNode('button','',label);b.dataset.zsNav=String(i);b.type='button';b.setAttribute('role','tab');b.addEventListener('click',()=>selectTab(tabTargets[i]||'sniper'));nav.append(b);});
     const walletTab=dashNode('button','',walletText('nav'));walletTab.dataset.zsNav='5';walletTab.type='button';walletTab.setAttribute('role','tab');walletTab.addEventListener('click',()=>selectTab('wallet'));nav.append(walletTab);
     const boostTab=dashNode('button','',state.lang==='ru'?'BOOST HUNTER':'BOOST HUNTER');boostTab.dataset.zsNav='6';boostTab.type='button';boostTab.setAttribute('role','tab');boostTab.addEventListener('click',()=>selectTab('boost'));nav.append(boostTab);
+    const livePositionsTab=dashNode('button','',state.lang==='ru'?'LIVE ПОЗИЦИИ':'LIVE POSITIONS');livePositionsTab.dataset.zsNav='7';livePositionsTab.type='button';livePositionsTab.setAttribute('role','tab');livePositionsTab.addEventListener('click',()=>{if(state.tradingMode==='live')selectTab('live-positions');});nav.append(livePositionsTab);
+    window.__zombcashSetLivePositionsTab=(visible)=>{livePositionsTab.hidden=!visible;livePositionsTab.setAttribute('aria-hidden',visible?'false':'true');if(!visible&&root.dataset.activeTab==='live-positions')selectTab('sniper');};
     const kpis=dashNode('div','zs-kpis');kpis.id='zs-kpis';
     const layout=dashNode('div','zs-layout');const left=dashNode('section','zs-panel zs-left');left.id='zs-settings';const leftTitle=dashNode('h3','',dcopy().settings);leftTitle.id='zs-settings-title';left.append(leftTitle);
 
@@ -2535,6 +2560,15 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
     const walletPanel=dashNode('div','zs-foot');walletPanel.id='zs-wallet-panel';
     left.append(fieldHost,presetPanel,dashNode('p','zs-foot',dcopy().hint));
     const walletView=dashNode('section','zs-panel zs-wallet-view zs-tab-hidden');walletView.id='zs-wallet-view';
+    const livePositionsView=dashNode('section','zs-panel zs-live-positions-view zs-tab-hidden');livePositionsView.id='zs-live-positions-view';livePositionsView.hidden=true;
+    const livePositionsHeader=dashNode('div','zs-live-positions-header');
+    const livePositionsTitle=dashNode('h3','',state.lang==='ru'?'ОТКРЫТЫЕ LIVE-ПОЗИЦИИ':'OPEN LIVE POSITIONS');livePositionsTitle.id='zs-live-positions-heading';
+    const livePositionsRefresh=dashNode('button','zs-wallet-activity-refresh',state.lang==='ru'?'ОБНОВИТЬ':'REFRESH');livePositionsRefresh.type='button';livePositionsRefresh.addEventListener('click',()=>loadLiveDashboard(true));
+    livePositionsHeader.append(livePositionsTitle,livePositionsRefresh);
+    const livePositionsNote=dashNode('p','zs-foot',state.lang==='ru'?'Только реальные позиции из Live-журнала. Paper-позиции здесь не отображаются.':'Real positions from the Live ledger only. Paper positions are never shown here.');livePositionsNote.id='zs-live-positions-note';
+    const livePositionsSummary=dashNode('div','zs-live-positions-summary');livePositionsSummary.id='zs-live-positions-summary';
+    const livePositionsList=dashNode('div','zs-live-positions-list');livePositionsList.id='zs-live-positions-list';
+    livePositionsView.append(livePositionsHeader,livePositionsNote,livePositionsSummary,livePositionsList);
     walletView.append(dashNode('h3','',walletText('title')),dashNode('p','zs-foot',walletText('privateKey')),walletPanel);
     const center=dashNode('section','zs-panel zs-center');center.id='zs-center';const centerTitle=dashNode('h3','',dcopy().autopilot);centerTitle.id='zs-center-title';center.append(centerTitle);
     const portrait=dashNode('div','zs-portrait');const pic=dashNode('img','');pic.src='/assets/zombcash-survivor-640.avif';pic.alt='ZombieCash anime survivor heroine';portrait.append(pic,dashNode('b','','$ZOMBCASH SURVIVOR'));
@@ -2674,8 +2708,10 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
 
     /* Compact the two rows of Live KPI cards so the trading workspace gets more viewport height. */
     style.textContent += '.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis{gap:5px!important;margin:0 0 3px!important;row-gap:5px!important;align-content:start!important}.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis>.zs-kpi{min-height:54px!important;height:54px!important;box-sizing:border-box!important;padding:6px 9px!important;gap:2px!important;justify-content:space-between!important;border-radius:4px!important}.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis>.zs-kpi small{font-size:9px!important;line-height:1.1!important;min-height:0!important;max-height:12px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis>.zs-kpi strong{font-size:clamp(12px,1vw,16px)!important;line-height:1.05!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis>.zs-kpi-0 strong{font-size:clamp(11px,.95vw,15px)!important}@media(max-width:760px){.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis>.zs-kpi{height:48px!important;min-height:48px!important;padding:5px 7px!important}.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis>.zs-kpi small{font-size:8px!important}.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis>.zs-kpi strong{font-size:12px!important}}';
-    root.replaceChildren(style,header,nav,kpis,layout,journal,helpPanel,walletView,foot);
+    style.textContent += '.zs-live-positions-view{width:100%;max-width:1180px;min-width:0;margin:0 auto;padding:clamp(16px,2.4vw,28px)!important;box-sizing:border-box}.zs-live-positions-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.zs-live-positions-header h3{margin:0;color:#e5eadf;font:800 16px/1.35 Orbitron,system-ui,sans-serif;letter-spacing:.08em}.zs-live-positions-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0;padding:14px 0;border-top:1px solid #ffffff20;border-bottom:1px solid #ffffff20}.zs-live-position-kpi{display:grid;gap:6px;min-width:0}.zs-live-position-kpi small{color:#9eaa9e;font:700 10px Rajdhani,system-ui,sans-serif;letter-spacing:.08em}.zs-live-position-kpi strong{color:#e9eee5;font:800 18px Rajdhani,system-ui,sans-serif;overflow-wrap:anywhere}.zs-live-position-kpi strong.is-positive{color:#8fce9a}.zs-live-position-kpi strong.is-negative{color:#e58b8b}.zs-live-positions-list{display:grid;gap:10px}.sniper-demo.zs-live-positions-mode:not(.zs-fullscreen)>.zs-live-positions-view{display:block!important}.sniper-demo.zs-live-positions-mode:not(.zs-fullscreen)>.zs-layout{display:none!important}.sniper-demo.zs-fullscreen[data-active-tab="live-positions"]{grid-template-rows:58px 42px minmax(0,1fr)!important;grid-template-columns:minmax(0,1fr)!important}.sniper-demo.zs-fullscreen[data-active-tab="live-positions"]>.zs-live-positions-view{grid-row:3!important;grid-column:1!important;display:block!important;min-height:0!important;overflow:auto!important;width:100%!important;max-width:1280px!important;margin:0 auto!important}.sniper-demo.zs-fullscreen[data-active-tab="live-positions"]>.zs-layout,.sniper-demo.zs-fullscreen[data-active-tab="live-positions"]>.zs-kpis{display:none!important}@media(max-width:760px){.zs-live-positions-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.zs-live-position-kpi strong{font-size:16px}.zs-live-positions-view{padding:12px!important}}';
+    root.replaceChildren(style,header,nav,kpis,layout,journal,helpPanel,walletView,livePositionsView,foot);
     renderDashboardState();renderPositions();renderCandidates();selectTab('sniper');
+    window.__zombcashSetLivePositionsTab(state.tradingMode==='live');
   }
 
   async function refreshResultsNow(){
