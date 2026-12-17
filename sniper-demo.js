@@ -249,6 +249,9 @@
       if(!response.ok){const failure=await response.json().catch(()=>({}));throw new Error(failure.error||('Wallet API HTTP '+response.status));}
       const data=await response.json(),wallet=data.wallet;
       const liveTrading=data.trading||{};
+      const withdrawalConfig=data.withdrawal||{};
+      const withdrawalEnabled=withdrawalConfig.enabled===true&&typeof withdrawalConfig.destination==='string';
+      const withdrawalDestination=withdrawalConfig.destination||'';
       state.tradingMode=String(liveTrading.mode||'paper').toLowerCase();
       if(state.tradingMode==='live')loadLiveDashboard();
       state.liveEnabled=state.tradingMode==='live'&&liveTrading.enabled===true&&liveTrading.liveArmed===true;
@@ -410,6 +413,74 @@
       });
       panel.append(line,copy);
       const balanceRow=dashNode('div','zs-wallet-balance');
+      const makeWithdrawalRequestId=()=>{
+        if(window.crypto&&typeof window.crypto.randomUUID==='function')return window.crypto.randomUUID();
+        const bytes=new Uint8Array(16);window.crypto.getRandomValues(bytes);
+        bytes[6]=(bytes[6]&15)|64;bytes[8]=(bytes[8]&63)|128;
+        const hex=Array.from(bytes,x=>x.toString(16).padStart(2,'0')).join('');
+        return hex.slice(0,8)+'-'+hex.slice(8,12)+'-'+hex.slice(12,16)+'-'+hex.slice(16,20)+'-'+hex.slice(20);
+      };
+      const submitWalletWithdrawal=async(kind,mint,amountLabel)=>{
+        if(!withdrawalEnabled)return;
+        const promptText=state.lang==='ru'
+          ?'ВЫВОД СРЕДСТВ\n\nАктив: '+(kind==='sol'?'SOL':'SPL / Token-2022')+'\nСумма: '+amountLabel+'\nКуда: '+withdrawalDestination+'\n\nДля SOL будет оставлен резерв на комиссии и работу кошелька. Для токена переводится весь подтверждённый баланс. Продолжить?'
+          :'WITHDRAW ASSET\n\nAsset: '+(kind==='sol'?'SOL':'SPL / Token-2022')+'\nAmount: '+amountLabel+'\nDestination: '+withdrawalDestination+'\n\nSOL keeps a reserve for fees and wallet operation. Token withdrawal transfers the full confirmed balance. Continue?';
+        if(!window.confirm(promptText))return;
+        const buttonLabel=state.lang==='ru'?'ОТПРАВКА…':'SENDING…';
+        try{
+          const response=await fetch(AUTH_API+'/api/sniper/wallet/withdraw',{
+            method:'POST',
+            headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
+            body:JSON.stringify({requestId:makeWithdrawalRequestId(),kind,mint:mint||null,confirmation:'WITHDRAW ASSET'}),
+            cache:'no-store'
+          });
+          const result=await response.json().catch(()=>({}));
+          const signature=String(result.signature||'');
+          if(result.status==='unknown'||result.status==='submitted'){
+            window.alert((state.lang==='ru'?'СТАТУС ВЫВОДА НЕИЗВЕСТЕН / ОЖИДАЕТ ПОДТВЕРЖДЕНИЯ. НЕ ПОВТОРЯЙ ОПЕРАЦИЮ.\n':'WITHDRAWAL STATUS UNKNOWN / PENDING. DO NOT RETRY.\n')+(signature?'Signature: '+signature:''));
+          }else if(!response.ok||result.ok!==true||result.status!=='confirmed'){
+            throw new Error(result.error||('Withdrawal failed (HTTP '+response.status+')'));
+          }else{
+            window.alert((state.lang==='ru'?'ВЫВОД ПОДТВЕРЖДЁН\nПодпись: ':'WITHDRAWAL CONFIRMED\nSignature: ')+signature);
+          }
+          await loadBalance();
+        }catch(error){
+          window.alert((state.lang==='ru'?'ВЫВОД НЕ ВЫПОЛНЕН: ':'WITHDRAWAL NOT COMPLETED: ')+(error&&error.message?error.message:'unknown error'));
+          await loadBalance();
+        }
+      };
+      const withdrawSolButton=dashNode('button','zs-wallet-withdraw-sol',state.lang==='ru'?'ВЫВЕСТИ SOL':'WITHDRAW SOL');
+      withdrawSolButton.type='button';
+      withdrawSolButton.disabled=!withdrawalEnabled;
+      withdrawSolButton.title=withdrawalEnabled?withdrawalDestination:(state.lang==='ru'?'Вывод не настроен на сервере':'Withdrawal is not enabled on the server');
+      withdrawSolButton.addEventListener('click',()=>submitWalletWithdrawal('sol',null,(balanceValue.textContent||'balance unavailable')+' minus reserve and fee'));
+      const checkWithdrawalButton=dashNode('button','zs-wallet-withdrawal-check',state.lang==='ru'?'ПРОВЕРИТЬ ВЫВОД':'CHECK WITHDRAWAL');
+      checkWithdrawalButton.type='button';
+      checkWithdrawalButton.disabled=!withdrawalEnabled;
+      checkWithdrawalButton.addEventListener('click',async()=>{
+        checkWithdrawalButton.disabled=true;
+        try{
+          const response=await fetch(AUTH_API+'/api/sniper/wallet/withdrawal-status',{
+            headers:{'Authorization':'Bearer '+token},cache:'no-store'
+          });
+          const result=await response.json().catch(()=>({}));
+          if(!response.ok||result.ok===false&&!['unknown','failed'].includes(result.status)){
+            throw new Error(result.error||('Status check failed (HTTP '+response.status+')'));
+          }
+          const signature=result.signature?'\\nSignature: '+result.signature:'';
+          const message=result.status==='idle'
+            ?(state.lang==='ru'?'НЕТ НЕЗАВЕРШЁННОГО ВЫВОДА':'NO PENDING WITHDRAWAL')
+            :result.status==='confirmed'
+              ?(state.lang==='ru'?'ВЫВОД ПОДТВЕРЖДЁН':'WITHDRAWAL CONFIRMED')
+              :result.status==='failed'
+                ?(state.lang==='ru'?'ТРАНЗАКЦИЯ ОТКЛОНЕНА СЕТЬЮ':'TRANSACTION FAILED ON CHAIN')
+                :(state.lang==='ru'?'ВЫВОД ЕЩЁ НЕ ПОДТВЕРЖДЁН. НЕ ПОВТОРЯЙ ОПЕРАЦИЮ.':'WITHDRAWAL IS NOT YET CONFIRMED. DO NOT RETRY.');
+          window.alert(message+signature);
+          await loadBalance();
+        }catch(error){
+          window.alert((state.lang==='ru'?'ОШИБКА ПРОВЕРКИ: ':'STATUS CHECK ERROR: ')+(error&&error.message?error.message:'unknown error'));
+        }finally{checkWithdrawalButton.disabled=!withdrawalEnabled;}
+      });
       const balanceLabel=dashNode('small','',walletText('balance'));
       const balanceValue=dashNode('strong','zs-wallet-balance-value',walletText('loading'));
       const refreshBalance=dashNode('button','zs-wallet-refresh',walletText('refresh'));
@@ -454,7 +525,43 @@
       const tokenCount=dashNode('small','zs-wallet-token-count','—');
       tokenHeading.append(tokenCount);
       const tokenList=dashNode('div','zs-wallet-token-list');
+      let latestParkedPositions=[];
+      const sellAllParked=dashNode('button','zs-wallet-sell-all-parked',state.lang==='ru'?'ПРОДАТЬ ВСЕ ПРИПАРКОВАННЫЕ':'SELL ALL PARKED');
+      sellAllParked.type='button';
+      sellAllParked.disabled=true;
+      sellAllParked.addEventListener('click',async()=>{
+        const rows=latestParkedPositions.filter(p=>p&&p.position_status==='parked'&&Number(p.quantity)>0);
+        if(!rows.length)return;
+        const lines=rows.map(p=>(p.token_symbol||String(p.mint||'').slice(0,10))+' · '+String(p.quantity));
+        const promptText=state.lang==='ru'
+          ?'ПРОДАТЬ ВСЕ ПРИПАРКОВАННЫЕ ПОЗИЦИИ?\n\n'+lines.join('\n')+'\n\nПродажа будет идти строго по одной позиции. При первой ошибке или неподтверждённом результате процесс остановится.'
+          :'SELL ALL PARKED POSITIONS?\n\n'+lines.join('\n')+'\n\nPositions will be sold sequentially. The process stops on the first error or unconfirmed result.';
+        if(!window.confirm(promptText))return;
+        sellAllParked.disabled=true;
+        sellAllParked.textContent=state.lang==='ru'?'ПОСЛЕДОВАТЕЛЬНАЯ ПРОДАЖА…':'SELLING SEQUENTIALLY…';
+        let completed=0,stopped='';
+        try{
+          for(const position of rows){
+            const response=await fetch(AUTH_API+'/api/sniper/wallet/parked-sell',{
+              method:'POST',
+              headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
+              body:JSON.stringify({positionId:String(position.position_id||''),confirmation:'SELL PARKED TOKEN'}),
+              cache:'no-store'
+            });
+            const result=await response.json().catch(()=>({}));
+            if(!response.ok||result.ok!==true||result.status!=='confirmed'){
+              stopped=(result.error||result.status||('HTTP '+response.status));
+              break;
+            }
+            completed++;
+          }
+        }catch(error){stopped=error&&error.message?error.message:'network error';}
+        window.alert((state.lang==='ru'?'ЗАВЕРШЕНО ПОЗИЦИЙ: ':'POSITIONS COMPLETED: ')+completed+'/'+rows.length+(stopped?'\n'+(state.lang==='ru'?'ОСТАНОВЛЕНО: ':'STOPPED: ')+stopped:''));
+        await loadBalance();
+      });
       const renderTokenBalances=(tokens,parkedPositions=[],error='')=>{
+        latestParkedPositions=Array.isArray(parkedPositions)?parkedPositions:[];
+        sellAllParked.disabled=!(state.tradingMode==='live'&&latestParkedPositions.some(p=>p&&p.position_status==='parked'&&Number(p.quantity)>0));
         tokenList.replaceChildren();
         if(error){
           tokenList.append(dashNode('small','zs-wallet-token-empty',
@@ -592,16 +699,23 @@
             });
             row.append(sellParked);
           }
+          if(withdrawalEnabled){
+            const withdrawToken=dashNode('button','zs-wallet-token-withdraw',state.lang==='ru'?'ВЫВЕСТИ':'WITHDRAW');
+            withdrawToken.type='button';
+            withdrawToken.title=withdrawalDestination;
+            withdrawToken.addEventListener('click',()=>submitWalletWithdrawal('token',mint,String(item.amount||'0')));
+            row.append(withdrawToken);
+          }
           tokenList.append(row);
         });
       };
       if(!document.getElementById('zs-wallet-token-styles')){
         const style=dashNode('style','');
         style.id='zs-wallet-token-styles';
-        style.textContent='.zs-wallet-token-section{margin:12px 0 16px;padding:12px;border:1px solid rgba(170,210,160,.22);background:rgba(5,15,10,.48)}.zs-wallet-token-heading{display:flex;justify-content:space-between;align-items:center;color:#c5d9b8;font-size:12px;font-weight:700;letter-spacing:.08em;margin-bottom:8px}.zs-wallet-token-count{opacity:.7}.zs-wallet-token-list{display:grid;gap:6px}.zs-wallet-token-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px;background:rgba(255,255,255,.035);border:1px solid rgba(170,210,160,.12);min-width:0}.zs-wallet-token-details{display:grid;gap:4px;min-width:0}.zs-wallet-token-mint{font-size:12px;color:#e0ebdc;overflow-wrap:anywhere}.zs-wallet-token-meta,.zs-wallet-token-empty{font-size:11px;color:#aab9a8}.zs-wallet-token-amount{font-size:15px;font-weight:800;color:#e4ffd4;overflow-wrap:anywhere}.zs-wallet-token-copy,.zs-wallet-token-sell{font-size:10px;font-weight:800;padding:8px 10px;white-space:nowrap}.zs-wallet-token-sell{border:1px solid #d8b36c;color:#fff0c8;background:linear-gradient(135deg,#60431e,#302311);min-width:64px;min-height:34px}.zs-wallet-token-sell:disabled{opacity:.45;cursor:not-allowed}@media(max-width:600px){.zs-wallet-token-row{grid-template-columns:minmax(0,1fr) auto}.zs-wallet-token-copy,.zs-wallet-token-sell{grid-column:1/-1;justify-self:start}}';
+        style.textContent='.zs-wallet-token-section{margin:12px 0 16px;padding:12px;border:1px solid rgba(170,210,160,.22);background:rgba(5,15,10,.48)}.zs-wallet-token-heading{display:flex;justify-content:space-between;align-items:center;color:#c5d9b8;font-size:12px;font-weight:700;letter-spacing:.08em;margin-bottom:8px}.zs-wallet-token-count{opacity:.7}.zs-wallet-token-list{display:grid;gap:6px}.zs-wallet-token-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px;background:rgba(255,255,255,.035);border:1px solid rgba(170,210,160,.12);min-width:0}.zs-wallet-token-details{display:grid;gap:4px;min-width:0}.zs-wallet-token-mint{font-size:12px;color:#e0ebdc;overflow-wrap:anywhere}.zs-wallet-token-meta,.zs-wallet-token-empty{font-size:11px;color:#aab9a8}.zs-wallet-token-amount{font-size:15px;font-weight:800;color:#e4ffd4;overflow-wrap:anywhere}.zs-wallet-token-copy,.zs-wallet-token-sell{font-size:10px;font-weight:800;padding:8px 10px;white-space:nowrap}.zs-wallet-withdraw-sol,.zs-wallet-token-withdraw,.zs-wallet-sell-all-parked,.zs-wallet-withdrawal-check{border:1px solid #7fa68a;color:#e5f4e7;background:linear-gradient(135deg,#244633,#14251c);min-height:34px;padding:8px 12px;font-size:10px;font-weight:800;letter-spacing:.04em}.zs-wallet-withdraw-sol:disabled,.zs-wallet-token-withdraw:disabled,.zs-wallet-sell-all-parked:disabled{opacity:.4;cursor:not-allowed}.zs-wallet-sell-all-parked{margin:0 0 9px}.zs-wallet-token-withdraw{white-space:nowrap}.zs-wallet-token-sell{border:1px solid #d8b36c;color:#fff0c8;background:linear-gradient(135deg,#60431e,#302311);min-width:64px;min-height:34px}.zs-wallet-token-sell:disabled{opacity:.45;cursor:not-allowed}@media(max-width:600px){.zs-wallet-token-row{grid-template-columns:minmax(0,1fr) auto}.zs-wallet-token-copy,.zs-wallet-token-sell{grid-column:1/-1;justify-self:start}}';
         document.head.append(style);
       }
-      tokenSection.append(tokenHeading,tokenList);
+      tokenSection.append(tokenHeading,sellAllParked,tokenList);
       panel.append(tokenSection);
       renderTokenBalances(null);
       const depositNote=dashNode('small','zs-wallet-note',walletText('deposit'));
@@ -762,7 +876,7 @@
           activityRefresh.disabled=false;
         }
       };
-      panel.append(balanceRow,depositNote,reconciliationRow,activityHeader,activityList,dashNode('small','',walletText('privateKey')));
+      panel.append(balanceRow,withdrawSolButton,checkWithdrawalButton,depositNote,reconciliationRow,activityHeader,activityList,dashNode('small','',walletText('privateKey')));
       activityRefresh.addEventListener('click',()=>loadActivity(false));
       panel.dataset.loading='false';panel.dataset.loaded='true';
       loadBalance();loadActivity();loadReconciliationState();
