@@ -453,7 +453,7 @@
       withdrawSolButton.type='button';
       withdrawSolButton.disabled=!withdrawalEnabled;
       withdrawSolButton.title=withdrawalEnabled?withdrawalDestination:(state.lang==='ru'?'Вывод не настроен на сервере':'Withdrawal is not enabled on the server');
-      withdrawSolButton.addEventListener('click',()=>submitWalletWithdrawal('sol',null,'maximum available minus reserve and fee'));
+      withdrawSolButton.addEventListener('click',()=>submitWalletWithdrawal('sol',null,(balanceValue.textContent||'balance unavailable')+' minus reserve and fee'));
       const checkWithdrawalButton=dashNode('button','zs-wallet-withdrawal-check',state.lang==='ru'?'ПРОВЕРИТЬ ВЫВОД':'CHECK WITHDRAWAL');
       checkWithdrawalButton.type='button';
       checkWithdrawalButton.disabled=!withdrawalEnabled;
