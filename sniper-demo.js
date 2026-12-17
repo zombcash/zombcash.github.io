@@ -534,7 +534,7 @@
       });
       const renderTokenBalances=(tokens,parkedPositions=[],error='')=>{
         latestParkedPositions=Array.isArray(parkedPositions)?parkedPositions:[];
-        sellAllParked.disabled=!(liveTrading.enabled===true&&liveTrading.liveArmed===true&&latestParkedPositions.some(p=>p&&p.position_status==='parked'&&Number(p.quantity)>0));
+        sellAllParked.disabled=!(state.tradingMode==='live'&&latestParkedPositions.some(p=>p&&p.position_status==='parked'&&Number(p.quantity)>0));
         tokenList.replaceChildren();
         if(error){
           tokenList.append(dashNode('small','zs-wallet-token-empty',
