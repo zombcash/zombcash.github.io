@@ -504,13 +504,13 @@
               ?(state.lang==='ru'?'Проверить зависшую продажу; повтор разрешён только после проверки Solana':'Check stale SELL; retry is allowed only after Solana verification')
               :unresolved
                 ?(state.lang==='ru'?'Предыдущая продажа ещё сверяется':'Previous SELL is awaiting reconciliation')
-                :(state.lang==='ru'?'Ручная продажа припаркованной позиции':'Manually sell this parked position');
+                :(state.lang==='ru'?'Ручная продажа учтённой позиции':'Manually sell this tracked position');
             sellParked.addEventListener('click',async()=>{
               const amountText=String(item.amount||'0');
               const ledgerText=String(parkedPosition.quantity||'0');
               const promptText=state.lang==='ru'
                 ?'РЕАЛЬНАЯ ПРОДАЖА\n\nПолный mint: '+mint+'\nБаланс кошелька: '+amountText+'\nОстаток позиции: '+ledgerText+'\n\nПродажа будет выполнена безопасными частями с проверкой каждой транзакции. Продолжить?'
-                :'REAL TOKEN SALE\n\nFull mint: '+mint+'\nWallet balance: '+amountText+'\nParked position: '+ledgerText+'\n\nThe sale will use safe chunks and verify every transaction. Continue?';
+                :'REAL TOKEN SALE\n\nFull mint: '+mint+'\nWallet balance: '+amountText+'\nTracked position: '+ledgerText+'\n\nThe sale will use safe chunks and verify every transaction. Continue?';
               if(!window.confirm(promptText))return;
               const oldLabel=sellParked.textContent;
               sellParked.disabled=true;
