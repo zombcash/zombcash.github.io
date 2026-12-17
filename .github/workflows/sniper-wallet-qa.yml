@@ -8,6 +8,7 @@ on:
       - 'sniper-demo.js'
       - 'tests/sniper-help-i18n.cjs'
       - 'tests/sniper-compact-layout.cjs'
+      - 'tests/parked-sell-client-reconciliation.cjs'
   push:
     branches: [main]
     paths:
@@ -41,6 +42,8 @@ jobs:
           node --check sniper-demo.js
           node --check tests/sniper-help-i18n.cjs
           node --check tests/sniper-compact-layout.cjs
+          node --check tests/parked-sell-client-reconciliation.cjs
+          node tests/parked-sell-client-reconciliation.cjs
       - name: Install Playwright and Chromium
         run: |
           npm init -y
