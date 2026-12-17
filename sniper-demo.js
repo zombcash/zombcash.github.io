@@ -369,6 +369,12 @@
       // Live mode must still show the latest stored launch candidates while execution is paused.
       // This is a one-shot read on entry; background polling remains tied to Live being armed.
       if(state.tradingMode==='live')refreshFeed(true);
+      if(data.trading&&typeof data.trading.excludeMayhem==='boolean'){
+        state.excludeMayhem=data.trading.excludeMayhem;
+        const mayhemCheck=document.getElementById('zs-exclude-mayhem');
+        if(mayhemCheck)mayhemCheck.checked=state.excludeMayhem;
+        renderCandidates();
+      }
       if(data.trading&&data.trading.mode==='paper'){
         const settings=data.trading;
         if(['any','first','repeat'].includes(settings.creatorPolicy))state.creatorFilter=settings.creatorPolicy;
@@ -2095,6 +2101,7 @@
     const item=state.candidates.find(c=>{
       if(!['pumpdev','pumpportal'].includes(c.source)||(state.source!=='all'&&!['pumpdev','pumpportal'].includes(state.source))||!tradeFeedReady(state.feed)||!(c.priceNative>0)||terminal.seen.includes(c.address))return false;
       if(state.requireSocials&&c.hasSocials!==true)return false;
+      if(state.excludeMayhem&&c.isMayhem===true)return false;
       const q=String(state.nameQuery||'').trim().toLowerCase();
       if(q&&!(String(c.name||'')+' '+String(c.symbol||'')).toLowerCase().includes(q))return false;
       if(state.creatorFilter==='repeat'&&c.creatorHistoryStatus!=='repeat')return false;
@@ -2586,7 +2593,7 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
     [['all','allSources'],['pumpportal','pumpLaunches'],['boosts','boostMonitor'],['community','community']].forEach(([v,key])=>{const option=document.createElement('option');option.value=v;option.textContent=uiText(key);sourceSelect.append(option);});
     sourceSelect.value=state.tradingMode==='live'?'all':state.source;sourceSelect.disabled=state.tradingMode==='live';sourceSelect.addEventListener('change',()=>{state.source=sourceSelect.value;if(terminal.auto||(state.tradingMode==='live'&&state.liveEnabled))refreshFeed();});
     const socialsLabel=dashNode('label','zs-filter-label');const socialsCheck=dashNode('input','');socialsCheck.type='checkbox';socialsCheck.checked=state.requireSocials;socialsCheck.addEventListener('change',()=>{state.requireSocials=socialsCheck.checked;renderCandidates();if(state.tradingMode==='paper'&&terminal.auto&&authToken())setServerPaperEnabled(true);});socialsLabel.append(socialsCheck,dashNode('span','',uiText('socialsOnly')));
-    const mayhemLabel=dashNode('label','zs-filter-label');const mayhemCheck=dashNode('input','');mayhemCheck.type='checkbox';mayhemCheck.checked=state.excludeMayhem;mayhemCheck.addEventListener('change',()=>{state.excludeMayhem=mayhemCheck.checked;renderCandidates();});mayhemLabel.append(mayhemCheck,dashNode('span','',uiText('excludeMayhem')));
+    const mayhemLabel=dashNode('label','zs-filter-label');const mayhemCheck=dashNode('input','');mayhemCheck.type='checkbox';mayhemCheck.id='zs-exclude-mayhem';mayhemCheck.checked=state.excludeMayhem;mayhemCheck.addEventListener('change',async()=>{const next=mayhemCheck.checked;const previous=state.excludeMayhem;state.excludeMayhem=next;mayhemCheck.disabled=true;renderCandidates();const token=authToken();if(!token){state.excludeMayhem=previous;mayhemCheck.checked=previous;mayhemCheck.disabled=false;renderCandidates();window.alert(state.lang==='ru'?'Войдите через Telegram, чтобы сохранить настройку исключения Mayhem.':'Sign in with Telegram to save the Mayhem filter.');return;}try{const response=await fetch(AUTH_API+'/api/sniper/settings/mayhem',{method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({excludeMayhem:next}),cache:'no-store'});const result=await response.json().catch(()=>({}));if(!response.ok||result.ok!==true)throw new Error(result.error||('HTTP '+response.status));state.excludeMayhem=result.excludeMayhem===true;mayhemCheck.checked=state.excludeMayhem;renderCandidates();}catch(error){state.excludeMayhem=previous;mayhemCheck.checked=previous;renderCandidates();window.alert((state.lang==='ru'?'Не удалось сохранить настройку Mayhem: ':'Could not save Mayhem preference: ')+(error.message||'network error'));}finally{mayhemCheck.disabled=false;}});mayhemLabel.append(mayhemCheck,dashNode('span','',uiText('excludeMayhem')));
     const nameFilter=dashNode('input','zs-name-filter');nameFilter.type='search';nameFilter.placeholder=uiText('filterTicker');nameFilter.value=state.nameQuery;nameFilter.addEventListener('input',()=>{state.nameQuery=nameFilter.value;renderCandidates();});
     const creatorSelect=dashNode('select','zs-creator-select');creatorSelect.setAttribute('aria-label','Creator history');
     [['any','anyDev'],['first','firstSeen'],['repeat','repeatDev']].forEach(([v,key])=>{const option=document.createElement('option');option.value=v;option.textContent=uiText(key);creatorSelect.append(option);});
