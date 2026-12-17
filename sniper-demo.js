@@ -454,6 +454,33 @@
       withdrawSolButton.disabled=!withdrawalEnabled;
       withdrawSolButton.title=withdrawalEnabled?withdrawalDestination:(state.lang==='ru'?'Вывод не настроен на сервере':'Withdrawal is not enabled on the server');
       withdrawSolButton.addEventListener('click',()=>submitWalletWithdrawal('sol',null,'maximum available minus reserve and fee'));
+      const checkWithdrawalButton=dashNode('button','zs-wallet-withdrawal-check',state.lang==='ru'?'ПРОВЕРИТЬ ВЫВОД':'CHECK WITHDRAWAL');
+      checkWithdrawalButton.type='button';
+      checkWithdrawalButton.disabled=!withdrawalEnabled;
+      checkWithdrawalButton.addEventListener('click',async()=>{
+        checkWithdrawalButton.disabled=true;
+        try{
+          const response=await fetch(AUTH_API+'/api/sniper/wallet/withdrawal-status',{
+            headers:{'Authorization':'Bearer '+token},cache:'no-store'
+          });
+          const result=await response.json().catch(()=>({}));
+          if(!response.ok||result.ok===false&&result.status!=='unknown'){
+            throw new Error(result.error||('Status check failed (HTTP '+response.status+')'));
+          }
+          const signature=result.signature?'\\nSignature: '+result.signature:'';
+          const message=result.status==='idle'
+            ?(state.lang==='ru'?'НЕТ НЕЗАВЕРШЁННОГО ВЫВОДА':'NO PENDING WITHDRAWAL')
+            :result.status==='confirmed'
+              ?(state.lang==='ru'?'ВЫВОД ПОДТВЕРЖДЁН':'WITHDRAWAL CONFIRMED')
+              :result.status==='failed'
+                ?(state.lang==='ru'?'ТРАНЗАКЦИЯ ОТКЛОНЕНА СЕТЬЮ':'TRANSACTION FAILED ON CHAIN')
+                :(state.lang==='ru'?'ВЫВОД ЕЩЁ НЕ ПОДТВЕРЖДЁН. НЕ ПОВТОРЯЙ ОПЕРАЦИЮ.':'WITHDRAWAL IS NOT YET CONFIRMED. DO NOT RETRY.');
+          window.alert(message+signature);
+          await loadBalance();
+        }catch(error){
+          window.alert((state.lang==='ru'?'ОШИБКА ПРОВЕРКИ: ':'STATUS CHECK ERROR: ')+(error&&error.message?error.message:'unknown error'));
+        }finally{checkWithdrawalButton.disabled=!withdrawalEnabled;}
+      });
       const balanceLabel=dashNode('small','',walletText('balance'));
       const balanceValue=dashNode('strong','zs-wallet-balance-value',walletText('loading'));
       const refreshBalance=dashNode('button','zs-wallet-refresh',walletText('refresh'));
@@ -685,7 +712,7 @@
       if(!document.getElementById('zs-wallet-token-styles')){
         const style=dashNode('style','');
         style.id='zs-wallet-token-styles';
-        style.textContent='.zs-wallet-token-section{margin:12px 0 16px;padding:12px;border:1px solid rgba(170,210,160,.22);background:rgba(5,15,10,.48)}.zs-wallet-token-heading{display:flex;justify-content:space-between;align-items:center;color:#c5d9b8;font-size:12px;font-weight:700;letter-spacing:.08em;margin-bottom:8px}.zs-wallet-token-count{opacity:.7}.zs-wallet-token-list{display:grid;gap:6px}.zs-wallet-token-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px;background:rgba(255,255,255,.035);border:1px solid rgba(170,210,160,.12);min-width:0}.zs-wallet-token-details{display:grid;gap:4px;min-width:0}.zs-wallet-token-mint{font-size:12px;color:#e0ebdc;overflow-wrap:anywhere}.zs-wallet-token-meta,.zs-wallet-token-empty{font-size:11px;color:#aab9a8}.zs-wallet-token-amount{font-size:15px;font-weight:800;color:#e4ffd4;overflow-wrap:anywhere}.zs-wallet-token-copy,.zs-wallet-token-sell{font-size:10px;font-weight:800;padding:8px 10px;white-space:nowrap}.zs-wallet-withdraw-sol,.zs-wallet-token-withdraw,.zs-wallet-sell-all-parked{border:1px solid #7fa68a;color:#e5f4e7;background:linear-gradient(135deg,#244633,#14251c);min-height:34px;padding:8px 12px;font-size:10px;font-weight:800;letter-spacing:.04em}.zs-wallet-withdraw-sol:disabled,.zs-wallet-token-withdraw:disabled,.zs-wallet-sell-all-parked:disabled{opacity:.4;cursor:not-allowed}.zs-wallet-sell-all-parked{margin:0 0 9px}.zs-wallet-token-withdraw{white-space:nowrap}.zs-wallet-token-sell{border:1px solid #d8b36c;color:#fff0c8;background:linear-gradient(135deg,#60431e,#302311);min-width:64px;min-height:34px}.zs-wallet-token-sell:disabled{opacity:.45;cursor:not-allowed}@media(max-width:600px){.zs-wallet-token-row{grid-template-columns:minmax(0,1fr) auto}.zs-wallet-token-copy,.zs-wallet-token-sell{grid-column:1/-1;justify-self:start}}';
+        style.textContent='.zs-wallet-token-section{margin:12px 0 16px;padding:12px;border:1px solid rgba(170,210,160,.22);background:rgba(5,15,10,.48)}.zs-wallet-token-heading{display:flex;justify-content:space-between;align-items:center;color:#c5d9b8;font-size:12px;font-weight:700;letter-spacing:.08em;margin-bottom:8px}.zs-wallet-token-count{opacity:.7}.zs-wallet-token-list{display:grid;gap:6px}.zs-wallet-token-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px;background:rgba(255,255,255,.035);border:1px solid rgba(170,210,160,.12);min-width:0}.zs-wallet-token-details{display:grid;gap:4px;min-width:0}.zs-wallet-token-mint{font-size:12px;color:#e0ebdc;overflow-wrap:anywhere}.zs-wallet-token-meta,.zs-wallet-token-empty{font-size:11px;color:#aab9a8}.zs-wallet-token-amount{font-size:15px;font-weight:800;color:#e4ffd4;overflow-wrap:anywhere}.zs-wallet-token-copy,.zs-wallet-token-sell{font-size:10px;font-weight:800;padding:8px 10px;white-space:nowrap}.zs-wallet-withdraw-sol,.zs-wallet-token-withdraw,.zs-wallet-sell-all-parked,.zs-wallet-withdrawal-check{border:1px solid #7fa68a;color:#e5f4e7;background:linear-gradient(135deg,#244633,#14251c);min-height:34px;padding:8px 12px;font-size:10px;font-weight:800;letter-spacing:.04em}.zs-wallet-withdraw-sol:disabled,.zs-wallet-token-withdraw:disabled,.zs-wallet-sell-all-parked:disabled{opacity:.4;cursor:not-allowed}.zs-wallet-sell-all-parked{margin:0 0 9px}.zs-wallet-token-withdraw{white-space:nowrap}.zs-wallet-token-sell{border:1px solid #d8b36c;color:#fff0c8;background:linear-gradient(135deg,#60431e,#302311);min-width:64px;min-height:34px}.zs-wallet-token-sell:disabled{opacity:.45;cursor:not-allowed}@media(max-width:600px){.zs-wallet-token-row{grid-template-columns:minmax(0,1fr) auto}.zs-wallet-token-copy,.zs-wallet-token-sell{grid-column:1/-1;justify-self:start}}';
         document.head.append(style);
       }
       tokenSection.append(tokenHeading,sellAllParked,tokenList);
@@ -849,7 +876,7 @@
           activityRefresh.disabled=false;
         }
       };
-      panel.append(balanceRow,withdrawSolButton,depositNote,reconciliationRow,activityHeader,activityList,dashNode('small','',walletText('privateKey')));
+      panel.append(balanceRow,withdrawSolButton,checkWithdrawalButton,depositNote,reconciliationRow,activityHeader,activityList,dashNode('small','',walletText('privateKey')));
       activityRefresh.addEventListener('click',()=>loadActivity(false));
       panel.dataset.loading='false';panel.dataset.loaded='true';
       loadBalance();loadActivity();loadReconciliationState();
