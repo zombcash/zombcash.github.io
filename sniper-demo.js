@@ -723,6 +723,15 @@
       activityRefresh.addEventListener('click',()=>loadActivity(false));
       panel.dataset.loading='false';panel.dataset.loaded='true';
       loadBalance();loadActivity();loadReconciliationState();
+      // Keep wallet operations current without requiring the user to reopen
+      // the Wallet tab or press its local refresh control.
+      if(panel.dataset.activityTimer!=='1'){
+        panel.dataset.activityTimer='1';
+        window.setInterval(()=>{
+          if(document.visibilityState==='hidden'||!panel.isConnected)return;
+          if(root.dataset.activeTab==='wallet')loadActivity(false);
+        },20000);
+      }
       if(String(liveTrading.mode||'paper').toLowerCase()==='live')setInterval(()=>{if(document.visibilityState!=='hidden')loadBalance();},30000);
     }catch(error){
       panel.append(dashNode('small','zs-wallet-error',(walletText('walletError'))+(error&&error.message?error.message:(walletText('network')))));
@@ -2220,6 +2229,20 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
       Object.entries(viewportStyles).forEach(([key,value])=>root.style.setProperty(key,value,'important'));
       root.style.setProperty('height','100dvh','important');
       root.style.setProperty('min-height','100dvh','important');
+      if(root.dataset.activeTab==='history'){
+        // History is a single-column page tab; in viewport mode it must use
+        // the entire available width instead of retaining the article column.
+        layout.style.setProperty('width','100%','important');
+        layout.style.setProperty('max-width','none','important');
+        layout.style.setProperty('min-width','0','important');
+        layout.style.setProperty('grid-template-columns','minmax(0,1fr)','important');
+        right.style.setProperty('width','100%','important');
+        right.style.setProperty('max-width','none','important');
+        right.style.setProperty('min-width','0','important');
+        right.style.setProperty('grid-column','1 / -1','important');
+        posSection.style.setProperty('width','100%','important');
+        posSection.style.setProperty('max-width','none','important');
+      }
       if(root.dataset.activeTab==='wallet'){
         root.style.setProperty('grid-template-rows','0px 44px 38px 0px minmax(0,1fr) 0px','important');
         layout.style.setProperty('display','none','important');
@@ -2238,6 +2261,9 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
       root.classList.remove('zs-fullscreen');
       ['position','top','right','bottom','left','width','height','min-height','max-height','margin','box-sizing','z-index','overflow','grid-template-rows'].forEach(key=>root.style.removeProperty(key));
       layout.style.removeProperty('display');
+      ['width','max-width','min-width','grid-template-columns'].forEach(key=>layout.style.removeProperty(key));
+      ['width','max-width','min-width','grid-column'].forEach(key=>right.style.removeProperty(key));
+      ['width','max-width'].forEach(key=>posSection.style.removeProperty(key));
       ['display','grid-row','width','max-width','height','min-height','overflow'].forEach(key=>walletView.style.removeProperty(key));
       root.dataset.nativeFullscreen='0';
       document.body.classList.remove('zs-lock');
@@ -2267,6 +2293,9 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
       if(root.classList.contains('zs-fullscreen')){
         root.style.removeProperty('grid-template-rows');
         layout.style.removeProperty('display');
+        ['width','max-width','min-width','grid-template-columns'].forEach(key=>layout.style.removeProperty(key));
+        ['width','max-width','min-width','grid-column'].forEach(key=>right.style.removeProperty(key));
+        ['width','max-width'].forEach(key=>posSection.style.removeProperty(key));
         ['display','grid-row','width','max-width','height','min-height','overflow'].forEach(key=>walletView.style.removeProperty(key));
       }
       root.classList.toggle('zs-history-mode',tab==='history');
@@ -2500,13 +2529,28 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
     try{
       // Live refresh reads the authoritative order/fill/position ledger directly.
       // It is read-only: it never arms execution or submits a trade.
+      const bounded=(promise,label,ms=8500)=>Promise.race([
+        Promise.resolve(promise),
+        new Promise((_,reject)=>window.setTimeout(()=>reject(new Error(label+' timed out')),ms))
+      ]);
       if(state.tradingMode==='live'){
-        await refreshFeed(true);
-        await loadLiveDashboard(true);
-        await refreshLiveWalletBalance();
+        // Run independent refreshes concurrently so a slow token feed cannot
+        // hold up the authoritative order/fill snapshot or wallet activity.
+        const tasks=[
+          bounded(refreshFeed(true),'Token feed refresh'),
+          bounded(loadLiveDashboard(true),'Live ledger refresh'),
+          bounded(refreshLiveWalletBalance(),'Wallet balance refresh')
+        ];
+        const activityRefresh=document.getElementById('zs-wallet-activity-refresh');
+        if(activityRefresh)activityRefresh.click();
+        const results=await Promise.allSettled(tasks);
+        const failed=results.filter(result=>result.status==='rejected');
+        if(failed.length===results.length)throw failed[0].reason;
       }else{
-        if(authToken())await syncFromServer();
-        await updatePositions();
+        const tasks=[];
+        if(authToken())tasks.push(bounded(syncFromServer(),'History sync'));
+        tasks.push(bounded(updatePositions(),'Position refresh'));
+        await Promise.allSettled(tasks);
       }
       renderDashboardState();
       renderPositions();
