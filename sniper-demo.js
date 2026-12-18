@@ -1528,7 +1528,7 @@
       // the next dashboard poll. Prevent overlapping mark refresh batches.
       if(!state.liveMarksLoading){
         state.liveMarksLoading=true;
-        Promise.all(snapshot.positions.filter(p=>p&&p.mint).map(async p=>{
+        Promise.all(snapshot.positions.filter(p=>p&&p.mint&&(p.status==='open'||p.status==='sell_pending')).map(async p=>{
           try{
             const pair=await fetchPairs(String(p.mint));
             if(state.liveDashboard!==snapshot||telegramId()!==accountId||authToken()!==token)return;
