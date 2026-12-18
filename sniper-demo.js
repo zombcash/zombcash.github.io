@@ -1197,6 +1197,9 @@
     const visible=positions.filter(p=>historyMode?p.status==='closed':p.status==='open'||p.status==='sell_pending');
     const unmatched=orders.filter(o=>o.status==='confirmed'&&!fills.some(f=>String(f.orderId)===String(o.id)));
     const failedOrders=historyMode?orders.filter(o=>String(o.status||'').toLowerCase()==='failed'):[];
+    const isDexEntry=item=>String(item&&item.entryStrategy||'').toLowerCase()==='dex';
+    const markDexEntry=(parent,item)=>{if(isDexEntry(item))parent.append(make('span','zs-position-token-name','DEX'));};
+    const marketLink=(item,mint)=>isDexEntry(item)?'https://gmgn.ai/sol/token/'+encodeURIComponent(mint):'https://pump.fun/coin/'+encodeURIComponent(mint);
     if(!historyMode){
       unmatched.forEach(o=>{
         const row=make('article','sniper-position zs-position-card zs-live-unreconciled');
@@ -1204,6 +1207,7 @@
         const identity=make('div','zs-position-identity');
         const orderLabel=String(o.tokenSymbol||o.symbol||o.tokenName||o.name||'').trim()||String(o.mint||'TOKEN').slice(0,7)+'…'+String(o.mint||'').slice(-5);
         identity.append(make('strong','zs-position-symbol',orderLabel));
+        markDexEntry(identity,o);
         identity.append(make('span','zs-position-status is-closed',state.lang==='ru'?'ПОДТВЕРЖДЕНО · УЧЁТ НЕ ЗАВЕРШЁН':'CONFIRMED · FILL NOT RECONCILED'));
         head.append(identity,make('strong','zs-position-pnl',Number(o.amount||0).toFixed(5)+' SOL'));
         const note=make('p','sniper-muted',state.lang==='ru'
@@ -1233,8 +1237,8 @@
           }catch(_){copyBtn.textContent=walletText('failed');}
           finally{if(temp)temp.remove();}
         });
-        const mintLink=make('a','sniper-link','PUMP.FUN ↗');
-        if(mint){mintLink.href='https://pump.fun/coin/'+encodeURIComponent(mint);mintLink.target='_blank';mintLink.rel='noopener noreferrer';}
+        const mintLink=make('a','sniper-link',isDexEntry(o)?'GMGN ↗':'PUMP.FUN ↗');
+        if(mint){mintLink.href=marketLink(o,mint);mintLink.target='_blank';mintLink.rel='noopener noreferrer';}
         else mintLink.removeAttribute('href');
         contract.append(copyBtn,mintLink);
         row.append(contract);
@@ -1268,6 +1272,7 @@
       const head=make('div','zs-position-topline');
       const identity=make('div','zs-position-identity');
       identity.append(make('strong','zs-position-symbol',tokenName||symbol));
+      markDexEntry(identity,p);
       if(tokenName&&tokenName.toUpperCase()!==symbol)identity.append(make('span','zs-position-token-name',symbol));
       identity.append(make('span','zs-position-status '+(p.status==='open'?'is-open':'is-closed'),p.status.toUpperCase()));
       const detail=make('div','zs-position-metrics');
@@ -1329,8 +1334,8 @@
           copyBtn.textContent=walletText('copied');
         }catch(_){copyBtn.textContent=walletText('failed');}
       });
-      const link=make('a','sniper-link','PUMP.FUN ↗');
-      if(mint){link.href='https://pump.fun/coin/'+encodeURIComponent(mint);link.target='_blank';link.rel='noopener noreferrer';}
+      const link=make('a','sniper-link',isDexEntry(p)?'GMGN ↗':'PUMP.FUN ↗');
+      if(mint){link.href=marketLink(p,mint);link.target='_blank';link.rel='noopener noreferrer';}
       else link.removeAttribute('href');
       contract.append(copyBtn,link);
       if(isOpen){
@@ -1403,6 +1408,7 @@
         const identity=make('div','zs-position-identity');
         identity.append(make('strong','zs-position-symbol',symbol));
         identity.append(make('span','zs-position-status is-closed',state.lang==='ru'?'ОТКЛОНЁН':'FAILED'));
+        markDexEntry(identity,o);
         head.append(identity,make('strong','zs-position-pnl',side+' · '+(Number.isFinite(amount)?amount.toLocaleString(undefined,{maximumFractionDigits:8}):'—')+' '+unit));
         row.append(head);
         if(stamp){
@@ -1417,8 +1423,8 @@
           const address=make('code','zs-position-address',mint.slice(0,8)+'…'+mint.slice(-7));
           address.title=mint;
           contract.append(address);
-          const link=make('a','sniper-link','PUMP.FUN ↗');
-          link.href='https://pump.fun/coin/'+encodeURIComponent(mint);link.target='_blank';link.rel='noopener noreferrer';
+          const link=make('a','sniper-link',isDexEntry(o)?'GMGN ↗':'PUMP.FUN ↗');
+          link.href=marketLink(o,mint);link.target='_blank';link.rel='noopener noreferrer';
           contract.append(link);row.append(contract);
         }
         if(o.signature){
