@@ -1960,7 +1960,13 @@
     const x0=48,x1=332,y0=12,y1=116,w=x1-x0,h=y1-y0;
     if(!data.length){add('text',{x:170,y:72,'text-anchor':'middle',fill:'#9eae9d','font-size':10},lang==='ru'?'Ожидание данных сессии':'Waiting for session data');return svg;}
     let vals=data.map(p=>Number(p.value)),lo=Math.min(...vals),hi=Math.max(...vals);
-    const pad=(hi-lo)*.12||Math.max(Math.abs(hi)*.002,0.00001);lo=Math.max(0,lo-pad);hi+=pad;
+    const rawLo=lo,rawHi=hi,range=rawHi-rawLo;
+    const pad=range>0?range*.12:Math.max(Math.abs(rawHi)*.002,0.00001);
+    // Preserve negative-only ranges instead of clamping their lower bound to zero.
+    // The previous clamp inverted the SVG scale when every stored point was negative.
+    lo=rawLo>=0?Math.max(0,rawLo-pad):rawLo-pad;
+    hi=rawHi+pad;
+    if(!(hi>lo)){lo-=0.00001;hi+=0.00001;}
     const span=hi-lo||1,first=Number(data[0].at),last=Number(data[data.length-1].at),duration=Math.max(1,last-first);
     const x=p=>x0+((Number(p.at)-first)/duration)*w,y=v=>y1-((Number(v)-lo)/span)*h;
     for(let i=0;i<4;i++){
@@ -2113,6 +2119,8 @@
         '#zombie-sniper-demo.zs-mode-live:not([data-active-tab="settings"]) .zs-left{display:none!important}',
         '#zombie-sniper-demo.zs-mode-live[data-active-tab="settings"] .zs-layout{grid-template-columns:minmax(0,1fr)!important}',
         '#zombie-sniper-demo.zs-mode-live[data-active-tab="settings"] .zs-left{display:block!important;grid-column:1 / -1!important;width:100%!important;max-width:none!important}',
+        '#zombie-sniper-demo#zombie-sniper-demo.zs-mode-live[data-active-tab="settings"] .zs-layout{display:grid!important;grid-template-columns:minmax(0,1fr)!important;width:100%!important;max-width:none!important;min-width:0!important;gap:0!important}',
+        '#zombie-sniper-demo#zombie-sniper-demo.zs-mode-live[data-active-tab="settings"] .zs-left{display:block!important;grid-column:1 / -1!important;width:100%!important;max-width:none!important;min-width:0!important;min-height:calc(100% - 4px)!important;box-sizing:border-box!important}',
         '#zombie-sniper-demo.zs-mode-live .zs-layout{grid-template-columns:minmax(230px,.78fr) minmax(340px,1.22fr)!important}',
         '#zombie-sniper-demo.zs-mode-live .sniper-action{cursor:default;opacity:.72}',
         '#zombie-sniper-demo.zs-mode-live .zs-presets{display:none!important}',
