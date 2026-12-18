@@ -1188,6 +1188,10 @@
       if(button.isConnected){button.disabled=false;button.textContent=original;}
     }
   }
+  // Native wallet SOL flows and economic swap P/L are different measures.
+  function hasConfirmedWalletCash(position){
+    return position&&position.walletCashReconciled===true&&position.walletPnlSol!=null&&Number.isFinite(Number(position.walletPnlSol));
+  }
   function livePositionHistory(mode, host){
     const data=state.liveDashboard||{};
     const historyMode=mode==='history';
@@ -1289,10 +1293,15 @@
       const estimatedGross=realizedProceeds+marketValue-initialInvested;
       const estimatedNet=estimatedGross-recordedFees;
       const isOpen=p.status==='open'||p.status==='sell_pending';
-      const pnl=isOpen?estimatedNet:(Number(p.netPnlSol)||0);
-      const pnlBase=isOpen?initialInvested:invested;
-      const pnlPct=pnlBase>0?pnl/pnlBase*100:(Number(p.netPnlPct)||0);
-      head.append(identity,make('strong','zs-position-pnl '+(pnl>=0?'is-positive':'is-negative'),(pnl>=0?'+':'')+fmt(pnl,6)+' SOL'));
+      const tradePnl=isOpen?estimatedNet:(Number(p.netPnlSol)||0);
+      const tradePct=initialInvested>0?tradePnl/initialInvested*100:(Number(p.netPnlPct)||0);
+      const cashAvailable=!isOpen&&hasConfirmedWalletCash(p);
+      const pnl=isOpen?tradePnl:cashAvailable?Number(p.walletPnlSol):null;
+      const pnlPct=isOpen?tradePct:cashAvailable&&p.walletPnlPct!=null&&Number.isFinite(Number(p.walletPnlPct))?Number(p.walletPnlPct):null;
+      const signedSol=(value,precision=9)=>(value>=0?'+':'')+fmt(value,precision)+' SOL';
+      const signedPct=value=>value==null?'':' · '+(value>=0?'+':'')+fmt(value,2)+'%';
+      const unreconciled=state.lang==='ru'?'SOL НЕ СВЕРЕНО':'SOL NOT RECONCILED';
+      head.append(identity,make('strong','zs-position-pnl '+(pnl==null?'':pnl>=0?'is-positive':'is-negative'),pnl==null?unreconciled:signedSol(pnl,isOpen?6:9)));
       const operationAt=p.closedAt||p.closed_at||p.openedAt||p.opened_at||p.createdAt||p.created_at;
       if(operationAt){
         const operationDate=new Date(operationAt);
@@ -1301,18 +1310,23 @@
           row.append(make('small','zs-position-operation-time',(state.lang==='ru'?'ОПЕРАЦИЯ: ':'OPERATION: ')+stamp));
         }
       }
-      metric(state.lang==='ru'?'ПЕРВОНАЧАЛЬНЫЕ ВЛОЖЕНИЯ':'INITIAL INVESTMENT',fmt(initialInvested,6)+' SOL');
-      if(realizedProceeds>0)metric(state.lang==='ru'?'ПОЛУЧЕНО ОТ ПРОДАЖ':'REALIZED PROCEEDS',fmt(realizedProceeds,6)+' SOL');
-      if(isOpen&&Math.abs(initialInvested-invested)>0.0000005)metric(state.lang==='ru'?'ОСТАТОК СЕБЕСТОИМОСТИ':'REMAINING COST BASIS',fmt(invested,6)+' SOL');
-      metric(state.lang==='ru'?'КОЛИЧЕСТВО':'TOKEN AMOUNT',fmt(quantity,4));
-      metric(state.lang==='ru'?'ЦЕНА ВХОДА':'ENTRY PRICE',fmt(entry,9)+' SOL');
-      metric(state.lang==='ru'?'ТЕКУЩАЯ ЦЕНА':'CURRENT PRICE',fmt(mark,9)+' SOL');
-      metric(state.lang==='ru'?'ТЕКУЩАЯ ОЦЕНКА':'CURRENT VALUE',fmt(marketValue,6)+' SOL');
-      metric(state.lang==='ru'?'ЗАПИСАННЫЕ КОМИССИИ':'RECORDED FEES',fmt(recordedFees,6)+' SOL');
-      metric(isOpen?(state.lang==='ru'?'ТЕКУЩИЙ P/L (ОЦЕНКА)':'CURRENT P/L (EST.)'):(state.lang==='ru'?'РЕЗУЛЬТАТ':'TRADE RESULT'),
-        (pnl>=0?'+':'')+fmt(pnl,6)+' SOL · '+(pnlPct>=0?'+':'')+fmt(pnlPct,2)+'%');
+      metric(state.lang==='ru'?'ПОКУПКА · ОБМЕН':'SWAP BUY',fmt(initialInvested,9)+' SOL');
+      if(!isOpen||realizedProceeds>0)metric(state.lang==='ru'?'ПРОДАЖА · ОБМЕН':'SWAP SELL',fmt(realizedProceeds,9)+' SOL');
       if(isOpen){
-        metric(state.lang==='ru'?'ВАЛОВЫЙ P/L':'GROSS P/L',(estimatedGross>=0?'+':'')+fmt(estimatedGross,6)+' SOL');
+        if(Math.abs(initialInvested-invested)>0.0000005)metric(state.lang==='ru'?'ОСТАТОК СЕБЕСТОИМОСТИ':'REMAINING COST BASIS',fmt(invested,6)+' SOL');
+        metric(state.lang==='ru'?'КОЛИЧЕСТВО':'TOKEN AMOUNT',fmt(quantity,4));
+        metric(state.lang==='ru'?'ЦЕНА ВХОДА':'ENTRY PRICE',fmt(entry,9)+' SOL');
+        metric(state.lang==='ru'?'ТЕКУЩАЯ ЦЕНА':'CURRENT PRICE',fmt(mark,9)+' SOL');
+        metric(state.lang==='ru'?'ТЕКУЩАЯ ОЦЕНКА':'CURRENT VALUE',fmt(marketValue,6)+' SOL');
+        metric(state.lang==='ru'?'ЗАПИСАННЫЕ КОМИССИИ':'RECORDED FEES',fmt(recordedFees,9)+' SOL');
+        metric(state.lang==='ru'?'P/L ОБМЕНА (ОЦЕНКА)':'SWAP P/L (EST.)',signedSol(tradePnl,6)+signedPct(tradePct));
+        metric(state.lang==='ru'?'ВАЛОВЫЙ P/L':'GROSS P/L',signedSol(estimatedGross,6));
+      }else{
+        metric(state.lang==='ru'?'СПИСАНО SOL · BUY':'WALLET DEBIT · BUY',cashAvailable&&p.walletBuyDebitSol!=null?fmt(Number(p.walletBuyDebitSol),9)+' SOL':'—');
+        metric(state.lang==='ru'?'ПОЛУЧЕНО SOL · SELL':'WALLET CREDIT · SELL',cashAvailable&&p.walletSellCreditSol!=null?fmt(Number(p.walletSellCreditSol),9)+' SOL':'—');
+        metric(state.lang==='ru'?'ЗАПИСАННЫЕ КОМИССИИ':'RECORDED FEES',fmt(recordedFees,9)+' SOL');
+        metric(state.lang==='ru'?'РЕЗУЛЬТАТ ОБМЕНА':'SWAP RESULT',signedSol(tradePnl)+signedPct(tradePct));
+        metric(state.lang==='ru'?'ФАКТ SOL · BUY + SELL':'WALLET SOL · BUY + SELL',cashAvailable?signedSol(pnl)+signedPct(pnlPct):unreconciled);
       }
       const contract=make('div','zs-position-contract');
       contract.append(make('small','',state.lang==='ru'?'КОНТРАКТ':'CONTRACT'));
@@ -1514,7 +1528,7 @@
       // the next dashboard poll. Prevent overlapping mark refresh batches.
       if(!state.liveMarksLoading){
         state.liveMarksLoading=true;
-        Promise.all(snapshot.positions.filter(p=>p&&p.mint).map(async p=>{
+        Promise.all(snapshot.positions.filter(p=>p&&p.mint&&(p.status==='open'||p.status==='sell_pending')).map(async p=>{
           try{
             const pair=await fetchPairs(String(p.mint));
             if(state.liveDashboard!==snapshot||telegramId()!==accountId||authToken()!==token)return;
@@ -2030,11 +2044,14 @@
         return proceeds+market-original-fees;
       },0);
       const realized=closed.reduce((sum,p)=>sum+(Number(p.netPnlSol)||0),0);
+      const cashClosed=closed.filter(hasConfirmedWalletCash);
+      const cashRealized=cashClosed.reduce((sum,p)=>sum+Number(p.walletPnlSol),0);
+      const cashDebit=cashClosed.reduce((sum,p)=>sum+Math.max(0,Number(p.walletBuyDebitSol)||0),0);
+      const cashRealizedPct=cashDebit>0?cashRealized/cashDebit*100:null;
       const total=unrealized+realized;
       const closedInvested=closed.reduce((sum,p)=>sum+Math.max(0,Number(p.initialInvestedSol)||Number(p.investedSol)||0),0);
       const totalInvested=invested+closedInvested;
       const unrealizedPct=invested>0?unrealized/invested*100:0;
-      const realizedPct=closedInvested>0?realized/closedInvested*100:0;
       const totalPct=totalInvested>0?total/totalInvested*100:0;
       const ru=state.lang==='ru';
       const vals=[
@@ -2043,8 +2060,8 @@
         [ru?'ВЛОЖЕНО':'INVESTED',fmt(invested,6)+' SOL'],
         [ru?'РЫНОЧНАЯ ОЦЕНКА':'MARKET VALUE',fmt(marketValue,6)+' SOL'],
         [ru?'P/L ОТКРЫТЫХ ПОЗИЦИЙ':'OPEN POSITION P/L',(unrealized>=0?'+':'')+fmt(unrealized,6)+' SOL · '+(unrealizedPct>=0?'+':'')+fmt(unrealizedPct,2)+'%'],
-        [ru?'РЕАЛИЗОВАННЫЙ P/L':'REALIZED P/L',(realized>=0?'+':'')+fmt(realized,6)+' SOL · '+(realizedPct>=0?'+':'')+fmt(realizedPct,2)+'%'],
-        [ru?'ОБЩИЙ P/L':'TOTAL P/L',(total>=0?'+':'')+fmt(total,6)+' SOL · '+(totalPct>=0?'+':'')+fmt(totalPct,2)+'%']
+        [(ru?'ФАКТ SOL · BUY/SELL':'WALLET SOL · BUY/SELL')+' ('+cashClosed.length+'/'+closed.length+')',cashClosed.length?(cashRealized>=0?'+':'')+fmt(cashRealized,6)+' SOL'+(cashRealizedPct==null?'':' · '+(cashRealizedPct>=0?'+':'')+fmt(cashRealizedPct,2)+'%'):'—'],
+        [ru?'ОБЩИЙ P/L ОБМЕНА':'TOTAL SWAP P/L',(total>=0?'+':'')+fmt(total,6)+' SOL · '+(totalPct>=0?'+':'')+fmt(totalPct,2)+'%']
       ];
       host.replaceChildren();
       vals.forEach((v,i)=>{const card=dashNode('div','zs-kpi zs-kpi-'+i);card.append(dashNode('small','',v[0]),dashNode('strong','zs-counter',v[1]));host.append(card);});
