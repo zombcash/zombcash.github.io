@@ -232,6 +232,92 @@
     }
   }
 
+  let liveStrategySaveTimer=0;
+  function applyLiveStrategySettings(settings){
+    if(!settings||state.tradingMode!=='live')return;
+    const values={
+      'sniper-size':settings.maxTradeSol,
+      'sniper-target':settings.takeProfitPct,
+      'sniper-stop':settings.stopLossPct,
+      'sniper-min-move':settings.minPriceMovePct,
+      'sniper-idle-timeout':settings.idleExitSeconds,
+      'sniper-min-buys':settings.minBuyCount,
+      'sniper-max-daily-loss':settings.maxDailyLossSol,
+      'sniper-max-open':settings.maxOpenPositions,
+      'sniper-max-slippage':settings.maxSlippageBps,
+      'sniper-buy-window':settings.buyWindowSeconds
+    };
+    Object.entries(values).forEach(([id,value])=>{
+      const input=$(id);if(value===undefined||value===null||!input)return;
+      input.value=String(value);
+      const slider=input.parentElement&&input.parentElement.querySelector('.zs-range');
+      if(slider)slider.value=String(value);
+    });
+    state.creatorFilter=['any','first','repeat'].includes(settings.creatorPolicy)?settings.creatorPolicy:'any';
+    state.requireSocials=settings.requireSocials===true;
+    state.excludeMayhem=settings.excludeMayhem!==false;
+    const creator=document.querySelector('.zs-creator-select');
+    const checks=document.querySelectorAll('.zs-filter-label input[type="checkbox"]');
+    if(creator)creator.value=state.creatorFilter;
+    if(checks[0])checks[0].checked=state.requireSocials;
+    if(checks[1])checks[1].checked=state.excludeMayhem;
+    terminal.maxTradeSize=Number(settings.maxTradeSol)||0.01;
+    terminal.maxOpenPositions=Number(settings.maxOpenPositions)||1;
+    terminal.maxDailyLossSol=Number(settings.maxDailyLossSol)||0;
+    terminal.minBuyCount=Number(settings.minBuyCount)||1;
+    terminal.minMovePct=Number(settings.minPriceMovePct)||0.2;
+    terminal.idleTimeout=Number(settings.idleExitSeconds)||60;
+    const root=$('zombie-sniper-demo');
+    if(root){
+      root.classList.add('zs-live-settings-mode');
+      const title=$('zs-settings-title');if(title)title.textContent=state.lang==='ru'?'АКТУАЛЬНЫЕ LIVE-НАСТРОЙКИ':'LIVE STRATEGY SETTINGS';
+      const hint=$('zs-settings-hint');
+      if(hint)hint.textContent=state.lang==='ru'
+        ?'Параметры загружены из Supabase. Изменения сохраняются в базе и применяются к Live-логике. Настройки Paper скрыты.'
+        :'Loaded from Supabase. Changes are saved to the database and used by the Live engine. Paper-only controls are hidden.';
+      ['sniper-capital','sniper-network','sniper-priority','sniper-dex','sniper-slip','sniper-liquidity'].forEach(id=>{const input=$(id);if(input&&input.closest('.zs-field'))input.closest('.zs-field').hidden=true;});
+    }
+  }
+  async function saveLiveStrategySettings(){
+    if(state.tradingMode!=='live'||!authToken())return;
+    const num=id=>{const el=$(id);const n=el?Number(el.value):NaN;return Number.isFinite(n)?n:null;};
+    const settings={
+      maxTradeSol:num('sniper-size'),
+      takeProfitPct:num('sniper-target'),
+      stopLossPct:num('sniper-stop'),
+      minPriceMovePct:num('sniper-min-move'),
+      idleExitSeconds:num('sniper-idle-timeout'),
+      minBuyCount:num('sniper-min-buys'),
+      maxDailyLossSol:num('sniper-max-daily-loss'),
+      maxOpenPositions:num('sniper-max-open'),
+      maxSlippageBps:num('sniper-max-slippage'),
+      buyWindowSeconds:num('sniper-buy-window'),
+      creatorPolicy:state.creatorFilter,
+      requireSocials:state.requireSocials,
+      excludeMayhem:state.excludeMayhem
+    };
+    if(Object.values(settings).some(v=>v===null))return;
+    const status=$('zs-strategy-save-status');
+    if(status)status.textContent=state.lang==='ru'?'СОХРАНЕНИЕ…':'SAVING…';
+    try{
+      const response=await fetch(AUTH_API+'/api/sniper/settings/strategy',{
+        method:'POST',
+        headers:{'Authorization':'Bearer '+authToken(),'Content-Type':'application/json'},
+        body:JSON.stringify({settings}),cache:'no-store'
+      });
+      const data=await response.json().catch(()=>({}));
+      if(!response.ok||data.ok!==true)throw new Error(data.error||'Save failed');
+      if(status)status.textContent=state.lang==='ru'?'СОХРАНЕНО В SUPABASE':'SAVED TO SUPABASE';
+    }catch(error){
+      if(status)status.textContent=(state.lang==='ru'?'ОШИБКА СОХРАНЕНИЯ: ':'SAVE FAILED: ')+(error.message||'');
+    }
+  }
+  function scheduleLiveStrategySave(){
+    if(state.tradingMode!=='live')return;
+    window.clearTimeout(liveStrategySaveTimer);
+    liveStrategySaveTimer=window.setTimeout(()=>saveLiveStrategySettings(),450);
+  }
+
   async function refreshWalletInfo(){
     const panel=$('zs-wallet-panel');if(!panel)return;
     const token=authToken();
@@ -253,6 +339,7 @@
       const withdrawalEnabled=withdrawalConfig.enabled===true&&typeof withdrawalConfig.destination==='string';
       const withdrawalDestination=withdrawalConfig.destination||'';
       state.tradingMode=String(liveTrading.mode||'paper').toLowerCase();
+      if(state.tradingMode==='live')applyLiveStrategySettings(liveTrading);
       if(window.__zombcashSetLivePositionsTab)window.__zombcashSetLivePositionsTab(state.tradingMode==='live');
       if(state.tradingMode==='live')loadLiveDashboard();
       state.liveEnabled=state.tradingMode==='live'&&liveTrading.enabled===true&&liveTrading.liveArmed===true;
@@ -2545,6 +2632,8 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
     addVirtualField(fieldHost,'sniper-min-move',uiText('minMove'),0.05,2,0.05,terminal.minMovePct||0.2);
     addVirtualField(fieldHost,'sniper-min-buys',uiText('minBuys'),1,30,1,terminal.minBuyCount||4);
     addVirtualField(fieldHost,'sniper-max-daily-loss',uiText('maxDailyLoss'),0,1000,0.01,Math.max(0,Math.min(1000,Number(terminal.maxDailyLossSol??1)||0)));
+    addVirtualField(fieldHost,'sniper-max-slippage',state.lang==='ru'?'Макс. проскальзывание (bps)':'MAX SLIPPAGE (BPS)',1,5000,10,300);
+    addVirtualField(fieldHost,'sniper-buy-window',state.lang==='ru'?'Окно входа (сек.)':'BUY WINDOW (SECONDS)',1,300,1,60);
     const maxOpenField=addVirtualField(fieldHost,'sniper-max-open',uiText('maxOpen'),1,20,1,Number.isFinite(Number(terminal.maxOpenPositions))?Number(terminal.maxOpenPositions):4);
     const maxOpenInput=$('sniper-max-open');
     if(maxOpenInput){
@@ -2558,7 +2647,9 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
     }
     const sizeInput=$('sniper-size');if(sizeInput){sizeInput.max=Math.max(0.001,Number(terminal.capital)||10);const sizeSlider=sizeInput.parentElement&&sizeInput.parentElement.querySelector('.zs-range');if(sizeSlider)sizeSlider.max=sizeInput.max;}
     const walletPanel=dashNode('div','zs-foot');walletPanel.id='zs-wallet-panel';
-    left.append(fieldHost,presetPanel,dashNode('p','zs-foot',dcopy().hint));
+    const settingsHint=dashNode('p','zs-foot',dcopy().hint);settingsHint.id='zs-settings-hint';
+    const strategySaveStatus=dashNode('small','zs-foot','');strategySaveStatus.id='zs-strategy-save-status';
+    left.append(fieldHost,presetPanel,settingsHint,strategySaveStatus);
     const walletView=dashNode('section','zs-panel zs-wallet-view zs-tab-hidden');walletView.id='zs-wallet-view';
     const livePositionsView=dashNode('section','zs-panel zs-live-positions-view zs-tab-hidden');livePositionsView.id='zs-live-positions-view';livePositionsView.hidden=true;
     const livePositionsHeader=dashNode('div','zs-live-positions-header');
@@ -2708,7 +2799,7 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
 
     /* Compact the two rows of Live KPI cards so the trading workspace gets more viewport height. */
     style.textContent += '.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis{gap:5px!important;margin:0 0 3px!important;row-gap:5px!important;align-content:start!important}.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis>.zs-kpi{min-height:54px!important;height:54px!important;box-sizing:border-box!important;padding:6px 9px!important;gap:2px!important;justify-content:space-between!important;border-radius:4px!important}.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis>.zs-kpi small{font-size:9px!important;line-height:1.1!important;min-height:0!important;max-height:12px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis>.zs-kpi strong{font-size:clamp(12px,1vw,16px)!important;line-height:1.05!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis>.zs-kpi-0 strong{font-size:clamp(11px,.95vw,15px)!important}@media(max-width:760px){.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis>.zs-kpi{height:48px!important;min-height:48px!important;padding:5px 7px!important}.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis>.zs-kpi small{font-size:8px!important}.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis>.zs-kpi strong{font-size:12px!important}}';
-    style.textContent += '.zs-live-positions-view{width:100%;max-width:1180px;min-width:0;margin:0 auto;padding:clamp(16px,2.4vw,28px)!important;box-sizing:border-box}.zs-live-positions-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.zs-live-positions-header h3{margin:0;color:#e5eadf;font:800 16px/1.35 Orbitron,system-ui,sans-serif;letter-spacing:.08em}.zs-live-positions-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0;padding:14px 0;border-top:1px solid #ffffff20;border-bottom:1px solid #ffffff20}.zs-live-position-kpi{display:grid;gap:6px;min-width:0}.zs-live-position-kpi small{color:#9eaa9e;font:700 10px Rajdhani,system-ui,sans-serif;letter-spacing:.08em}.zs-live-position-kpi strong{color:#e9eee5;font:800 18px Rajdhani,system-ui,sans-serif;overflow-wrap:anywhere}.zs-live-position-kpi strong.is-positive{color:#8fce9a}.zs-live-position-kpi strong.is-negative{color:#e58b8b}.zs-live-positions-list{display:flex!important;flex-direction:column!important;gap:10px!important;width:100%!important;min-width:0!important}.zs-live-positions-list .zs-position-card{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:12px!important;width:100%!important;min-width:0!important;box-sizing:border-box!important;padding:16px!important;border:1px solid #536357!important;border-radius:6px!important;background:linear-gradient(135deg,#1c2520,#101714)!important;overflow:hidden!important}.zs-live-positions-list .zs-position-topline{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;gap:14px!important;width:100%!important;min-width:0!important}.zs-live-positions-list .zs-position-identity{display:flex!important;align-items:center!important;flex-wrap:wrap!important;gap:8px!important;min-width:0!important}.zs-live-positions-list .zs-position-symbol{display:block!important;position:static!important;font-size:16px!important;line-height:1.3!important;color:#eef2ec!important;overflow-wrap:anywhere!important}.zs-live-positions-list .zs-position-token-name{font-size:12px!important;color:#aab8a9!important}.zs-live-positions-list .zs-position-status{display:inline-flex!important;padding:4px 8px!important;border:1px solid #637464!important;border-radius:4px!important;font-size:10px!important;line-height:1.2!important;white-space:nowrap!important}.zs-live-positions-list .zs-position-pnl{display:block!important;position:static!important;flex:0 0 auto!important;text-align:right!important;font-size:16px!important;line-height:1.3!important;white-space:nowrap!important;font-variant-numeric:tabular-nums!important}.zs-live-positions-list .zs-position-metrics{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px!important;width:100%!important;min-width:0!important}.zs-live-positions-list .zs-position-metric{display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center!important;gap:5px!important;min-width:0!important;padding:10px 11px!important;border:1px solid #ffffff16!important;border-radius:4px!important;background:#080e0b88!important;box-sizing:border-box!important}.zs-live-positions-list .zs-position-metric small{display:block!important;font-size:10px!important;line-height:1.3!important;letter-spacing:.06em!important;color:#9eaa9e!important;white-space:normal!important}.zs-live-positions-list .zs-position-metric strong{display:block!important;font-size:13px!important;line-height:1.35!important;color:#e2e9df!important;overflow-wrap:anywhere!important;font-variant-numeric:tabular-nums!important}.zs-live-positions-list .zs-position-contract{display:flex!important;align-items:center!important;flex-wrap:wrap!important;gap:10px!important;width:100%!important;min-width:0!important;padding-top:10px!important;border-top:1px solid #ffffff16!important}.zs-live-positions-list .zs-position-operation-time,.zs-live-positions-list .zs-position-reason{display:block!important;position:static!important;max-width:100%!important;font-size:11px!important;line-height:1.5!important;color:#bdc9b9!important;overflow-wrap:anywhere!important}.zs-live-positions-list .zs-position-address{font-size:11px!important;overflow-wrap:anywhere!important}.zs-live-positions-list .zs-position-close{align-self:flex-end!important;min-width:180px!important;min-height:36px!important;padding:8px 12px!important;font-size:11px!important}@media(max-width:900px){.zs-live-positions-list .zs-position-metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}}@media(max-width:520px){.zs-live-positions-list .zs-position-topline{align-items:flex-start!important;flex-direction:column!important}.zs-live-positions-list .zs-position-pnl{text-align:left!important}.zs-live-positions-list .zs-position-metrics{grid-template-columns:1fr!important}.zs-live-positions-list .zs-position-close{width:100%!important;min-width:0!important}}.sniper-demo.zs-live-positions-mode:not(.zs-fullscreen)>.zs-live-positions-view{display:block!important}.sniper-demo.zs-live-positions-mode:not(.zs-fullscreen)>.zs-layout{display:none!important}.sniper-demo.zs-fullscreen[data-active-tab="live-positions"]{grid-template-rows:58px 42px minmax(0,1fr)!important;grid-template-columns:minmax(0,1fr)!important}.sniper-demo.zs-fullscreen[data-active-tab="live-positions"]>.zs-live-positions-view{grid-row:3!important;grid-column:1!important;display:block!important;min-height:0!important;overflow:auto!important;width:100%!important;max-width:1280px!important;margin:0 auto!important}.sniper-demo.zs-fullscreen[data-active-tab="live-positions"]>.zs-layout,.sniper-demo.zs-fullscreen[data-active-tab="live-positions"]>.zs-kpis{display:none!important}@media(max-width:760px){.zs-live-positions-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.zs-live-position-kpi strong{font-size:16px}.zs-live-positions-view{padding:12px!important}}';
+    style.textContent += '.zs-live-settings-mode .zs-presets{display:none!important}.zs-live-settings-mode #zs-settings-hint{color:#b8d0ad}.zs-live-settings-mode #zs-strategy-save-status{display:block;min-height:18px;color:#b8d0ad;font-weight:800;letter-spacing:.05em}.zs-live-settings-mode .zs-field[hidden]{display:none!important}.zs-live-positions-view{width:100%;max-width:1180px;min-width:0;margin:0 auto;padding:clamp(16px,2.4vw,28px)!important;box-sizing:border-box}.zs-live-positions-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.zs-live-positions-header h3{margin:0;color:#e5eadf;font:800 16px/1.35 Orbitron,system-ui,sans-serif;letter-spacing:.08em}.zs-live-positions-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0;padding:14px 0;border-top:1px solid #ffffff20;border-bottom:1px solid #ffffff20}.zs-live-position-kpi{display:grid;gap:6px;min-width:0}.zs-live-position-kpi small{color:#9eaa9e;font:700 10px Rajdhani,system-ui,sans-serif;letter-spacing:.08em}.zs-live-position-kpi strong{color:#e9eee5;font:800 18px Rajdhani,system-ui,sans-serif;overflow-wrap:anywhere}.zs-live-position-kpi strong.is-positive{color:#8fce9a}.zs-live-position-kpi strong.is-negative{color:#e58b8b}.zs-live-positions-list{display:flex!important;flex-direction:column!important;gap:10px!important;width:100%!important;min-width:0!important}.zs-live-positions-list .zs-position-card{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:12px!important;width:100%!important;min-width:0!important;box-sizing:border-box!important;padding:16px!important;border:1px solid #536357!important;border-radius:6px!important;background:linear-gradient(135deg,#1c2520,#101714)!important;overflow:hidden!important}.zs-live-positions-list .zs-position-topline{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;gap:14px!important;width:100%!important;min-width:0!important}.zs-live-positions-list .zs-position-identity{display:flex!important;align-items:center!important;flex-wrap:wrap!important;gap:8px!important;min-width:0!important}.zs-live-positions-list .zs-position-symbol{display:block!important;position:static!important;font-size:16px!important;line-height:1.3!important;color:#eef2ec!important;overflow-wrap:anywhere!important}.zs-live-positions-list .zs-position-token-name{font-size:12px!important;color:#aab8a9!important}.zs-live-positions-list .zs-position-status{display:inline-flex!important;padding:4px 8px!important;border:1px solid #637464!important;border-radius:4px!important;font-size:10px!important;line-height:1.2!important;white-space:nowrap!important}.zs-live-positions-list .zs-position-pnl{display:block!important;position:static!important;flex:0 0 auto!important;text-align:right!important;font-size:16px!important;line-height:1.3!important;white-space:nowrap!important;font-variant-numeric:tabular-nums!important}.zs-live-positions-list .zs-position-metrics{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px!important;width:100%!important;min-width:0!important}.zs-live-positions-list .zs-position-metric{display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center!important;gap:5px!important;min-width:0!important;padding:10px 11px!important;border:1px solid #ffffff16!important;border-radius:4px!important;background:#080e0b88!important;box-sizing:border-box!important}.zs-live-positions-list .zs-position-metric small{display:block!important;font-size:10px!important;line-height:1.3!important;letter-spacing:.06em!important;color:#9eaa9e!important;white-space:normal!important}.zs-live-positions-list .zs-position-metric strong{display:block!important;font-size:13px!important;line-height:1.35!important;color:#e2e9df!important;overflow-wrap:anywhere!important;font-variant-numeric:tabular-nums!important}.zs-live-positions-list .zs-position-contract{display:flex!important;align-items:center!important;flex-wrap:wrap!important;gap:10px!important;width:100%!important;min-width:0!important;padding-top:10px!important;border-top:1px solid #ffffff16!important}.zs-live-positions-list .zs-position-operation-time,.zs-live-positions-list .zs-position-reason{display:block!important;position:static!important;max-width:100%!important;font-size:11px!important;line-height:1.5!important;color:#bdc9b9!important;overflow-wrap:anywhere!important}.zs-live-positions-list .zs-position-address{font-size:11px!important;overflow-wrap:anywhere!important}.zs-live-positions-list .zs-position-close{align-self:flex-end!important;min-width:180px!important;min-height:36px!important;padding:8px 12px!important;font-size:11px!important}@media(max-width:900px){.zs-live-positions-list .zs-position-metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}}@media(max-width:520px){.zs-live-positions-list .zs-position-topline{align-items:flex-start!important;flex-direction:column!important}.zs-live-positions-list .zs-position-pnl{text-align:left!important}.zs-live-positions-list .zs-position-metrics{grid-template-columns:1fr!important}.zs-live-positions-list .zs-position-close{width:100%!important;min-width:0!important}}.sniper-demo.zs-live-positions-mode:not(.zs-fullscreen)>.zs-live-positions-view{display:block!important}.sniper-demo.zs-live-positions-mode:not(.zs-fullscreen)>.zs-layout{display:none!important}.sniper-demo.zs-fullscreen[data-active-tab="live-positions"]{grid-template-rows:58px 42px minmax(0,1fr)!important;grid-template-columns:minmax(0,1fr)!important}.sniper-demo.zs-fullscreen[data-active-tab="live-positions"]>.zs-live-positions-view{grid-row:3!important;grid-column:1!important;display:block!important;min-height:0!important;overflow:auto!important;width:100%!important;max-width:1280px!important;margin:0 auto!important}.sniper-demo.zs-fullscreen[data-active-tab="live-positions"]>.zs-layout,.sniper-demo.zs-fullscreen[data-active-tab="live-positions"]>.zs-kpis{display:none!important}@media(max-width:760px){.zs-live-positions-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.zs-live-position-kpi strong{font-size:16px}.zs-live-positions-view{padding:12px!important}}';
     root.replaceChildren(style,header,nav,kpis,layout,journal,helpPanel,walletView,livePositionsView,foot);
     renderDashboardState();renderPositions();renderCandidates();selectTab('sniper');
     window.__zombcashSetLivePositionsTab(state.tradingMode==='live');
@@ -2792,7 +2883,9 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
       }finally{if(button)button.disabled=false;}
     });
     ['sniper-network','sniper-priority','sniper-dex','sniper-slip','sniper-target','sniper-stop'].forEach(id=>$(id).addEventListener('change',updatePositions));
-    ['sniper-capital','sniper-size','sniper-target','sniper-stop','sniper-min-move','sniper-idle-timeout','sniper-network','sniper-priority','sniper-dex','sniper-slip','sniper-min-buys','sniper-max-daily-loss','sniper-max-open'].forEach(id=>$(id)?.addEventListener('change',()=>{if(terminal.auto&&authToken())setServerPaperEnabled(true);}));
+    ['sniper-capital','sniper-size','sniper-target','sniper-stop','sniper-min-move','sniper-idle-timeout','sniper-network','sniper-priority','sniper-dex','sniper-slip','sniper-min-buys','sniper-max-daily-loss','sniper-max-open','sniper-max-slippage','sniper-buy-window'].forEach(id=>$(id)?.addEventListener('change',()=>{if(state.tradingMode==='live')scheduleLiveStrategySave();else if(terminal.auto&&authToken())setServerPaperEnabled(true);}));
+    document.querySelector('.zs-creator-select')?.addEventListener('change',()=>scheduleLiveStrategySave());
+    document.querySelectorAll('.zs-filter-label input[type="checkbox"]').forEach(el=>el.addEventListener('change',()=>scheduleLiveStrategySave()));
     if(state.tradingMode==='live'?state.liveEnabled:terminal.auto)refreshFeed(true);if(authToken()){syncFromServer();if(state.tradingMode==='live'){loadLiveDashboard();startLiveDashboardStream();}}else{updateSyncStatus('loginToSync');updatePositions();if(terminal.auto)setServerPaperEnabled(true);}
     window.addEventListener('pagehide',()=>{if(terminal.auto&&!authToken()){try{fetch(AUTH_API+'/api/sniper/demo-feed',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({enabled:false}),keepalive:true});}catch(_){}}});
     if(terminal.auto&&!Number(terminal.startedAt)){terminal.startedAt=Date.now();saveTerminal();}const updateRuntimeIndicator=()=>{const node=$('zs-runtime-indicator');if(!node)return;const running=state.tradingMode==='live'?!!state.liveEnabled:!!terminal.auto;const elapsed=running?Math.max(0,Math.floor((Date.now()-(Number(terminal.startedAt)||Date.now()))/1000)):0;const hh=String(Math.floor(elapsed/3600)).padStart(2,'0');const mm=String(Math.floor((elapsed%3600)/60)).padStart(2,'0');const ss=String(elapsed%60).padStart(2,'0');node.classList.toggle('is-running',running);node.classList.toggle('is-offline',!running);node.textContent=(running?uiText('runtimeRunning'):uiText('runtimeStopped'))+'  '+hh+':'+mm+':'+ss;};
