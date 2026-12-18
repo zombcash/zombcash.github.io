@@ -2110,7 +2110,9 @@
       const style=document.createElement('style');
       style.id='zs-mode-separation-style';
       style.textContent=[
-        '#zombie-sniper-demo.zs-mode-live .zs-left{display:none!important}',
+        '#zombie-sniper-demo.zs-mode-live:not([data-active-tab="settings"]) .zs-left{display:none!important}',
+        '#zombie-sniper-demo.zs-mode-live[data-active-tab="settings"] .zs-layout{grid-template-columns:minmax(0,1fr)!important}',
+        '#zombie-sniper-demo.zs-mode-live[data-active-tab="settings"] .zs-left{display:block!important;grid-column:1 / -1!important;width:100%!important;max-width:none!important}',
         '#zombie-sniper-demo.zs-mode-live .zs-layout{grid-template-columns:minmax(230px,.78fr) minmax(340px,1.22fr)!important}',
         '#zombie-sniper-demo.zs-mode-live .sniper-action{cursor:default;opacity:.72}',
         '#zombie-sniper-demo.zs-mode-live .zs-presets{display:none!important}',
