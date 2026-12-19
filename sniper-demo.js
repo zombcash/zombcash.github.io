@@ -2316,7 +2316,7 @@
       try{
         const response=await fetch(AUTH_API+'/api/sniper/smart-money-source',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
         const data=await response.json().catch(()=>({}));
-        if(!response.ok||data.ok!==true)throw new Error(data.error||'Settings unavailable');
+        if(response.status===403){smartMoneySettings.remove();return;}if(!response.ok||data.ok!==true)throw new Error(data.error||'Settings unavailable');
         state.smartMoneySourceEnabled=data.enabled!==false;state.smartMoneySourceLoaded=true;
         smartMoneyToggle.disabled=false;smartMoneyToggle.textContent=state.smartMoneySourceEnabled?(state.lang==='ru'?'SMART MONEY · ВКЛ':'SMART MONEY · ON'):(state.lang==='ru'?'SMART MONEY · ВЫКЛ':'SMART MONEY · OFF');
         smartMoneyToggle.setAttribute('aria-pressed',String(state.smartMoneySourceEnabled));
