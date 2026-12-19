@@ -1298,7 +1298,6 @@
       const entry=Number(p.entryPrice)||0;
       const mark=Number(p.lastMarkPrice)||entry;
       const marketValue=quantity*mark;
-      if(!p.liveMarkAt&&p.lastMarkAt)p.liveMarkAt=p.lastMarkAt;
       const recordedFees=Math.max(0,Number(p.totalFeesSol)||0);
       const estimatedGross=realizedProceeds+marketValue-initialInvested;
       const estimatedNet=estimatedGross-recordedFees;
@@ -1364,9 +1363,10 @@
       else link.removeAttribute('href');
       contract.append(copyBtn,link);
       if(isOpen){
-        const markAgeSeconds=p.liveMarkAt?Math.max(0,Math.round((Date.now()-Number(p.liveMarkAt))/1000)):null;
-      const freshness=make('small','zs-position-reason',p.liveMarkAt
-          ?(state.lang==='ru'?'Рынок: ':'Market: ')+new Date(p.liveMarkAt).toLocaleTimeString()+' · '+(state.lang==='ru'?'обновлено ':'updated ')+markAgeSeconds+'s · '+String(p.liveMarkSource||'DexScreener').toUpperCase()
+        const markTimestamp=liveMarkTimestampMs(p.liveMarkAt||p.lastMarkAt);
+        const markAgeSeconds=markTimestamp!==null?Math.max(0,Math.round((Date.now()-markTimestamp)/1000)):null;
+      const freshness=make('small','zs-position-reason',markTimestamp!==null
+          ?(state.lang==='ru'?'Рынок: ':'Market: ')+new Date(markTimestamp).toLocaleTimeString()+' · '+(state.lang==='ru'?'обновлено ':'updated ')+markAgeSeconds+'s · '+String(p.liveMarkSource||'DexScreener').toUpperCase()
           :(state.lang==='ru'?'НЕТ СВЕЖЕЙ КОТИРОВКИ · показана последняя сохранённая цена':'NO FRESH QUOTE · showing last stored mark'));
         const pendingSellOrder=orders.filter(o=>String(o.mint||'')===mint&&o.side==='sell'&&(
           ['prepared','broadcasting','submitted','unknown'].includes(String(o.status||''))||
@@ -1485,6 +1485,14 @@
     }finally{
       state.liveWalletBalanceLoading=false;
     }
+  }
+  function liveMarkTimestampMs(value){
+    if(typeof value==='number'&&Number.isFinite(value))return value<1e12?value*1000:value;
+    if(typeof value!=='string'||!value.trim())return null;
+    const numeric=Number(value);
+    if(Number.isFinite(numeric))return numeric<1e12?numeric*1000:numeric;
+    const parsed=Date.parse(value);
+    return Number.isFinite(parsed)?parsed:null;
   }
   function renderLivePositionsPanel(){
     const view=$('zs-live-positions-view');if(!view||state.tradingMode!=='live')return;
