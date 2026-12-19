@@ -1536,34 +1536,9 @@
       renderPositions();
       renderLivePositionsPanel();
       renderStats();
-      // Enrich marks and wallet balance in the background without blocking
-      // the next dashboard poll. Prevent overlapping mark refresh batches.
-      if(!state.liveMarksLoading){
-        state.liveMarksLoading=true;
-        Promise.all(snapshot.positions.filter(p=>p&&p.mint&&(p.status==='open'||p.status==='sell_pending')).map(async p=>{
-          try{
-            const pair=await fetchPairs(String(p.mint));
-            if(state.liveDashboard!==snapshot||telegramId()!==accountId||authToken()!==token)return;
-            if(pair){
-              const base=pair.baseToken||{};
-              if(base.name)p.tokenName=String(base.name);
-              if(base.symbol)p.symbol=String(base.symbol);
-              if((p.status==='open'||p.status==='sell_pending')&&Number(pair.priceNative)>0){
-                p.lastMarkPrice=Number(pair.priceNative);
-                p.expectedExitSol=(Number(p.quantity)||0)*p.lastMarkPrice;
-                p.liveMarkAt=Date.now();
-                p.liveMarkSource='dexscreener';
-              }
-            }
-          }catch(_){}
-        })).then(()=>{
-          if(state.liveDashboard===snapshot&&telegramId()===accountId&&authToken()===token){
-            renderPositions();
-            renderLivePositionsPanel();
-            renderStats();
-          }
-        }).finally(()=>{state.liveMarksLoading=false;});
-      }
+      // Live prices come exclusively from the backend/Supabase dashboard snapshot.
+      // Do not fetch or overwrite marks from the browser: this avoids duplicate
+      // market-data traffic and keeps the UI aligned with the server-side exit engine.
       // Wallet balance is ancillary; fetch it independently.
       void refreshLiveWalletBalance();
     }catch(error){
