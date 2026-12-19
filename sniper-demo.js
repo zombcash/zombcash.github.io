@@ -450,10 +450,9 @@
       liveRefresh.addEventListener('click',loadLiveStatus);
       renderLiveStatus(data.trading&&data.trading.liveExecutionStatus||{},data.trading||{});
       loadLiveStatus();
-      // Load candidates as soon as the authenticated Live account state is known.
-      // Live mode must still show the latest stored launch candidates while execution is paused.
-      // This is a one-shot read on entry; background polling remains tied to Live being armed.
-      if(state.tradingMode==='live')refreshFeed(true);
+      // Token discovery is opt-in: do not query candidates when Live is paused.
+      // Background polling and the initial candidate read both require an armed Live session.
+      if(state.tradingMode==='live'&&state.liveEnabled)refreshFeed(true);
       if(data.trading&&data.trading.mode==='paper'){
         const settings=data.trading;
         if(['any','first','repeat'].includes(settings.creatorPolicy))state.creatorFilter=settings.creatorPolicy;
