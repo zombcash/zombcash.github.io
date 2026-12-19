@@ -1084,13 +1084,16 @@
         if(labels.some(x=>x.includes('smart')||x.includes('wallet')||x.includes('copy')||x.includes('profitable')))counts['SMART MONEY']++;
       });
       const table=make('div','zs-live-source-counts');
-      Object.assign(table.style,{display:'grid',gridTemplateColumns:'1fr auto',gap:'0',width:'100%'});
+      Object.assign(table.style,{display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:'8px',width:'100%',alignItems:'stretch',overflow:'hidden'});
       Object.entries(counts).forEach(([name,count])=>{
+        const cell=make('div','');
+        Object.assign(cell.style,{display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:'7px',minWidth:'0',padding:'12px 4px',borderRight:'1px solid rgba(140,160,145,.18)'});
         const label=make('div','',name);
+        Object.assign(label.style,{fontSize:'clamp(8px,1vw,11px)',lineHeight:'1.25',letterSpacing:'.035em',textAlign:'center',fontWeight:'700',overflowWrap:'anywhere',minHeight:'28px',display:'flex',alignItems:'center',justifyContent:'center'});
         const value=make('strong','',String(count));
-        Object.assign(label.style,{padding:'11px 8px',borderBottom:'1px solid rgba(140,160,145,.18)',fontSize:'12px',letterSpacing:'.06em'});
-        Object.assign(value.style,{padding:'11px 12px',borderBottom:'1px solid rgba(140,160,145,.18)',textAlign:'right',fontSize:'18px',fontVariantNumeric:'tabular-nums'});
-        table.append(label,value);
+        Object.assign(value.style,{fontSize:'clamp(20px,2vw,26px)',lineHeight:'1',fontVariantNumeric:'tabular-nums',textAlign:'center'});
+        cell.append(label,value);
+        table.append(cell);
       });
       host.append(table);
       return;
