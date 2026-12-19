@@ -2062,6 +2062,17 @@
       const cashDebit=cashClosed.reduce((sum,p)=>sum+Math.max(0,Number(p.walletBuyDebitSol)||0),0);
       const cashRealizedPct=cashDebit>0?cashRealized/cashDebit*100:null;
       const total=unrealized+realized;
+      // Rolling-hour metric is realised P/L from positions closed during the
+      // last 60 minutes. Open positions are deliberately excluded because the
+      // dashboard has no reliable price snapshot from exactly one hour ago.
+      const hourEnd=Date.now(),hourStart=hourEnd-60*60*1000;
+      const lastHourClosed=closed.filter(p=>{
+        const closedAt=Date.parse(p.closedAt||'');
+        return Number.isFinite(closedAt)&&closedAt>=hourStart&&closedAt<=hourEnd;
+      });
+      const lastHourPnl=lastHourClosed.reduce((sum,p)=>sum+(Number(p.netPnlSol)||0),0);
+      const lastHourInvested=lastHourClosed.reduce((sum,p)=>sum+Math.max(0,Number(p.initialInvestedSol)||Number(p.investedSol)||0),0);
+      const lastHourPct=lastHourInvested>0?lastHourPnl/lastHourInvested*100:0;
       const closedInvested=closed.reduce((sum,p)=>sum+Math.max(0,Number(p.initialInvestedSol)||Number(p.investedSol)||0),0);
       const totalInvested=openOriginal+closedInvested;
       const unrealizedPct=openOriginal>0?unrealized/openOriginal*100:0;
@@ -2074,10 +2085,11 @@
         [ru?'РЫНОЧНАЯ ОЦЕНКА':'MARKET VALUE',fmt(marketValue,6)+' SOL'],
         [ru?'P/L ОТКРЫТЫХ ПОЗИЦИЙ':'OPEN POSITION P/L',(unrealized>=0?'+':'')+fmt(unrealized,6)+' SOL · '+(unrealizedPct>=0?'+':'')+fmt(unrealizedPct,2)+'%'],
         [(ru?'ФАКТ SOL · BUY/SELL':'WALLET SOL · BUY/SELL')+' ('+cashClosed.length+'/'+closed.length+')',cashClosed.length?(cashRealized>=0?'+':'')+fmt(cashRealized,6)+' SOL'+(cashRealizedPct==null?'':' · '+(cashRealizedPct>=0?'+':'')+fmt(cashRealizedPct,2)+'%'):'—'],
-        [ru?'ОБЩИЙ P/L ОБМЕНА':'TOTAL SWAP P/L',(total>=0?'+':'')+fmt(total,6)+' SOL · '+(totalPct>=0?'+':'')+fmt(totalPct,2)+'%']
+        [ru?'ОБЩИЙ P/L ОБМЕНА':'TOTAL SWAP P/L',(total>=0?'+':'')+fmt(total,6)+' SOL · '+(totalPct>=0?'+':'')+fmt(totalPct,2)+'%'],
+        [ru?'P/L ЗА ПОСЛЕДНИЙ ЧАС':'LAST HOUR REALISED P/L',(lastHourPnl>=0?'+':'')+fmt(lastHourPnl,6)+' SOL · '+(lastHourPct>=0?'+':'')+fmt(lastHourPct,2)+'%']
       ];
       host.replaceChildren();
-      vals.forEach((v,i)=>{const card=dashNode('div','zs-kpi zs-kpi-'+i);if([4,5,6].includes(i)){const tone=i===4?unrealized:i===5?cashRealized:total;if(i===5&&!cashClosed.length)card.classList.add('is-unconfirmed');else card.classList.add(tone>=0?'is-positive':'is-negative');}card.append(dashNode('small','',v[0]),dashNode('strong','zs-counter',v[1]));host.append(card);});
+      vals.forEach((v,i)=>{const card=dashNode('div','zs-kpi zs-kpi-'+i);if([4,5,6,7].includes(i)){const tone=i===4?unrealized:i===5?cashRealized:i===6?total:lastHourPnl;if(i===5&&!cashClosed.length)card.classList.add('is-unconfirmed');else card.classList.add(tone>=0?'is-positive':'is-negative');}if(i===7)card.title=ru?'Реализованный P/L по позициям, закрытым за последние 60 минут. Открытые позиции не учитываются.':'Realised P/L from positions closed in the last rolling 60 minutes. Open positions are excluded.';card.append(dashNode('small','',v[0]),dashNode('strong','zs-counter',v[1]));host.append(card);});
       const mainChart=$('zs-main-chart');
       if(mainChart){mainChart.replaceChildren(equityChart(data.balanceHistory||[],state.lang));}
       const caption=$('zs-equity-caption');
