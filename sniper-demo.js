@@ -1074,6 +1074,27 @@
     const host=$('sniper-candidates'); if(!host)return;
     const liveMode=state.tradingMode==='live';
     host.replaceChildren();
+    if(liveMode){
+      const counts={'NEW LAUNCHES':0,'DEX SELECTION':0,'TELEGRAM / SOCIAL':0,'SMART MONEY':0};
+      state.candidates.forEach(item=>{
+        const labels=[...(Array.isArray(item.sources)?item.sources:[]),item.source||'',...(Array.isArray(item.discoverySources)?item.discoverySources:[])].map(x=>String(x).toLowerCase());
+        if(labels.some(x=>x.includes('pumpportal')||x.includes('launch')))counts['NEW LAUNCHES']++;
+        if(labels.some(x=>x.includes('boost')||x.includes('dex')))counts['DEX SELECTION']++;
+        if(labels.some(x=>x.includes('telegram')||x.includes('social')||x.includes('twitter')||x.includes('discord')))counts['TELEGRAM / SOCIAL']++;
+        if(labels.some(x=>x.includes('smart')||x.includes('wallet')||x.includes('copy')||x.includes('profitable')))counts['SMART MONEY']++;
+      });
+      const table=make('div','zs-live-source-counts');
+      Object.assign(table.style,{display:'grid',gridTemplateColumns:'1fr auto',gap:'0',width:'100%'});
+      Object.entries(counts).forEach(([name,count])=>{
+        const label=make('div','',name);
+        const value=make('strong','',String(count));
+        Object.assign(label.style,{padding:'11px 8px',borderBottom:'1px solid rgba(140,160,145,.18)',fontSize:'12px',letterSpacing:'.06em'});
+        Object.assign(value.style,{padding:'11px 12px',borderBottom:'1px solid rgba(140,160,145,.18)',textAlign:'right',fontSize:'18px',fontVariantNumeric:'tabular-nums'});
+        table.append(label,value);
+      });
+      host.append(table);
+      return;
+    }
     const visible = state.candidates.filter(item=>{
       if(state.requireSocials && item.hasSocials!==true)return false;
       if(state.excludeMayhem && item.isMayhem===true)return false;
