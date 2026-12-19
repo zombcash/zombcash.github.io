@@ -972,7 +972,94 @@
           activityRefresh.disabled=false;
         }
       };
-      panel.append(balanceRow,withdrawSolButton,checkWithdrawalButton,depositNote,reconciliationRow,activityHeader,activityList,dashNode('small','',walletText('privateKey')));
+      const rentPanel=dashNode('div','zs-wallet-reconciliation zs-wallet-rent');
+      const rentRu=state.lang==='ru';
+      const rentHeading=dashNode('strong','',rentRu?'ВОЗВРАТ SOL · RENT':'RECLAIM SOL · RENT');
+      const rentNote=dashNode('small','zs-wallet-note',rentRu
+        ?'Возврат депозита за пустые счета закрытых сделок. Сетевые комиссии не возвращаются. Токены не сжигаются.'
+        :'Return storage deposits from empty accounts of closed trades. Network fees are not refundable. No token burns.');
+      const rentScan=dashNode('button','zs-wallet-refresh',rentRu?'РАССЧИТАТЬ ВОЗВРАТ':'CALCULATE REFUND');rentScan.type='button';
+      const rentSubmit=dashNode('button','zs-wallet-provision',rentRu?'ВЕРНУТЬ SOL':'RECLAIM SOL');rentSubmit.type='button';rentSubmit.disabled=true;
+      const rentCheck=dashNode('button','zs-wallet-refresh',rentRu?'ПРОВЕРИТЬ СТАТУС':'CHECK STATUS');rentCheck.type='button';
+      const rentResult=dashNode('small','',rentRu?'Нажмите «Рассчитать возврат».':'Calculate the available refund.');rentResult.setAttribute('role','status');rentResult.setAttribute('aria-live','polite');
+      const rentSignature=dashNode('a','zs-wallet-activity-link','Solscan');rentSignature.target='_blank';rentSignature.rel='noopener noreferrer';rentSignature.hidden=true;
+      let rentPreview=null,rentBusy=false;
+      const rentSol=value=>Number.isSafeInteger(value)?(value/1000000000).toFixed(9)+' SOL':'—';
+      const rentRequest=async(path,body)=>{
+        const res=await fetch(AUTH_API+'/api/sniper/wallet/'+path,{
+          method:body?'POST':'GET',
+          headers:body?{'Authorization':'Bearer '+token,'Content-Type':'application/json'}:{'Authorization':'Bearer '+token},
+          cache:'no-store',...(body?{body:JSON.stringify(body)}:{})
+        });
+        const data=await res.json().catch(()=>({}));
+        if(!res.ok&&!data.request)throw new Error(data.error||('HTTP '+res.status));
+        return data;
+      };
+      const rentRenderRequest=req=>{
+        if(!req)return false;
+        if(typeof req.signature==='string'&&/^[1-9A-HJ-NP-Za-km-z]{80,100}$/.test(req.signature)){
+          rentSignature.href='https://solscan.io/tx/'+encodeURIComponent(req.signature);rentSignature.hidden=false;
+        }else{rentSignature.hidden=true;rentSignature.removeAttribute('href');}
+        if(req.status==='confirmed'){
+          rentResult.textContent=(rentRu?'ПОДТВЕРЖДЕНО · возвращено ':'CONFIRMED · returned ')+rentSol(req.netLamports)+(rentRu?', счетов: ':', accounts: ')+req.accounts;
+          return true;
+        }
+        if(req.status==='signed'||req.status==='claimed'){
+          rentResult.textContent=rentRu?'Проверка предыдущего запроса. Не отправляйте повторно; нажмите «Проверить статус».':'Previous request is pending. Do not resend; check status.';
+          return true;
+        }
+        if(req.status==='failed'||req.status==='skipped'){
+          rentResult.textContent=rentRu?'Предыдущий запрос не выполнен. Рассчитайте новый возврат.':'Previous request did not complete. Calculate a new refund.';
+          return true;
+        }
+        return false;
+      };
+      const rentSetBusy=busy=>{rentBusy=busy;rentScan.disabled=busy;rentCheck.disabled=busy;rentSubmit.disabled=busy||!rentPreview?.canExecute;};
+      rentScan.addEventListener('click',async()=>{
+        if(rentBusy)return;rentPreview=null;rentSetBusy(true);rentResult.textContent=walletText('loading');
+        try{
+          const data=await rentRequest('rent-preview');
+          rentPreview=data;
+          if(data.reason==='existing_request_or_withdrawal'){
+            if(!rentRenderRequest(data.request))rentResult.textContent=rentRu?'Дождитесь исполнения предыдущей операции.':'Wait for the previous operation.';
+          }else if(data.accounts>0){
+            rentSignature.hidden=true;
+            rentResult.textContent=(rentRu?'Доступно счетов: ':'Eligible accounts: ')+data.totalAccounts+' · '+rentSol(data.totalGrossLamports)
+              +(rentRu?' · пакет: ':' · batch: ')+data.accounts+(rentRu?' · сеть: ':' · network fee: ')+rentSol(data.feeLamports)
+              +(rentRu?' · чистыми: ':' · net return: ')+rentSol(data.netLamports)
+              +(data.canExecute?'':(rentRu?' · недостаточно резерва на комиссию.':' · insufficient fee reserve.'));
+          }else{
+            if(!rentRenderRequest(data.request))rentResult.textContent=rentRu?'Доступных пустых счетов нет.':'No eligible empty accounts.';
+          }
+        }catch(error){rentPreview=null;rentResult.textContent=(rentRu?'Не удалось рассчитать: ':'Calculation unavailable: ')+(error.message||'network');}
+        finally{rentSetBusy(false);}
+      });
+      rentSubmit.addEventListener('click',async()=>{
+        if(rentBusy||!rentPreview?.canExecute)return;
+        const preview=rentPreview;
+        const confirmText=rentRu
+          ?'Закрыть '+preview.accounts+' пустых токен-счетов?\n\nДепозит: '+rentSol(preview.grossLamports)+'\nКомиссия сети: '+rentSol(preview.feeLamports)+'\nЧистый возврат: '+rentSol(preview.netLamports)+'\nПолучатель: '+preview.wallet+'\n\nТокены не сжигаются. Подтвердить?'
+          :'Close '+preview.accounts+' empty token accounts?\n\nDeposit: '+rentSol(preview.grossLamports)+'\nNetwork fee: '+rentSol(preview.feeLamports)+'\nNet return: '+rentSol(preview.netLamports)+'\nRecipient: '+preview.wallet+'\n\nNo token burns. Confirm?';
+        if(!window.confirm(confirmText))return;
+        rentPreview=null;rentSetBusy(true);rentResult.textContent=rentRu?'Отправка подтверждённого пакета…':'Submitting confirmed batch…';
+        try{
+          const result=await rentRequest('rent-execute',{confirmation:'RECLAIM EMPTY ACCOUNTS',previewId:preview.previewId,requestId:makeWithdrawalRequestId()});
+          if(!rentRenderRequest(result.request))rentResult.textContent=(rentRu?'Возврат не выполнен: ':'Reclaim not completed: ')+(result.error||'check status');
+          if(result.request?.status==='confirmed'){void loadBalance();void loadActivity();}
+        }catch(error){rentResult.textContent=(rentRu?'Проверьте статус, не повторяйте отправку: ':'Check status before resubmitting: ')+(error.message||'network');}
+        finally{rentSetBusy(false);}
+      });
+      rentCheck.addEventListener('click',async()=>{
+        if(rentBusy)return;rentPreview=null;rentSetBusy(true);rentResult.textContent=walletText('loading');
+        try{
+          const data=await rentRequest('rent-status');
+          if(!rentRenderRequest(data.request))rentResult.textContent=rentRu?'Нет предыдущих запросов.':'No previous requests.';
+          if(data.request?.status==='confirmed'){void loadBalance();void loadActivity();}
+        }catch(error){rentResult.textContent=(rentRu?'Статус недоступен: ':'Status unavailable: ')+(error.message||'network');}
+        finally{rentSetBusy(false);}
+      });
+      rentPanel.append(rentHeading,rentNote,rentScan,rentSubmit,rentCheck,rentResult,rentSignature);
+      panel.append(balanceRow,withdrawSolButton,checkWithdrawalButton,depositNote,...(data.rentReclaimAvailable===true?[rentPanel]:[]),reconciliationRow,activityHeader,activityList,dashNode('small','',walletText('privateKey')));
       activityRefresh.addEventListener('click',()=>loadActivity(false));
       panel.dataset.loading='false';panel.dataset.loaded='true';
       loadBalance();loadActivity();loadReconciliationState();
