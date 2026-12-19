@@ -63,7 +63,7 @@
 
   const $ = id => document.getElementById(id);
   function tradeFeedReady(feed=state.feed){return !!(feed&&(feed.pumpdevConnected||feed.shrineTradeConnected||feed.pumpportalTradeConnected));}
-  const state = { tradingMode:'paper', liveEnabled:false, liveWalletBalanceText:'CHECKING…', liveDashboard:{positions:[],orders:[],fills:[],balanceHistory:[],history:null}, liveDashboardLoading:false, lang:'en', candidates:[], positions:[], timer:null, positionTimer:null, busy:false, syncStatusKey:'saved', historyRevision:0, source:'pumpportal', requireSocials:false, excludeMayhem:false, nameQuery:'', creatorFilter:'any', feed:{connected:false,pumpdevEnabled:false,pumpdevConnected:false,pumpdevStatus:'unknown',paperEngineEnabled:false,paperEngineStatus:'waiting_for_trade_data_source'} };
+  const state = { tradingMode:'paper', liveEnabled:false, liveWalletBalanceText:'CHECKING…', liveDashboard:{positions:[],orders:[],fills:[],balanceHistory:[],history:null}, liveDashboardLoading:false, lang:'en', candidates:[], positions:[], timer:null, positionTimer:null, busy:false, syncStatusKey:'saved', historyRevision:0, source:'pumpportal', requireSocials:false, excludeMayhem:false, nameQuery:'', creatorFilter:'any', feed:{connected:false,pumpdevEnabled:false,pumpdevConnected:false,pumpdevStatus:'unknown',paperEngineEnabled:false,paperEngineStatus:'waiting_for_trade_data_source'},smartMoneySourceEnabled:true,smartMoneySourceLoaded:false,smartMoneySourceSaving:false };
   let activeStorageKey = '';
   function detectLang(){
     const path = location.pathname.split('/').filter(Boolean);
@@ -2297,6 +2297,52 @@
     loadTerminal();
     const fields=['sniper-size','sniper-target','sniper-stop','sniper-network','sniper-priority','sniper-dex','sniper-slip'].map(id=>$(id)?.closest('.sniper-field')).filter(Boolean);
     const candidates=$('sniper-candidates'),positions=$('sniper-positions'),refresh=$('sniper-refresh'),clear=$('sniper-clear'),status=$('sniper-feed-status');
+    const smartMoneySettings=make('section','zs-smart-money-setting');
+    Object.assign(smartMoneySettings.style,{display:'flex',alignItems:'center',justifyContent:'space-between',gap:'14px',flexWrap:'wrap',margin:'12px 0',padding:'12px 14px',border:'1px solid rgba(145,170,145,.35)',borderRadius:'6px',background:'rgba(18,27,22,.72)'});
+    const smartMoneyCopy=make('div','');
+    const smartMoneyTitle=make('strong','',state.lang==='ru'?'ИСТОЧНИК SMART MONEY':'SMART MONEY SOURCE');
+    Object.assign(smartMoneyTitle.style,{display:'block',fontSize:'12px',letterSpacing:'.08em',color:'#dce8dc'});
+    const smartMoneyHint=make('small','',state.lang==='ru'?'Разрешить или остановить сбор сигналов Smart Money. Остальные источники не затрагиваются.':'Enable or pause Smart Money signals. Other sources are unaffected.');
+    Object.assign(smartMoneyHint.style,{display:'block',marginTop:'4px',color:'#9eaaa0',fontSize:'11px',lineHeight:'1.4'});
+    smartMoneyCopy.append(smartMoneyTitle,smartMoneyHint);
+    const smartMoneyToggle=make('button','zs-mode-btn',state.lang==='ru'?'ЗАГРУЗКА…':'LOADING…');
+    smartMoneyToggle.type='button';smartMoneyToggle.disabled=true;
+    smartMoneyToggle.setAttribute('aria-pressed','false');
+    smartMoneySettings.append(smartMoneyCopy,smartMoneyToggle);
+    if(candidates&&candidates.parentNode)candidates.parentNode.insertBefore(smartMoneySettings,candidates);
+    const loadSmartMoneySetting=async()=>{
+      const token=authToken();
+      if(!token){smartMoneyToggle.textContent=state.lang==='ru'?'ВОЙДИТЕ В АККАУНТ':'SIGN IN REQUIRED';smartMoneyHint.textContent=state.lang==='ru'?'Войдите через Telegram для управления глобальным источником.':'Sign in with Telegram to manage the global source.';return;}
+      try{
+        const response=await fetch(AUTH_API+'/api/sniper/smart-money-source',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
+        const data=await response.json().catch(()=>({}));
+        if(response.status===403){smartMoneySettings.remove();return;}if(!response.ok||data.ok!==true)throw new Error(data.error||'Settings unavailable');
+        state.smartMoneySourceEnabled=data.enabled!==false;state.smartMoneySourceLoaded=true;
+        smartMoneyToggle.disabled=false;smartMoneyToggle.textContent=state.smartMoneySourceEnabled?(state.lang==='ru'?'SMART MONEY · ВКЛ':'SMART MONEY · ON'):(state.lang==='ru'?'SMART MONEY · ВЫКЛ':'SMART MONEY · OFF');
+        smartMoneyToggle.setAttribute('aria-pressed',String(state.smartMoneySourceEnabled));
+        smartMoneyToggle.style.borderColor=state.smartMoneySourceEnabled?'#8eae80':'#a66d6d';
+        smartMoneyToggle.style.background=state.smartMoneySourceEnabled?'#263d2d':'#3b2424';
+      }catch(error){smartMoneyToggle.disabled=true;smartMoneyToggle.textContent=state.lang==='ru'?'НЕДОСТУПНО':'UNAVAILABLE';smartMoneyHint.textContent=(state.lang==='ru'?'Не удалось загрузить настройку: ':'Could not load setting: ')+(error.message||'');}
+    };
+    smartMoneyToggle.addEventListener('click',async()=>{
+      if(smartMoneyToggle.disabled||state.smartMoneySourceSaving||!state.smartMoneySourceLoaded)return;
+      state.smartMoneySourceSaving=true;smartMoneyToggle.disabled=true;
+      const next=!state.smartMoneySourceEnabled;
+      smartMoneyToggle.textContent=state.lang==='ru'?'СОХРАНЕНИЕ…':'SAVING…';
+      try{
+        const response=await fetch(AUTH_API+'/api/sniper/smart-money-source',{method:'POST',headers:{'Authorization':'Bearer '+authToken(),'Content-Type':'application/json'},body:JSON.stringify({enabled:next}),cache:'no-store'});
+        const data=await response.json().catch(()=>({}));
+        if(!response.ok||data.ok!==true)throw new Error(data.error||'Save failed');
+        state.smartMoneySourceEnabled=data.enabled!==false;
+        smartMoneyToggle.textContent=state.smartMoneySourceEnabled?(state.lang==='ru'?'SMART MONEY · ВКЛ':'SMART MONEY · ON'):(state.lang==='ru'?'SMART MONEY · ВЫКЛ':'SMART MONEY · OFF');
+        smartMoneyToggle.setAttribute('aria-pressed',String(state.smartMoneySourceEnabled));
+        smartMoneyToggle.style.borderColor=state.smartMoneySourceEnabled?'#8eae80':'#a66d6d';
+        smartMoneyToggle.style.background=state.smartMoneySourceEnabled?'#263d2d':'#3b2424';
+        smartMoneyHint.textContent=state.lang==='ru'?'Настройка сохранена в базе данных.':'Setting saved to the database.';
+      }catch(error){smartMoneyHint.textContent=(state.lang==='ru'?'Ошибка сохранения: ':'Save failed: ')+(error.message||'');await loadSmartMoneySetting();}
+      finally{state.smartMoneySourceSaving=false;smartMoneyToggle.disabled=false;}
+    });
+    loadSmartMoneySetting();
     const style=dashNode('style','');style.textContent=`.sniper-demo{position:relative;overflow:hidden;border:1px solid #68736d!important;border-radius:8px!important;padding:clamp(12px,1.5vw,20px)!important;background:linear-gradient(145deg,#171c1b,#0b1010 58%,#151a18)!important;box-shadow:0 12px 40px #0008,inset 0 0 0 1px #ffffff08!important;color:#e5e9e4;font-family:Inter,system-ui,sans-serif}
     .zs-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:38px;padding:0 0 8px;border-bottom:1px solid #65706855}.zs-brand{font:900 clamp(17px,2vw,25px)/1 system-ui;color:#c3d0c2;letter-spacing:.08em}.zs-title{font:800 clamp(19px,2.5vw,30px)/1 system-ui;color:#e8ece8;letter-spacing:.07em}.zs-demo{border:1px solid #78857b;border-radius:3px;padding:6px 10px;color:#d0d8d0;font:700 10px system-ui;letter-spacing:.08em;background:#202724}
     .zs-head-actions{display:flex;align-items:center;gap:8px}.zs-mode-switch{display:flex;align-items:center;gap:4px;padding:3px;border:1px solid #536257;border-radius:4px;background:#101713}.zs-mode-btn{border:1px solid #68786b;border-radius:3px;padding:7px 10px;background:#252e29;color:#c5cec5;font:800 10px system-ui;letter-spacing:.06em;white-space:nowrap;cursor:pointer}.zs-mode-btn.is-active{background:#35513d;border-color:#a6c39b;color:#efffea;box-shadow:inset 0 0 0 1px #8eae80}.zs-mode-btn.is-locked,.zs-mode-btn:disabled{background:#171c19;border-color:#424b45;color:#778078;cursor:not-allowed;opacity:.72}.zs-expand{border:1px solid #718078;border-radius:3px;background:#29312d;color:#eef1ec;padding:8px 12px;font:700 11px system-ui;cursor:pointer}.zs-expand:hover{background:#39443d}
