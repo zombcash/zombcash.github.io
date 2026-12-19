@@ -10,6 +10,7 @@ on:
       - 'tests/sniper-compact-layout.cjs'
       - 'tests/parked-sell-client-reconciliation.cjs'
       - 'tests/sniper-last-hour-pnl-smoke.cjs'
+      - 'tests/sniper-wallet-reconciliation-progress.cjs'
   push:
     branches: [main]
     paths:
@@ -45,6 +46,8 @@ jobs:
           node --check tests/sniper-compact-layout.cjs
           node --check tests/parked-sell-client-reconciliation.cjs
           node --check tests/sniper-last-hour-pnl-smoke.cjs
+          node --check tests/sniper-wallet-reconciliation-progress.cjs
+          node tests/sniper-wallet-reconciliation-progress.cjs
           node tests/sniper-last-hour-pnl-smoke.cjs
           node tests/parked-sell-client-reconciliation.cjs
       - name: Install Playwright and Chromium

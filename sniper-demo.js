@@ -813,6 +813,9 @@
           reconciliationStatus.textContent=walletText('baselineUnset');
           setBaseline.textContent=walletText('setBaseline');
           setBaseline.disabled=false;
+          scanHistory.disabled=true;
+          scanHistory.textContent=state.lang==='ru'?'СНАЧАЛА СОЗДАЙТЕ БАЗУ':'SET BASELINE FIRST';
+          scanProgress.textContent=state.lang==='ru'?'Сначала зафиксируйте исходный баланс и слот.':'Create the one-time baseline before scanning history.';
           return;
         }
         const statusLabels={
@@ -829,6 +832,21 @@
         reconciliationStatus.textContent=(walletText('baselineSaved'))+(balance?' · '+balance:'')+slot+' · '+status;
         setBaseline.textContent=walletText('baselineSaved');
         setBaseline.disabled=true;
+        const count=Number(baseline.scannedTransactionCount)||0;
+        const boundary=baseline.historyBoundaryReached===true;
+        const complete=baseline.status==='history_complete';
+        scanHistory.disabled=complete;
+        scanHistory.textContent=complete
+          ?(state.lang==='ru'?'СВЕРКА ЗАВЕРШЕНА':'RECONCILIATION COMPLETE')
+          :(count>0||baseline.status==='scanning'
+            ?(state.lang==='ru'?'ПРОДОЛЖИТЬ СКАНИРОВАНИЕ':'CONTINUE HISTORY SCAN')
+            :(state.lang==='ru'?'СКАНИРОВАТЬ ИСТОРИЮ':'SCAN WALLET HISTORY'));
+        const progress=(state.lang==='ru'?'Обработано транзакций: ':'Transactions scanned: ')+count.toLocaleString();
+        scanProgress.textContent=complete
+          ?progress+(state.lang==='ru'?' · граница истории подтверждена':' · history boundary confirmed')
+          :progress+(boundary
+            ?(state.lang==='ru'?' · граница найдена, ожидается финальная сверка':' · boundary found; final balance check pending')
+            :(state.lang==='ru'?' · курсор сохранён, можно продолжить':' · cursor saved; safe to continue'));
       };
       const loadReconciliationState=async()=>{
         setBaseline.disabled=true;
