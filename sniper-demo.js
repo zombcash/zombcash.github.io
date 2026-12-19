@@ -931,18 +931,24 @@
             const flow=typeof item.netSol==='number'?(item.netSol>0?'in':item.netSol<0?'out':'neutral'):'unknown';
             const entry=dashNode('div','zs-wallet-activity-item');
             entry.dataset.flow=flow;
+            entry.style.cssText='display:flex!important;flex-flow:row nowrap!important;align-items:center!important;justify-content:space-between!important;gap:12px!important;width:100%!important;min-width:780px!important;box-sizing:border-box!important;white-space:nowrap!important;padding:12px 10px!important;';
             const detail=dashNode('span','zs-wallet-activity-status '+(item.failed?'is-failed':flow==='in'?'is-in':flow==='out'?'is-out':'is-neutral'),item.failed?walletText('failed'):walletText('confirmedStatus'));
+            detail.style.cssText='flex:0 0 88px!important;min-width:88px!important;white-space:nowrap!important;';
             const time=dashNode('time','zs-wallet-activity-time',item.blockTime?new Date(item.blockTime*1000).toLocaleString():'—');
+            time.style.cssText='flex:0 0 160px!important;min-width:160px!important;white-space:nowrap!important;';
             if(item.blockTime)time.dateTime=new Date(item.blockTime*1000).toISOString();
             const amountText=typeof item.netSol==='number'
               ?(item.netSol>0?'+':'')+item.netSol.toFixed(9)+' SOL'
               :walletText('amountNA');
             const amount=dashNode('strong','zs-wallet-activity-amount '+(flow==='in'?'is-in':flow==='out'?'is-out':'is-neutral'),amountText);
+            amount.style.cssText='flex:1 1 190px!important;min-width:190px!important;white-space:nowrap!important;';
             const feeText=typeof item.feeSol==='number'
               ?walletText('fee')+item.feeSol.toFixed(9)+' SOL'
               :walletText('feeNA');
             const fee=dashNode('small','zs-wallet-activity-fee',feeText);
+            fee.style.cssText='flex:0 0 155px!important;min-width:155px!important;white-space:nowrap!important;';
             const link=dashNode('a','zs-wallet-activity-link',String(item.signature).slice(0,8)+'…'+String(item.signature).slice(-6));
+            link.style.cssText='flex:0 0 125px!important;min-width:125px!important;white-space:nowrap!important;';
             link.href='https://solscan.io/tx/'+encodeURIComponent(item.signature);link.target='_blank';link.rel='noopener noreferrer';
             link.title=String(item.signature);
             entry.append(detail,time,amount,fee,link);activityList.append(entry);
