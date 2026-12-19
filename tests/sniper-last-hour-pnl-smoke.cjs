@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 
 const source = fs.readFileSync('sniper-demo.js', 'utf8');
 
-assert.match(source, /const hourStart=hourEnd-60\*60\*1000/);
+assert.match(source, /hourStart=hourEnd-60\*60\*1000/);
 assert.match(source, /Date\.parse\(p\.closedAt\|\|''\)/);
 assert.match(source, /lastHourPnl=lastHourClosed\.reduce\(\(sum,p\)=>sum\+\(Number\(p\.netPnlSol\)\|\|0\),0\)/);
 assert.match(source, /LAST HOUR REALISED P\/L/);
