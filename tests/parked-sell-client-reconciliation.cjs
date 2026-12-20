@@ -18,7 +18,11 @@ const checks = [
   [renderer.includes('BigInt(String(item.rawAmount))>0n'), 'zero raw on-chain balances must not be rendered'],
   [renderer.includes('currentParked.forEach(parkedPosition=>'), 'rows must be built from parked positions, not the general token list'],
   [renderer.includes("const burn=dashNode('button','zs-wallet-token-burn','BURN')"), 'the BURN action must be visible'],
-  [renderer.includes('burn.disabled=true;'), 'BURN must remain disabled until its server operation is verified and deployed'],
+  [renderer.includes('burn.disabled=!burnAvailable||unresolvedSell||unresolvedBurn;'), 'BURN must require server capability and no unresolved SELL/BURN'],
+  [renderer.includes("'/api/sniper/wallet/parked-burn'"), 'BURN must call the guarded parked-burn endpoint'],
+  [renderer.includes("confirmation:'BURN PARKED TOKEN'"), 'BURN must send the explicit confirmation phrase'],
+  [renderer.includes('window.crypto.randomUUID()'), 'BURN must use a unique secure request ID'],
+  [renderer.includes('burnAvailable===true'), 'BURN capability must come from the server balance response'],
   [renderer.includes('const withdrawToken=dashNode'), 'WITHDRAW must be visible for every parked position'],
   [renderer.includes('withdrawToken.disabled=!withdrawalEnabled;'), 'WITHDRAW must be disabled until a destination is configured'],
   [renderer.includes('unresolvedBurn'), 'pending BURN reconciliation must lock conflicting SELL/BURN actions'],
@@ -26,7 +30,8 @@ const checks = [
   [sellHandler.includes("'/api/sniper/wallet/parked-sell'"), 'SELL must continue to use the existing parked-sell endpoint'],
   [sellHandler.includes('await loadBalance();'), 'SELL result must refresh the authoritative wallet snapshot'],
   [!sellHandler.includes('sellParked.disabled=false;'), 'a client-side SELL error must never unlock the action'],
-  [!renderer.includes("'/api/sniper/wallet/parked-burn'"), 'the UI must not call an unverified BURN endpoint'],
+  [renderer.includes('if(!burnAvailable||unresolvedSell||unresolvedBurn)return;'), 'BURN handler must fail closed if server capability or reconciliation is unavailable'],
+  [renderer.includes('DO NOT RETRY')||renderer.includes('НЕ ПОВТОРЯЙ'), 'uncertain BURN results must warn against retries'],
 ];
 
 const failures = checks.filter(([ok]) => !ok).map(([, message]) => message);
