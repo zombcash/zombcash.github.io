@@ -589,14 +589,14 @@
           const formattedBalance=balanceData.sol.toLocaleString(undefined,{minimumFractionDigits:4,maximumFractionDigits:9})+' SOL';
           balanceValue.textContent=formattedBalance;
           balanceValue.title=walletText('confirmed');
-          renderTokenBalances(balanceData.tokens,balanceData.parkedPositions||[]);
+          renderTokenBalances(balanceData.tokens,balanceData.parkedPositions||[], '', balanceData.burnAvailable===true);
           state.liveWalletBalanceText=formattedBalance;
           applyLiveBalanceCard(formattedBalance,true);
           if(state.tradingMode==='live')renderStats();
         }catch(error){
           const unavailable=state.lang==='ru'?'НЕТ ДАННЫХ':'UNAVAILABLE';
           balanceValue.textContent=(walletText('error'))+(error&&error.message?error.message:(walletText('network')));
-          renderTokenBalances(null,[],error&&error.message?error.message:'network unavailable');
+          renderTokenBalances(null,[],error&&error.message?error.message:'network unavailable',false);
           state.liveWalletBalanceText=unavailable;
           applyLiveBalanceCard(unavailable,false);
           if(state.tradingMode==='live')renderStats();
@@ -606,7 +606,7 @@
       balanceRow.append(balanceLabel,balanceValue,refreshBalance);
       const tokenSection=dashNode('section','zs-wallet-token-section');
       const tokenHeading=dashNode('div','zs-wallet-token-heading',
-        state.lang==='ru'?'ТОКЕНЫ В КОШЕЛЬКЕ':'TOKENS IN WALLET');
+        state.lang==='ru'?'ПРИПАРКОВАННЫЕ ПОЗИЦИИ':'PARKED POSITIONS');
       const tokenCount=dashNode('small','zs-wallet-token-count','—');
       tokenHeading.append(tokenCount);
       const tokenList=dashNode('div','zs-wallet-token-list');
@@ -644,32 +644,59 @@
         window.alert((state.lang==='ru'?'ЗАВЕРШЕНО ПОЗИЦИЙ: ':'POSITIONS COMPLETED: ')+completed+'/'+rows.length+(stopped?'\n'+(state.lang==='ru'?'ОСТАНОВЛЕНО: ':'STOPPED: ')+stopped:''));
         await loadBalance();
       });
-      const renderTokenBalances=(tokens,parkedPositions=[],error='')=>{
-        latestParkedPositions=Array.isArray(parkedPositions)?parkedPositions:[];
-        sellAllParked.disabled=!(state.tradingMode==='live'&&latestParkedPositions.some(p=>p&&p.position_status==='parked'&&Number(p.quantity)>0));
+      const renderTokenBalances=(tokens,parkedPositions=[],error='',burnAvailable=false)=>{
         tokenList.replaceChildren();
         if(error){
+          latestParkedPositions=[];
+          sellAllParked.disabled=true;
           tokenList.append(dashNode('small','zs-wallet-token-empty',
-            (state.lang==='ru'?'Не удалось загрузить токены: ':'Could not load token balances: ')+error));
+            (state.lang==='ru'?'Не удалось подтвердить припаркованные позиции: ':'Could not confirm parked positions: ')+error));
           tokenCount.textContent='—';
           return;
         }
         const items=Array.isArray(tokens)?tokens:[];
-        tokenCount.textContent=String(items.length);
-        if(!items.length){
+        const tokenByMint=new Map();
+        items.forEach(item=>{
+          const mint=String(item&&item.mint||'');
+          if(!mint)return;
+          let positive=Number.isFinite(Number(item.amount))&&Number(item.amount)>0;
+          if(item.rawAmount!==undefined&&item.rawAmount!==null){
+            try{positive=positive&&BigInt(String(item.rawAmount))>0n;}catch(_){positive=false;}
+          }
+          if(positive)tokenByMint.set(mint,item);
+        });
+        const seen=new Set();
+        const currentParked=(Array.isArray(parkedPositions)?parkedPositions:[])
+          .filter(p=>p&&p.position_status==='parked'&&Number(p.quantity)>0&&p.position_id&&p.mint)
+          .filter(p=>{
+            const key=String(p.position_id);
+            if(seen.has(key))return false;
+            seen.add(key);
+            return tokenByMint.has(String(p.mint));
+          })
+          .map(p=>({...p,confirmedTokenBalance:tokenByMint.get(String(p.mint))}));
+        latestParkedPositions=currentParked;
+        sellAllParked.disabled=!(state.tradingMode==='live'&&currentParked.length>0);
+        tokenCount.textContent=String(currentParked.length);
+        if(!currentParked.length){
           tokenList.append(dashNode('small','zs-wallet-token-empty',
-            state.lang==='ru'?'Токены SPL не обнаружены.':'No SPL or Token-2022 assets detected.'));
+            state.lang==='ru'
+              ?'Нет припаркованных позиций с подтверждённым ненулевым балансом Solana.'
+              :'No parked positions with a confirmed non-zero Solana balance.'));
           return;
         }
-        items.forEach(item=>{
+          currentParked.forEach(parkedPosition=>{
+          const item=parkedPosition.confirmedTokenBalance;
+          const mint=String(parkedPosition.mint||'');
+          const shortMint=mint.length>18?mint.slice(0,9)+'…'+mint.slice(-7):mint;
           const row=dashNode('div','zs-wallet-token-row');
           const details=dashNode('div','zs-wallet-token-details');
-          const mint=String(item.mint||'');
-          const shortMint=mint.length>18?mint.slice(0,9)+'…'+mint.slice(-7):mint;
           const mintNode=dashNode('code','zs-wallet-token-mint',shortMint);
           mintNode.title=mint;
           const meta=dashNode('small','zs-wallet-token-meta',
-            (Number(item.accounts)||1)+' '+(state.lang==='ru'?'счёт.':'account(s)')+' · '+(Number(item.decimals)||0)+' decimals');
+            (Number(item.accounts)||1)+' '+(state.lang==='ru'?'счёт.':'account(s)')+
+            ' · '+(Number(item.decimals)||0)+' decimals · '+
+            (state.lang==='ru'?'позиция: ':'tracked: ')+String(parkedPosition.quantity));
           const amount=dashNode('strong','zs-wallet-token-amount',String(item.amount||'0'));
           const copyMint=dashNode('button','zs-wallet-token-copy',state.lang==='ru'?'КОПИРОВАТЬ MINT':'COPY MINT');
           copyMint.type='button';
@@ -677,127 +704,127 @@
             try{await navigator.clipboard.writeText(mint);copyMint.textContent=state.lang==='ru'?'СКОПИРОВАНО':'COPIED';}
             catch(_){copyMint.textContent=walletText('failed');}
           });
-          details.append(mintNode,meta);
-          row.append(details,amount,copyMint);
-          const parked=(Array.isArray(parkedPositions)?parkedPositions:[]).filter(p=>String(p.mint||'')===mint&&Number(p.quantity)>0);
-          if(parked.length){
-            const parkedPosition=parked[0];
-            const latestStatus=String(parkedPosition.latest_sell_status||'').toLowerCase();
-            const latestSellAge=Date.now()-Date.parse(String(parkedPosition.latest_sell_created_at||''));
-            const staleSignaturelessBroadcast=latestStatus==='broadcasting'&&
-              !String(parkedPosition.latest_sell_signature||'').trim()&&
-              Number.isFinite(latestSellAge)&&latestSellAge>=180000;
-            const unresolved=(['prepared','broadcasting','submitted','unknown'].includes(latestStatus)&&!staleSignaturelessBroadcast)||
-              (latestStatus==='confirmed'&&parkedPosition.latest_sell_fill_exists!==true);
-            const sellParked=dashNode('button','zs-wallet-token-sell',state.lang==='ru'?'ПРОДАТЬ':'SELL');
-            sellParked.type='button';
-            sellParked.disabled=unresolved;
-            sellParked.title=staleSignaturelessBroadcast
-              ?(state.lang==='ru'?'Проверить зависшую продажу; повтор разрешён только после проверки Solana':'Check stale SELL; retry is allowed only after Solana verification')
-              :unresolved
-                ?(state.lang==='ru'?'Предыдущая продажа ещё сверяется':'Previous SELL is awaiting reconciliation')
-                :(state.lang==='ru'?'Ручная продажа учтённой позиции':'Manually sell this tracked position');
-            sellParked.addEventListener('click',async()=>{
-              const amountText=String(item.amount||'0');
-              const ledgerText=String(parkedPosition.quantity||'0');
-              const promptText=state.lang==='ru'
-                ?'РЕАЛЬНАЯ ПРОДАЖА\n\nПолный mint: '+mint+'\nБаланс кошелька: '+amountText+'\nОстаток позиции: '+ledgerText+'\n\nПродажа будет выполнена безопасными частями с проверкой каждой транзакции. Продолжить?'
-                :'REAL TOKEN SALE\n\nFull mint: '+mint+'\nWallet balance: '+amountText+'\nTracked position: '+ledgerText+'\n\nThe sale will use safe chunks and verify every transaction. Continue?';
-              if(!window.confirm(promptText))return;
-              const oldLabel=sellParked.textContent;
-              sellParked.disabled=true;
-              sellParked.textContent=state.lang==='ru'?'ПРОВЕРКА / ПРОДАЖА…':'CHECKING / SELLING…';
-              try{
-                const response=await fetch(AUTH_API+'/api/sniper/wallet/parked-sell',{
-                  method:'POST',
-                  headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
-                  body:JSON.stringify({positionId:String(parkedPosition.position_id||''),confirmation:'SELL PARKED TOKEN'}),
-                  cache:'no-store'
-                });
-                const result=await response.json().catch(()=>({}));
-                if(!response.ok||result.ok!==true){
-                  const sim=result.simulation||{};
-                  const logs=Array.isArray(sim.logs)?sim.logs.slice(-8).join('\n'):'';
-                  const detail=[result.error||('SELL failed (HTTP '+response.status+')'),result.errorCode||'',sim.error?JSON.stringify(sim.error):'',logs].filter(Boolean).join('\n');
-                  throw new Error(detail);
-                }
-                const finalStatus=String(result.status||'unknown');
-                const sold=String(result.soldAmount||result.submittedChunk||'0');
-                const remaining=String(result.remainingAmount||'0');
-                const receivedSol=result.receivedSolComplete===true&&result.receivedSol!==null&&result.receivedSol!==undefined
-                  ?Number(result.receivedSol):null;
-                const receivedSolLine=receivedSol!==null&&Number.isFinite(receivedSol)
-                  ?(state.lang==='ru'?'Получено SOL: ':'SOL received: ')+receivedSol.toLocaleString(undefined,{minimumFractionDigits:0,maximumFractionDigits:9})
-                  :(state.lang==='ru'?'Получено SOL: ожидает подтверждения':'SOL received: awaiting confirmation');
-                window.alert(finalStatus==='confirmed'
-                  ?(state.lang==='ru'?'ПРОДАЖА ЗАВЕРШЕНА\nПродано токенов: '+sold+'\n'+receivedSolLine+'\nОстаток: 0':'SALE COMPLETED\nTokens sold: '+sold+'\n'+receivedSolLine+'\nRemaining: 0')
-                  :(state.lang==='ru'?'ЧАСТИЧНАЯ ПРОДАЖА / ОЖИДАНИЕ СВЕРКИ\nПродано: '+sold+'\n'+receivedSolLine+'\nОстаток: '+remaining+'\nОбновляю баланс…':'PARTIAL SALE / RECONCILIATION\nSold: '+sold+'\n'+receivedSolLine+'\nRemaining: '+remaining+'\nRefreshing balance…'));
-                await loadBalance();
-              }catch(error){
-                const detail=error&&error.message?error.message:'unknown error';
-                const networkFailure=!!(error&&(error.name==='AbortError'||error instanceof TypeError||
-                  /failed to fetch|networkerror/i.test(String(error.message||''))));
-                const errorCodeMatch=detail.match(/\b(live_sell_[a-z0-9_]+|pump_program_overflow_6024|[^\s,]*6003[^\s,]*)\b/i);
-                const errorCode=errorCodeMatch?errorCodeMatch[1].toLowerCase():'';
-                const safeNoBroadcast=/signed:false/i.test(detail)&&/broadcast:false/i.test(detail);
-                let friendlyReason='';
-                if(errorCode==='live_sell_no_safe_chunk'){
-                  friendlyReason=state.lang==='ru'
-                    ?'Не найден безопасный объём для продажи. Возможные причины: недостаточные резервы пула, слишком сильное проскальзывание или сумма меньше сетевой комиссии.'
-                    :'No safe sell size was found. The pool may have insufficient reserves, excessive slippage, or proceeds may be below network fees.';
-                }else if(errorCode==='live_sell_preflight_cooldown'){
-                  friendlyReason=state.lang==='ru'
-                    ?'Недавно уже проверяли маршрут продажи. Подожди завершения паузы и обновления баланса.'
-                    :'The sell route was checked recently. Wait for the short cooldown and refresh the balance.';
-                }else if(/6003|TooLittleSolReceived/i.test(detail)){
-                  friendlyReason=state.lang==='ru'
-                    ?'Пул не обеспечивает минимальный выход SOL для этого объёма.'
-                    :'The pool cannot provide the minimum SOL output for this amount.';
-                }else if(/6024|0x1788/i.test(detail)){
-                  friendlyReason=state.lang==='ru'
-                    ?'Объём превышает доступные резервы пула. Сервер проверил меньшие части, но безопасный размер не найден.'
-                    :'The amount exceeds the pool reserves. Smaller chunks were checked, but no safe size was found.';
-                }else if(errorCode==='wallet_token_balance_unavailable'||errorCode==='wallet_token_balance_invalid'){
-                  friendlyReason=state.lang==='ru'
-                    ?'Не удалось достоверно получить баланс токена в Solana. Продажа остановлена до успешной сверки.'
-                    :'The confirmed Solana token balance could not be verified. Selling is paused until reconciliation succeeds.';
-                }else if(errorCode==='live_sell_preflight_cooldown'){
-                  friendlyReason=state.lang==='ru'?'Повторная проверка временно ограничена.':'A retry is temporarily rate-limited.';
-                }
-                const outcomeLine=networkFailure
-                  ?(state.lang==='ru'?'РЕЗУЛЬТАТ ЗАПРОСА НЕИЗВЕСТЕН. Проверяю ордер и баланс. Не повторяй продажу до завершения сверки.':'REQUEST OUTCOME UNKNOWN. Checking the order and balance. Do not retry until reconciliation finishes.')
-                  :safeNoBroadcast
-                    ?(state.lang==='ru'?'Транзакция не подписывалась и не отправлялась. Баланс токена не должен был измениться.':'No transaction was signed or broadcast. The token balance should be unchanged.')
-                    :(state.lang==='ru'?'Обновляю подтверждённый баланс и статус ордера.':'Refreshing the confirmed balance and order status.');
-                window.alert((state.lang==='ru'?'ПРОДАЖА НЕ ВЫПОЛНЕНА\n':'SELL NOT COMPLETED\n')+
-                  (friendlyReason||detail)+'\n\n'+outcomeLine);
-                // Never unlock a SELL from a browser-side exception alone. The
-                // request may have reached the server and produced a pending or
-                // confirmed transaction. loadBalance rebuilds this row from the
-                // authoritative wallet/parked-position snapshot; unresolved
-                // orders stay disabled, while a definitive failed/no-order state
-                // can safely render a fresh SELL control.
-                sellParked.disabled=true;
-                sellParked.textContent=state.lang==='ru'?'ПРОВЕРКА СТАТУСА…':'CHECKING SELL STATUS…';
-                await loadBalance();
+          details.append(mintNode,meta,copyMint);
+          const actions=dashNode('div','zs-wallet-token-actions');
+
+          const latestStatus=String(parkedPosition.latest_sell_status||'').toLowerCase();
+          const latestSellAge=Date.now()-Date.parse(String(parkedPosition.latest_sell_created_at||''));
+          const staleSignaturelessBroadcast=latestStatus==='broadcasting'&&
+            !String(parkedPosition.latest_sell_signature||'').trim()&&
+            Number.isFinite(latestSellAge)&&latestSellAge>=180000;
+          const unresolvedSell=(['prepared','broadcasting','submitted','unknown'].includes(latestStatus)&&!staleSignaturelessBroadcast)||
+            (latestStatus==='confirmed'&&parkedPosition.latest_sell_fill_exists!==true);
+          const burnStatus=String(parkedPosition.latest_burn_status||'').toLowerCase();
+          const unresolvedBurn=['prepared','broadcasting','submitted','unknown'].includes(burnStatus);
+
+          const sellParked=dashNode('button','zs-wallet-token-sell',state.lang==='ru'?'SELL':'SELL');
+          sellParked.type='button';
+          sellParked.disabled=unresolvedSell||unresolvedBurn;
+          sellParked.title=unresolvedSell
+            ?(state.lang==='ru'?'Предыдущая продажа ещё сверяется':'Previous SELL is awaiting reconciliation')
+            :unresolvedBurn
+              ?(state.lang==='ru'?'Сжигание ожидает сверки Solana':'BURN is awaiting Solana reconciliation')
+              :(state.lang==='ru'?'Продать эту припаркованную позицию':'Sell this parked position');
+          sellParked.addEventListener('click',async()=>{
+            const promptText=state.lang==='ru'
+              ?'РЕАЛЬНАЯ ПРОДАЖА\n\nMint: '+mint+'\nБаланс Solana: '+String(item.amount||'0')+'\nОстаток позиции: '+String(parkedPosition.quantity||'0')+'\n\nПродажа будет выполнена безопасными частями с проверкой каждой транзакции. Продолжить?'
+              :'REAL TOKEN SALE\n\nMint: '+mint+'\nConfirmed Solana balance: '+String(item.amount||'0')+'\nTracked position: '+String(parkedPosition.quantity||'0')+'\n\nThe sale will use safe chunks and verify every transaction. Continue?';
+            if(!window.confirm(promptText))return;
+            sellParked.disabled=true;
+            sellParked.textContent=state.lang==='ru'?'ПРОВЕРКА / ПРОДАЖА…':'CHECKING / SELLING…';
+            try{
+              const response=await fetch(AUTH_API+'/api/sniper/wallet/parked-sell',{
+                method:'POST',
+                headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
+                body:JSON.stringify({positionId:String(parkedPosition.position_id),confirmation:'SELL PARKED TOKEN'}),
+                cache:'no-store'
+              });
+              const result=await response.json().catch(()=>({}));
+              if(!response.ok||result.ok!==true)throw new Error(result.error||result.status||('HTTP '+response.status));
+              window.alert(result.status==='confirmed'
+                ?(state.lang==='ru'?'ПРОДАЖА ПОДТВЕРЖДЕНА.':'SELL CONFIRMED.')
+                :(state.lang==='ru'?'ПРОДАЖА ОЖИДАЕТ СВЕРКИ. Не повторяй запрос.':'SELL IS AWAITING RECONCILIATION. Do not retry.'));
+            }catch(err){
+              window.alert((state.lang==='ru'?'ПРОДАЖА НЕ ЗАВЕРШЕНА: ':'SELL NOT COMPLETED: ')+(err&&err.message?err.message:'unknown error')+
+                '\n\n'+(state.lang==='ru'?'Обновляю подтверждённое состояние.':'Refreshing confirmed state.'));
+            }
+            await loadBalance();
+          });
+          actions.append(sellParked);
+
+          const withdrawToken=dashNode('button','zs-wallet-token-withdraw',state.lang==='ru'?'WITHDRAW':'WITHDRAW');
+          withdrawToken.type='button';
+          withdrawToken.disabled=!withdrawalEnabled;
+          withdrawToken.title=withdrawalEnabled?withdrawalDestination:
+            (state.lang==='ru'?'Сначала настрой адрес вывода':'Configure a withdrawal destination first');
+          withdrawToken.addEventListener('click',()=>{
+            if(withdrawalEnabled)submitWalletWithdrawal('token',mint,String(item.amount||'0'));
+          });
+          actions.append(withdrawToken);
+
+          const burn=dashNode('button','zs-wallet-token-burn','BURN');
+          burn.type='button';
+          burn.disabled=!burnAvailable||unresolvedSell||unresolvedBurn;
+          burn.title=!burnAvailable
+            ?(state.lang==='ru'?'BURN включится после применения миграции и проверки сервера':'BURN will enable after the database migration and server capability check')
+            :unresolvedSell
+              ?(state.lang==='ru'?'Сначала дождись сверки предыдущей продажи':'Wait for the previous SELL to reconcile')
+              :unresolvedBurn
+                ?(state.lang==='ru'?'BURN уже выполняется или ожидает сверки Solana':'A BURN is already running or awaiting Solana reconciliation')
+                :(state.lang==='ru'?'Безвозвратно сжечь только учтённое количество этой позиции':'Irreversibly burn only this position’s tracked quantity');
+          burn.addEventListener('click',async()=>{
+            if(!burnAvailable||unresolvedSell||unresolvedBurn)return;
+            const requestId=window.crypto&&typeof window.crypto.randomUUID==='function'
+              ?window.crypto.randomUUID():'';
+            if(!requestId){
+              window.alert(state.lang==='ru'
+                ?'Не удалось создать безопасный ID операции. BURN не отправлен.'
+                :'Could not create a secure operation ID. No BURN was sent.');
+              return;
+            }
+            const promptText=state.lang==='ru'
+              ?'БЕЗВОЗВРАТНОЕ СЖИГАНИЕ ТОКЕНА\\n\\nMint: '+mint+'\\nПодтверждённый баланс Solana: '+String(item.amount||'0')+'\\nУчтённое количество позиции: '+String(parkedPosition.quantity||'0')+'\\n\\nБудет сожжено только учтённое количество. Неучтённый остаток кошелька не затрагивается. Если доступна безопасная продажа, сервер отклонит BURN. Продолжить?'
+              :'IRREVERSIBLE TOKEN BURN\\n\\nMint: '+mint+'\\nConfirmed Solana balance: '+String(item.amount||'0')+'\\nTracked position quantity: '+String(parkedPosition.quantity||'0')+'\\n\\nOnly the tracked position quantity will be burned. Untracked wallet surplus is untouched. If a safe SELL route exists, the server will reject BURN. Continue?';
+            if(!window.confirm(promptText))return;
+            burn.disabled=true;
+            burn.textContent=state.lang==='ru'?'ПРОВЕРКА / BURN…':'CHECKING / BURN…';
+            try{
+              const response=await fetch(AUTH_API+'/api/sniper/wallet/parked-burn',{
+                method:'POST',
+                headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
+                body:JSON.stringify({
+                  requestId,
+                  positionId:String(parkedPosition.position_id),
+                  confirmation:'BURN PARKED TOKEN'
+                }),
+                cache:'no-store'
+              });
+              const result=await response.json().catch(()=>({}));
+              if(result.status==='confirmed'&&result.ok===true){
+                window.alert(state.lang==='ru'?'BURN ПОДТВЕРЖДЁН В SOLANA.':'BURN CONFIRMED ON SOLANA.');
+              }else if(['prepared','broadcasting','submitted','unknown'].includes(String(result.status||''))){
+                window.alert(state.lang==='ru'
+                  ?'BURN ОЖИДАЕТ СВЕРКИ. НЕ ПОВТОРЯЙ ОПЕРАЦИЮ. Обнови состояние кошелька позже.'
+                  :'BURN IS AWAITING RECONCILIATION. DO NOT RETRY. Refresh the wallet state later.');
+              }else{
+                throw new Error(result.error||result.status||('HTTP '+response.status));
               }
-            });
-            row.append(sellParked);
-          }
-          if(withdrawalEnabled){
-            const withdrawToken=dashNode('button','zs-wallet-token-withdraw',state.lang==='ru'?'ВЫВЕСТИ':'WITHDRAW');
-            withdrawToken.type='button';
-            withdrawToken.title=withdrawalDestination;
-            withdrawToken.addEventListener('click',()=>submitWalletWithdrawal('token',mint,String(item.amount||'0')));
-            row.append(withdrawToken);
-          }
+            }catch(err){
+              window.alert((state.lang==='ru'?'BURN НЕ ПОДТВЕРЖДЁН: ':'BURN NOT CONFIRMED: ')+
+                (err&&err.message?err.message:'unknown error')+'\\n\\n'+
+                (state.lang==='ru'?'Обновляю подтверждённое состояние.':'Refreshing confirmed state.'));
+            }
+            await loadBalance();
+          });
+          actions.append(burn);
+          row.append(details,amount,actions);
           tokenList.append(row);
         });
       };
       if(!document.getElementById('zs-wallet-token-styles')){
         const style=dashNode('style','');
         style.id='zs-wallet-token-styles';
-        style.textContent='.zs-wallet-token-section{margin:12px 0 16px;padding:12px;border:1px solid rgba(170,210,160,.22);background:rgba(5,15,10,.48)}.zs-wallet-token-heading{display:flex;justify-content:space-between;align-items:center;color:#c5d9b8;font-size:12px;font-weight:700;letter-spacing:.08em;margin-bottom:8px}.zs-wallet-token-count{opacity:.7}.zs-wallet-token-list{display:grid;gap:6px}.zs-wallet-token-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px;background:rgba(255,255,255,.035);border:1px solid rgba(170,210,160,.12);min-width:0}.zs-wallet-token-details{display:grid;gap:4px;min-width:0}.zs-wallet-token-mint{font-size:12px;color:#e0ebdc;overflow-wrap:anywhere}.zs-wallet-token-meta,.zs-wallet-token-empty{font-size:11px;color:#aab9a8}.zs-wallet-token-amount{font-size:15px;font-weight:800;color:#e4ffd4;overflow-wrap:anywhere}.zs-wallet-token-copy,.zs-wallet-token-sell{font-size:10px;font-weight:800;padding:8px 10px;white-space:nowrap}.zs-wallet-withdraw-sol,.zs-wallet-token-withdraw,.zs-wallet-sell-all-parked,.zs-wallet-withdrawal-check{border:1px solid #7fa68a;color:#e5f4e7;background:linear-gradient(135deg,#244633,#14251c);min-height:34px;padding:8px 12px;font-size:10px;font-weight:800;letter-spacing:.04em}.zs-wallet-withdraw-sol:disabled,.zs-wallet-token-withdraw:disabled,.zs-wallet-sell-all-parked:disabled{opacity:.4;cursor:not-allowed}.zs-wallet-sell-all-parked{margin:0 0 9px}.zs-wallet-token-withdraw{white-space:nowrap}.zs-wallet-token-sell{border:1px solid #d8b36c;color:#fff0c8;background:linear-gradient(135deg,#60431e,#302311);min-width:64px;min-height:34px}.zs-wallet-token-sell:disabled{opacity:.45;cursor:not-allowed}@media(max-width:600px){.zs-wallet-token-row{grid-template-columns:minmax(0,1fr) auto}.zs-wallet-token-copy,.zs-wallet-token-sell{grid-column:1/-1;justify-self:start}}';
+        style.textContent='.zs-wallet-token-section{margin:12px 0 16px;padding:12px;border:1px solid rgba(170,210,160,.22);background:rgba(5,15,10,.48)}.zs-wallet-token-heading{display:flex;justify-content:space-between;align-items:center;color:#c5d9b8;font-size:12px;font-weight:700;letter-spacing:.08em;margin-bottom:8px}.zs-wallet-token-count{opacity:.7}.zs-wallet-token-list{display:grid;gap:6px}.zs-wallet-token-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;align-items:center;padding:9px;background:rgba(255,255,255,.035);border:1px solid rgba(170,210,160,.12);min-width:0}.zs-wallet-token-details{display:grid;gap:4px;min-width:0}.zs-wallet-token-mint{font-size:12px;color:#e0ebdc;overflow-wrap:anywhere}.zs-wallet-token-meta,.zs-wallet-token-empty{font-size:11px;color:#aab9a8}.zs-wallet-token-amount{font-size:15px;font-weight:800;color:#e4ffd4;overflow-wrap:anywhere}.zs-wallet-token-copy,.zs-wallet-token-sell{font-size:10px;font-weight:800;padding:8px 10px;white-space:nowrap}.zs-wallet-withdraw-sol,.zs-wallet-token-withdraw,.zs-wallet-sell-all-parked,.zs-wallet-withdrawal-check{border:1px solid #7fa68a;color:#e5f4e7;background:linear-gradient(135deg,#244633,#14251c);min-height:34px;padding:8px 12px;font-size:10px;font-weight:800;letter-spacing:.04em}.zs-wallet-withdraw-sol:disabled,.zs-wallet-token-withdraw:disabled,.zs-wallet-sell-all-parked:disabled{opacity:.4;cursor:not-allowed}.zs-wallet-sell-all-parked{margin:0 0 9px}.zs-wallet-token-withdraw{white-space:nowrap}.zs-wallet-token-sell{border:1px solid #d8b36c;color:#fff0c8;background:linear-gradient(135deg,#60431e,#302311);min-width:64px;min-height:34px}.zs-wallet-token-sell:disabled,.zs-wallet-token-burn:disabled{opacity:.45;cursor:not-allowed}.zs-wallet-token-burn{border:1px solid #a56d6d;color:#f1dada;background:linear-gradient(135deg,#512c2c,#271717);min-width:64px;min-height:34px;font-size:10px;font-weight:800;padding:8px 10px}.zs-wallet-token-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.zs-wallet-token-sell:disabled{opacity:.45;cursor:not-allowed}@media(max-width:600px){.zs-wallet-token-row{grid-template-columns:minmax(0,1fr) auto}.zs-wallet-token-copy,.zs-wallet-token-sell{grid-column:1/-1;justify-self:start}}';
         document.head.append(style);
       }
       tokenSection.append(tokenHeading,sellAllParked,tokenList);
