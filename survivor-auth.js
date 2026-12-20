@@ -405,7 +405,8 @@
     }
   }
   async function sendPresenceHeartbeat() {
-    if (!token() || document.visibilityState === 'hidden') return;
+    const currentProfile = readProfile();
+    if (!token() || document.visibilityState === 'hidden' || (currentProfile && currentProfile.presenceVisible === false)) return;
     try {
       const page = (location.pathname.split('/').pop() || 'site').replace(/[^a-z0-9_-]/gi, '').slice(0, 32) || 'site';
       const response = await survivorApiFetch(API + '/api/presence/heartbeat?page=' + encodeURIComponent(page), {
