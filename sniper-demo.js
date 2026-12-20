@@ -806,13 +806,29 @@
       const depositNote=dashNode('small','zs-wallet-note',walletText('deposit'));
       const reconciliationRow=dashNode('div','zs-wallet-reconciliation');
       const reconciliationStatus=dashNode('small','zs-wallet-reconciliation-status',walletText('baselineUnset'));
-      const setBaseline=dashNode('button','zs-wallet-set-baseline',walletText('setBaseline'));
-      setBaseline.type='button';
+      const setBaseline=dashNode('span','zs-wallet-set-baseline',walletText('setBaseline'));
+      setBaseline.setAttribute('role','status');
+      let baselineSaveButton=null;
       const applyBaselineState=baseline=>{
         if(!baseline){
           reconciliationStatus.textContent=walletText('baselineUnset');
-          setBaseline.textContent=walletText('setBaseline');
-          setBaseline.disabled=false;
+          setBaseline.textContent=walletText('baselineUnset');
+          if(!baselineSaveButton){
+            baselineSaveButton=dashNode('button','zs-wallet-save-baseline',walletText('setBaseline'));
+            baselineSaveButton.type='button';
+            baselineSaveButton.addEventListener('click',async()=>{
+              baselineSaveButton.disabled=true;
+              reconciliationStatus.textContent=walletText('readBaseline');
+              try{
+                const response=await fetch(AUTH_API+'/api/sniper/wallet/reconciliation/baseline',{method:'POST',headers:{'Authorization':'Bearer '+authToken()},cache:'no-store'});
+                const data=await response.json().catch(()=>({}));
+                if(!response.ok)throw new Error(data.error||'Baseline API error');
+                applyBaselineState(data.baseline||null);
+              }catch(error){reconciliationStatus.textContent=(walletText('error'))+(error&&error.message?error.message:walletText('network'));baselineSaveButton.disabled=false;}
+            });
+            setBaseline.after(baselineSaveButton);
+          }
+          baselineSaveButton.hidden=false;
           return;
         }
         const statusLabels={
@@ -828,10 +844,10 @@
         const status=statusLabels[baseline.status]||String(baseline.status||'BASELINE SAVED').toUpperCase();
         reconciliationStatus.textContent=(walletText('baselineSaved'))+(balance?' · '+balance:'')+slot+' · '+status;
         setBaseline.textContent=walletText('baselineSaved');
-        setBaseline.disabled=true;
+        if(baselineSaveButton)baselineSaveButton.hidden=true;
       };
       const loadReconciliationState=async()=>{
-        setBaseline.disabled=true;
+        if(baselineSaveButton)baselineSaveButton.disabled=true;
         try{
           const stateResponse=await fetch(AUTH_API+'/api/sniper/wallet/reconciliation',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
           const stateData=await stateResponse.json().catch(()=>({}));
@@ -839,24 +855,9 @@
           applyBaselineState(stateData.baseline||null);
         }catch(error){
           reconciliationStatus.textContent=(walletText('reconcileError'))+(error&&error.message?error.message:'network unavailable');
-          setBaseline.disabled=false;
+          if(baselineSaveButton)baselineSaveButton.disabled=false;
         }
       };
-      setBaseline.addEventListener('click',async()=>{
-        setBaseline.disabled=true;
-        reconciliationStatus.textContent=walletText('readBaseline');
-        try{
-          const baselineResponse=await fetch(AUTH_API+'/api/sniper/wallet/reconciliation/baseline',{
-            method:'POST',headers:{'Authorization':'Bearer '+token},cache:'no-store'
-          });
-          const baselineData=await baselineResponse.json().catch(()=>({}));
-          if(!baselineResponse.ok)throw new Error((baselineData.error||'Baseline API error')+' (HTTP '+baselineResponse.status+')');
-          applyBaselineState(baselineData.baseline||null);
-        }catch(error){
-          reconciliationStatus.textContent=(walletText('error'))+(error&&error.message?error.message:(walletText('network')));
-          setBaseline.disabled=false;
-        }
-      });
       const scanHistory=dashNode('button','zs-wallet-scan-history',state.lang==='ru'?'СКАНИРОВАТЬ ИСТОРИЮ':'SCAN WALLET HISTORY');
       scanHistory.type='button';
       scanHistory.title=state.lang==='ru'?'Проверить следующую часть истории Solana. Сделки не отправляются.':'Scan the next page of Solana wallet history. No trades are sent.';
@@ -912,6 +913,10 @@
           if(!scanHistory.textContent.includes('COMPLETE')&&!scanHistory.textContent.includes('ЗАВЕРШЕНА')){
             scanHistory.disabled=false;
             scanHistory.textContent=state.lang==='ru'?'ПРОДОЛЖИТЬ СКАНИРОВАНИЕ':'CONTINUE HISTORY SCAN';
+          }else{
+            const savedStatus=dashNode('span','zs-wallet-history-saved-status',state.lang==='ru'?'ИСТОРИЯ СОХРАНЕНА В БАЗЕ':'HISTORY SAVED TO DATABASE');
+            savedStatus.setAttribute('role','status');
+            scanHistory.replaceWith(savedStatus);
           }
         }
       });
