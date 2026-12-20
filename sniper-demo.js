@@ -2925,7 +2925,7 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
     boostField('zs-boost-tp','TAKE PROFIT (%)',12,0.1,500,0.1);
     boostField('zs-boost-sl','STOP LOSS (%)',15,0.1,100,0.1);
     boostField('zs-boost-buys','MIN 5M BUYS',4,1,100,1);
-    const boostSave=dashNode('button','sniper-action','SAVE BOOST PAPER SETTINGS');boostSave.type='button';
+    const boostSave=dashNode('button','sniper-action','SAVE & START BOOST PAPER');boostSave.type='button';
     const boostStatus=dashNode('p','zs-foot','Loading Boost Paper settings…');boostStatus.id='zs-boost-status';
     const boostPositions=dashNode('div','zs-boost-positions');boostPositions.id='zs-boost-positions';
     boostSave.addEventListener('click',async()=>{
@@ -2939,7 +2939,7 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
             stop_loss_pct:Number($('zs-boost-sl').value),min_buy_count:Number($('zs-boost-buys').value)}),cache:'no-store'});
         const data=await response.json().catch(()=>({}));
         if(!response.ok||data.ok!==true)throw new Error(data.error||'Could not save settings');
-        boostStatus.textContent=data.settings.enabled?'BOOST PAPER ACTIVE · PAPER ONLY':'BOOST PAPER PAUSED';
+        boostStatus.textContent=data.running?'BOOST PAPER RUNNING · PAPER ONLY':(data.settings.enabled?'SAVED · NOT RUNNING — PRESS SAVE & START':'BOOST PAPER STOPPED');
         await loadBoostPaperPositions();
       }catch(error){boostStatus.textContent=String(error.message||error);}
       finally{boostSave.disabled=false;}
@@ -2973,7 +2973,7 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
         $('zs-boost-tp').value=String(v.take_profit_pct??12);
         $('zs-boost-sl').value=String(v.stop_loss_pct??15);
         $('zs-boost-buys').value=String(v.min_buy_count??4);
-        boostStatus.textContent=v.enabled?'BOOST PAPER ACTIVE · PAPER ONLY':'BOOST PAPER PAUSED';
+        boostStatus.textContent=data.running?'BOOST PAPER RUNNING · PAPER ONLY':(v.enabled?'SAVED · NOT RUNNING — PRESS SAVE & START':'BOOST PAPER STOPPED');
         await loadBoostPaperPositions();
       }catch(error){boostStatus.textContent=String(error.message||error);}
     }
