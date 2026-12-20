@@ -67,7 +67,7 @@ const updateState=state=>{
 const request=async(path,method='GET',signal)=>{
  const auth=token();
  if(!auth)throw new Error('No Telegram session found. Open Survivor Hub, log in with Telegram, then return here.');
- const response=await fetch(API+path,{method,headers:{'Authorization':'Bearer '+auth,'Content-Type':'application/json'},...(method==='POST'?{body:'{}'}:{}),cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(105000)])});
+ const response=await fetch(API+path,{method,headers:{'Authorization':'Bearer '+auth,'Content-Type':'application/json'},...(method==='POST'?{body:'{}'}:{}),cache:'no-store',signal:AbortSignal.any([...(signal?[signal]:[]),AbortSignal.timeout(105000)])});
  const data=await response.json().catch(()=>({}));
  if(response.status===401)throw new Error('Telegram session expired. Sign in again through Survivor Hub.');
  if(!response.ok)throw new Error(data.error||('Server returned HTTP '+response.status));
