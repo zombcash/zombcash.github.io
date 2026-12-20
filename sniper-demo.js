@@ -867,35 +867,46 @@
         if(!authToken()){scanProgress.textContent=state.lang==='ru'?'Сессия Telegram истекла — войдите снова.':'Telegram session expired — sign in again.';return;}
         historyScanRunning=true;scanHistory.disabled=true;
         scanHistory.textContent=state.lang==='ru'?'СКАНИРОВАНИЕ…':'SCANNING…';
-        scanProgress.textContent=state.lang==='ru'?'Получаем архивную историю Helius…':'Fetching Helius archival history…';
+        scanProgress.textContent=state.lang==='ru'?'Запущено полное сканирование архивной истории Helius…':'Full Helius archival history scan started…';
+        const startedAt=Date.now();
+        const maxPagesPerRun=500;
+        const maxRunMs=10*60*1000;
+        const pauseMs=900;
         try{
-          let complete=false, pages=0, total=0;
-          while(pages<2&&!complete){
+          let complete=false,pages=0,total=0,lastCursor=null;
+          while(!complete&&pages<maxPagesPerRun&&(Date.now()-startedAt)<maxRunMs){
+            if(pages>0)await new Promise(resolve=>setTimeout(resolve,pauseMs));
             const response=await fetch(AUTH_API+'/api/sniper/wallet/reconciliation/scan',{
               method:'POST',
               headers:{'Authorization':'Bearer '+authToken()},
               cache:'no-store'
             });
             const data=await response.json().catch(()=>({}));
-            if(pages>0)await new Promise(resolve=>setTimeout(resolve,900));
             if(!response.ok||data.ok!==true)throw new Error(data.error||('History scan failed (HTTP '+response.status+')'));
             pages++;
-            total=Number(data.progress&&data.progress.transactionCount)||total;
-            complete=data.complete===true;
-            const label=complete
-              ?(state.lang==='ru'?'ИСТОРИЯ СВЕРЕНА':'HISTORY RECONCILED')
-              :(state.lang==='ru'?'Страниц: ':'Pages: ')+pages+' · '+(state.lang==='ru'?'транзакций: ':'transactions: ')+total;
-            scanProgress.textContent=label;
+            const progress=data.progress&&typeof data.progress==='object'?data.progress:{};
+            total=Number(progress.transactionCount)||total;
+            const cursor=typeof progress.cursor==='string'?progress.cursor:null;
+            if(cursor&&cursor===lastCursor)throw new Error(state.lang==='ru'?'Курсор истории не продвинулся; сканирование безопасно остановлено.':'History cursor did not advance; scan stopped safely.');
+            if(cursor)lastCursor=cursor;
+            complete=data.complete===true||(progress.status==='history_complete');
+            scanProgress.textContent=complete
+              ?(state.lang==='ru'?'ИСТОРИЯ СВЕРЕНА · транзакций: ':'HISTORY RECONCILED · transactions: ')+total
+              :(state.lang==='ru'?'Сканирование: страниц ':'Scanning: pages ')+pages+' · '+(state.lang==='ru'?'транзакций ':'transactions ')+total+(state.lang==='ru'?' · продолжается автоматически':' · continuing automatically');
+            if(!complete&&progress.saved===false)throw new Error(state.lang==='ru'?'Страница не сохранена; повторите позже.':'Page was not saved; resume later.');
           }
           if(!complete){
-            scanProgress.textContent+=(state.lang==='ru'?' · Нажмите ещё раз для продолжения':' · Click again to continue');
+            const reason=pages>=maxPagesPerRun
+              ?(state.lang==='ru'?'Достигнут лимит страниц за один запуск.':'Per-run page limit reached.')
+              :(state.lang==='ru'?'Достигнут лимит времени одного запуска.':'Per-run time limit reached.');
+            scanProgress.textContent=reason+' '+(state.lang==='ru'?'Прогресс сохранён — нажмите продолжить.':'Progress saved — click to resume.');
           }else{
             scanHistory.disabled=true;
             scanHistory.textContent=state.lang==='ru'?'СВЕРКА ЗАВЕРШЕНА':'RECONCILIATION COMPLETE';
           }
           await loadReconciliationState();
         }catch(error){
-          scanProgress.textContent=(state.lang==='ru'?'ОШИБКА СВЕРКИ: ':'RECONCILIATION ERROR: ')+(error&&error.message?error.message:'network unavailable');
+          scanProgress.textContent=(state.lang==='ru'?'ОШИБКА СВЕРКИ: ':'RECONCILIATION ERROR: ')+(error&&error.message?error.message:'network unavailable')+(state.lang==='ru'?' · Прогресс сохранён, можно продолжить.':' · Saved progress can be resumed.');
         }finally{
           historyScanRunning=false;
           if(!scanHistory.textContent.includes('COMPLETE')&&!scanHistory.textContent.includes('ЗАВЕРШЕНА')){
