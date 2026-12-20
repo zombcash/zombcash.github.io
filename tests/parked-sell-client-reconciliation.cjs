@@ -24,7 +24,7 @@ const checks = [
   [renderer.includes('unresolvedBurn'), 'pending BURN reconciliation must lock conflicting SELL/BURN actions'],
   [sellHandler.includes('sellParked.disabled=true;'), 'SELL must lock before the request is sent'],
   [sellHandler.includes("'/api/sniper/wallet/parked-sell'"), 'SELL must continue to use the existing parked-sell endpoint'],
-  [renderer.slice(sellEnd).includes('await loadBalance();'), 'SELL result must refresh the authoritative wallet snapshot'],
+  [sellHandler.includes('await loadBalance();'), 'SELL result must refresh the authoritative wallet snapshot'],
   [!sellHandler.includes('sellParked.disabled=false;'), 'a client-side SELL error must never unlock the action'],
   [!renderer.includes("'/api/sniper/wallet/parked-burn'"), 'the UI must not call an unverified BURN endpoint'],
 ];
