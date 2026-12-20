@@ -870,13 +870,14 @@
         scanProgress.textContent=state.lang==='ru'?'Получаем архивную историю Helius…':'Fetching Helius archival history…';
         try{
           let complete=false, pages=0, total=0;
-          while(pages<4&&!complete){
+          while(pages<2&&!complete){
             const response=await fetch(AUTH_API+'/api/sniper/wallet/reconciliation/scan',{
               method:'POST',
               headers:{'Authorization':'Bearer '+authToken()},
               cache:'no-store'
             });
             const data=await response.json().catch(()=>({}));
+            if(pages>0)await new Promise(resolve=>setTimeout(resolve,900));
             if(!response.ok||data.ok!==true)throw new Error(data.error||('History scan failed (HTTP '+response.status+')'));
             pages++;
             total=Number(data.progress&&data.progress.transactionCount)||total;
