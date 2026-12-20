@@ -424,7 +424,7 @@
   function startPresenceHeartbeat() {
     if (presenceTimer) clearInterval(presenceTimer);
     sendPresenceHeartbeat();
-    presenceTimer = setInterval(sendPresenceHeartbeat, 30000);
+    presenceTimer = setInterval(sendPresenceHeartbeat, 45000);
   }
   async function recordDailyVisit() {
     const day = new Date().toISOString().slice(0, 10);
