@@ -22,7 +22,7 @@ const checks = [
   [renderer.includes("'/api/sniper/wallet/parked-burn'"), 'BURN must call the guarded parked-burn endpoint'],
   [renderer.includes("confirmation:'BURN PARKED TOKEN'"), 'BURN must send the explicit confirmation phrase'],
   [renderer.includes('window.crypto.randomUUID()'), 'BURN must use a unique secure request ID'],
-  [renderer.includes('burnAvailable===true'), 'BURN capability must come from the server balance response'],
+  [source.includes('burnAvailable===true'), 'BURN capability must come from the server balance response'],
   [renderer.includes('const withdrawToken=dashNode'), 'WITHDRAW must be visible for every parked position'],
   [renderer.includes('withdrawToken.disabled=!withdrawalEnabled;'), 'WITHDRAW must be disabled until a destination is configured'],
   [renderer.includes('unresolvedBurn'), 'pending BURN reconciliation must lock conflicting SELL/BURN actions'],
