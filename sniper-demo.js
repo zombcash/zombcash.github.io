@@ -589,14 +589,14 @@
           const formattedBalance=balanceData.sol.toLocaleString(undefined,{minimumFractionDigits:4,maximumFractionDigits:9})+' SOL';
           balanceValue.textContent=formattedBalance;
           balanceValue.title=walletText('confirmed');
-          renderTokenBalances(balanceData.tokens,balanceData.parkedPositions||[]);
+          renderTokenBalances(balanceData.tokens,balanceData.parkedPositions||[], '', balanceData.burnAvailable===true);
           state.liveWalletBalanceText=formattedBalance;
           applyLiveBalanceCard(formattedBalance,true);
           if(state.tradingMode==='live')renderStats();
         }catch(error){
           const unavailable=state.lang==='ru'?'НЕТ ДАННЫХ':'UNAVAILABLE';
           balanceValue.textContent=(walletText('error'))+(error&&error.message?error.message:(walletText('network')));
-          renderTokenBalances(null,[],error&&error.message?error.message:'network unavailable');
+          renderTokenBalances(null,[],error&&error.message?error.message:'network unavailable',false);
           state.liveWalletBalanceText=unavailable;
           applyLiveBalanceCard(unavailable,false);
           if(state.tradingMode==='live')renderStats();
@@ -644,7 +644,7 @@
         window.alert((state.lang==='ru'?'ЗАВЕРШЕНО ПОЗИЦИЙ: ':'POSITIONS COMPLETED: ')+completed+'/'+rows.length+(stopped?'\n'+(state.lang==='ru'?'ОСТАНОВЛЕНО: ':'STOPPED: ')+stopped:''));
         await loadBalance();
       });
-      const renderTokenBalances=(tokens,parkedPositions=[],error='')=>{
+      const renderTokenBalances=(tokens,parkedPositions=[],error='',burnAvailable=false)=>{
         tokenList.replaceChildren();
         if(error){
           latestParkedPositions=[];
@@ -764,10 +764,58 @@
 
           const burn=dashNode('button','zs-wallet-token-burn','BURN');
           burn.type='button';
-          burn.disabled=true;
-          burn.title=state.lang==='ru'
-            ?'Серверная операция BURN ещё не проверена и не развёрнута. Транзакция не отправляется.'
-            :'The server-side BURN operation is not yet verified and deployed. No transaction will be sent.';
+          burn.disabled=!burnAvailable||unresolvedSell||unresolvedBurn;
+          burn.title=!burnAvailable
+            ?(state.lang==='ru'?'BURN включится после применения миграции и проверки сервера':'BURN will enable after the database migration and server capability check')
+            :unresolvedSell
+              ?(state.lang==='ru'?'Сначала дождись сверки предыдущей продажи':'Wait for the previous SELL to reconcile')
+              :unresolvedBurn
+                ?(state.lang==='ru'?'BURN уже выполняется или ожидает сверки Solana':'A BURN is already running or awaiting Solana reconciliation')
+                :(state.lang==='ru'?'Безвозвратно сжечь только учтённое количество этой позиции':'Irreversibly burn only this position’s tracked quantity');
+          burn.addEventListener('click',async()=>{
+            if(!burnAvailable||unresolvedSell||unresolvedBurn)return;
+            const requestId=window.crypto&&typeof window.crypto.randomUUID==='function'
+              ?window.crypto.randomUUID():'';
+            if(!requestId){
+              window.alert(state.lang==='ru'
+                ?'Не удалось создать безопасный ID операции. BURN не отправлен.'
+                :'Could not create a secure operation ID. No BURN was sent.');
+              return;
+            }
+            const promptText=state.lang==='ru'
+              ?'БЕЗВОЗВРАТНОЕ СЖИГАНИЕ ТОКЕНА\\n\\nMint: '+mint+'\\nПодтверждённый баланс Solana: '+String(item.amount||'0')+'\\nУчтённое количество позиции: '+String(parkedPosition.quantity||'0')+'\\n\\nБудет сожжено только учтённое количество. Неучтённый остаток кошелька не затрагивается. Если доступна безопасная продажа, сервер отклонит BURN. Продолжить?'
+              :'IRREVERSIBLE TOKEN BURN\\n\\nMint: '+mint+'\\nConfirmed Solana balance: '+String(item.amount||'0')+'\\nTracked position quantity: '+String(parkedPosition.quantity||'0')+'\\n\\nOnly the tracked position quantity will be burned. Untracked wallet surplus is untouched. If a safe SELL route exists, the server will reject BURN. Continue?';
+            if(!window.confirm(promptText))return;
+            burn.disabled=true;
+            burn.textContent=state.lang==='ru'?'ПРОВЕРКА / BURN…':'CHECKING / BURN…';
+            try{
+              const response=await fetch(AUTH_API+'/api/sniper/wallet/parked-burn',{
+                method:'POST',
+                headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
+                body:JSON.stringify({
+                  requestId,
+                  positionId:String(parkedPosition.position_id),
+                  confirmation:'BURN PARKED TOKEN'
+                }),
+                cache:'no-store'
+              });
+              const result=await response.json().catch(()=>({}));
+              if(result.status==='confirmed'&&result.ok===true){
+                window.alert(state.lang==='ru'?'BURN ПОДТВЕРЖДЁН В SOLANA.':'BURN CONFIRMED ON SOLANA.');
+              }else if(['prepared','broadcasting','submitted','unknown'].includes(String(result.status||''))){
+                window.alert(state.lang==='ru'
+                  ?'BURN ОЖИДАЕТ СВЕРКИ. НЕ ПОВТОРЯЙ ОПЕРАЦИЮ. Обнови состояние кошелька позже.'
+                  :'BURN IS AWAITING RECONCILIATION. DO NOT RETRY. Refresh the wallet state later.');
+              }else{
+                throw new Error(result.error||result.status||('HTTP '+response.status));
+              }
+            }catch(err){
+              window.alert((state.lang==='ru'?'BURN НЕ ПОДТВЕРЖДЁН: ':'BURN NOT CONFIRMED: ')+
+                (err&&err.message?err.message:'unknown error')+'\\n\\n'+
+                (state.lang==='ru'?'Обновляю подтверждённое состояние.':'Refreshing confirmed state.'));
+            }
+            await loadBalance();
+          });
           actions.append(burn);
           row.append(details,amount,actions);
           tokenList.append(row);
