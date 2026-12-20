@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="description" content="Authenticated ZombieCash wallet history reconciliation.">
+<title>Sniper Wallet Reconciliation | ZombieCash</title>
+<link rel="icon" href="zombcash-hand-logo.svg">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600;700&family=Rajdhani:wght@400;500;600;700&display=swap">
+<script src="shared-nav.js?v=reader-nav-20261126-1" defer></script>
+<script src="survivor-auth.js?v=survivor-identity-online-20261022-2" defer></script>
+<style>
+:root{color-scheme:dark;--bg:#090b0a;--panel:#111713;--line:#3a443a;--text:#e9e8df;--muted:#a6a89e;--accent:#c0c9ae;--warn:#d9ad70}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 50% -10%,#34392d55,transparent 48%),var(--bg);color:var(--text);font:500 17px/1.5 Rajdhani,system-ui,sans-serif}
+.shell{width:min(900px,100%);margin:auto;padding:28px 18px 64px}.panel{border-top:1px solid var(--line);background:linear-gradient(130deg,#171c17,#0b0f0c);padding:clamp(18px,3vw,30px);margin-top:18px}
+.eyebrow{font:700 10px Orbitron,sans-serif;letter-spacing:1.6px;color:var(--muted)}h1,h2{font-family:Georgia,serif;font-weight:500}h1{font-size:clamp(28px,5vw,42px);margin:8px 0;color:var(--accent)}h2{font-size:20px;margin:0 0 8px}
+p{color:#c0c1b8}.muted{color:var(--muted)}.actions{display:flex;flex-wrap:wrap;gap:10px;margin:20px 0}
+button,.link{display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:10px 15px;border:1px solid #8d997b;background:#aab596;color:#11140f;text-decoration:none;font:700 10px Orbitron,sans-serif;cursor:pointer}
+button.secondary,.link.secondary{background:transparent;color:var(--accent);border-color:#596351}button:disabled{opacity:.45;cursor:default}
+.status{border:1px solid var(--line);padding:12px 14px;color:var(--accent);min-height:48px;overflow-wrap:anywhere}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}.stat{border-top:1px solid var(--line);padding:12px;background:#0a100c}.stat small{display:block;color:var(--muted);font:700 9px Orbitron,sans-serif}.stat strong{display:block;font:700 19px Orbitron,sans-serif;color:var(--accent);margin-top:7px;overflow-wrap:anywhere}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;background:#070a08;border:1px solid #29342a;padding:12px;color:#c5d0bf;font:12px/1.5 ui-monospace,monospace}
+.note{font-size:14px;color:var(--muted)}@media(max-width:600px){.stats{grid-template-columns:1fr 1fr}.actions>*{flex:1}}
+</style>
+</head>
+<body>
+<header><button class="top-cta" type="button" data-i18n="login">LOGIN WITH TELEGRAM</button></header>
+<main class="shell">
+<div class="eyebrow">ZOMBCASH SNIPER // WALLET SAFETY</div>
+<h1>Wallet history reconciliation</h1>
+<p>Continue the archival scan of the managed Solana wallet. This process reads confirmed transaction history and compares the calculated SOL balance with the RPC balance snapshot. It does not submit transactions or change trading settings.</p>
+<section class="panel">
+<h2>Scan controls</h2>
+<p class="muted">Sign in with the existing Telegram account used to manage this wallet. The scanner saves each completed page, so it can safely resume after a pause or page reload.</p>
+<div class="actions">
+<button id="start" type="button">START / CONTINUE SCAN</button>
+<button id="stop" type="button" class="secondary" disabled>STOP AFTER CURRENT REQUEST</button>
+<a class="link secondary" href="/survivor-hub.html">SURVIVOR HUB / LOGIN</a>
+</div>
+<div id="status" class="status" role="status" aria-live="polite">Checking your Telegram session…</div>
+<div class="stats">
+<div class="stat"><small>SCAN STATUS</small><strong id="scan-status">—</strong></div>
+<div class="stat"><small>TRANSACTIONS</small><strong id="tx-count">—</strong></div>
+<div class="stat"><small>LAST SCANNED SLOT</small><strong id="last-slot">—</strong></div>
+</div>
+<p class="note">Each run processes up to 50 pages of 10 signatures, then pauses. You can continue again without resetting progress. A missing archive boundary, RPC error or balance mismatch remains an incomplete result; it never enables live trading.</p>
+<h2>Latest server response</h2>
+<pre id="details">No scan has been started.</pre>
+</section>
+</main>
+<script>
+(()=>{'use strict';
+const API='https://zombcash-bot.fadehost.app';
+const TOKEN_KEY='zombcash-survivor-token';
+const $=id=>document.getElementById(id);
+let controller=null;
+let busy=false;
+const token=()=>{try{return localStorage.getItem(TOKEN_KEY)||''}catch(_){return''}};
+const show=(message,data)=>{$('status').textContent=message;if(data!==undefined)$('details').textContent=JSON.stringify(data,null,2)};
+const updateState=state=>{
+ if(!state||typeof state!=='object')return;
+ $('scan-status').textContent=state.status||state.coverageStatus||'scanning';
+ $('tx-count').textContent=state.scannedTransactionCount??state.scanned_transaction_count??'—';
+ $('last-slot').textContent=state.lastScannedSlot??state.last_scanned_slot??'—';
+};
+const request=async(path,method='GET',signal)=>{
+ const auth=token();
+ if(!auth)throw new Error('No Telegram session found. Open Survivor Hub, log in with Telegram, then return here.');
+ const response=await fetch(API+path,{method,headers:{'Authorization':'Bearer '+auth,'Content-Type':'application/json'},...(method==='POST'?{body:'{}'}:{}),cache:'no-store',signal:AbortSignal.any([signal,AbortSignal.timeout(105000)])});
+ const data=await response.json().catch(()=>({}));
+ if(response.status===401)throw new Error('Telegram session expired. Sign in again through Survivor Hub.');
+ if(!response.ok)throw new Error(data.error||('Server returned HTTP '+response.status));
+ return data;
+};
+const pause=ms=>new Promise((resolve,reject)=>{
+ const id=setTimeout(resolve,ms);
+ if(controller)controller.signal.addEventListener('abort',()=>{clearTimeout(id);reject(new DOMException('Stopped','AbortError'))},{once:true});
+});
+async function loadState(){
+ try{
+  const data=await request('/api/sniper/wallet/reconciliation');
+  const state=data.baseline||data.state||data;
+  updateState(state);
+  show(data.baseline?'Authenticated. Current reconciliation state loaded.':'Authenticated, but no baseline was returned.',data);
+ }catch(error){show(error.message)}
+}
+async function run(){
+ if(busy)return;
+ if(!token()){show('No Telegram session found. Open Survivor Hub, log in with Telegram, then return here.');return}
+ busy=true;controller=new AbortController();
+ $('start').disabled=true;$('stop').disabled=false;
+ try{
+  let pages=0;
+  while(pages<50){
+   const data=await request('/api/sniper/wallet/reconciliation/scan','POST',controller.signal);
+   pages++;
+   const progress=data.progress||data.state||data;
+   updateState(progress);
+   show(data.complete?'ARCHIVAL HISTORY COMPLETE. Review finalization and balance result.':('Processed page '+pages+' of 50. Scan remains active.'),data);
+   if(data.complete){show('Reconciliation reports complete. Review the finalization result before any trading decision.',data);break}
+   if(data.ok!==true)throw new Error(data.error||'The server did not confirm that the page was saved.');
+   await pause(1200);
+  }
+  if(pages>=50)show('Paused safely after 50 pages. Press CONTINUE to resume from the saved cursor.',{pagesProcessed:pages});
+ }catch(error){
+  if(error.name==='AbortError')show('Stopped by request. Completed pages remain saved; press CONTINUE to resume.');
+  else show(error.message);
+ }finally{
+  busy=false;controller=null;$('start').disabled=false;$('stop').disabled=true;
+ }
+}
+$('start').addEventListener('click',run);
+$('stop').addEventListener('click',()=>{if(controller)controller.abort()});
+if(token())loadState();else show('Sign in with Telegram on Survivor Hub, then return to this page.');
+})();
+</script>
+</body>
+</html>
