@@ -1132,7 +1132,7 @@
           rentSignature.href='https://solscan.io/tx/'+encodeURIComponent(req.signature);rentSignature.hidden=false;
         }else{rentSignature.hidden=true;rentSignature.removeAttribute('href');}
         if(req.status==='confirmed'){
-          rentResult.textContent=(rentRu?'ПОДТВЕРЖДЕНО · возвращено ':'CONFIRMED · returned ')+rentSol(req.netLamports)+(rentRu?', счетов: ':', accounts: ')+req.accounts;
+          rentResult.textContent=(rentRu?'ПОСЛЕДНИЙ ПАКЕТ ПОДТВЕРЖДЁН · возвращено ':'LAST BATCH CONFIRMED · returned ')+rentSol(req.netLamports)+(rentRu?', счетов: ':', accounts: ')+req.accounts;
           return true;
         }
         if(req.status==='signed'||req.status==='claimed'){
@@ -1165,7 +1165,7 @@
         rentProgress.hidden=false;rentProgress.max=preview.bulkAccounts;rentProgress.value=0;
         let index=0,last=null,pendingPolls=0;
         try{
-          while(index<preview.bulkBatches&&!rentStopRequested){
+          while(index<preview.bulkBatches&&!rentStopRequested&&rentPanel.isConnected&&authToken()===token){
             const data=await rentRequest('rent-execute',{confirmation:'RECLAIM ALL EMPTY ACCOUNTS',bulkPlanId:preview.bulkPlanId,batchIndex:index});
             const bulk=data.bulk;
             if(!bulk||bulk.totalAccounts!==preview.bulkAccounts||bulk.totalBatches!==preview.bulkBatches)throw new Error('rent_bulk_response_unavailable');
