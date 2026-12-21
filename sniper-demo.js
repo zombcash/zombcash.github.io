@@ -849,8 +849,8 @@
                 outcome='pending';
                 dialogTitle=state.lang==='ru'?'Операция ожидает подтверждения':'Operation awaiting confirmation';
                 dialogMessage=state.lang==='ru'
-                  ?'Запрос BURN принят, но окончательное подтверждение Solana ещё не получено. НЕ нажимай BURN повторно. Сначала обнови состояние кошелька и дождись сверки.'
-                  :'The BURN request was accepted, but final Solana confirmation has not been received. DO NOT submit BURN again. Refresh wallet status and wait for reconciliation first.';
+                  ?'Запрос BURN принят, но окончательное подтверждение Solana ещё не получено. НЕ ПОВТОРЯЙ BURN. Сначала обнови состояние кошелька и дождись сверки.'
+                  :'The BURN request was accepted, but final Solana confirmation has not been received. DO NOT RETRY BURN. Refresh wallet status and wait for reconciliation first.';
                 technical='Status: '+String(result.status||'unknown')+(result.signature?'\nSignature: '+result.signature:'');
               }else{
                 const reason=String(result.error||result.status||('HTTP '+response.status));
