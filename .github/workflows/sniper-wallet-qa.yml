@@ -9,6 +9,7 @@ on:
       - 'tests/sniper-help-i18n.cjs'
       - 'tests/sniper-compact-layout.cjs'
       - 'tests/parked-sell-client-reconciliation.cjs'
+      - 'tests/rent-bulk-queue.cjs'
       - 'tests/sniper-last-hour-pnl-smoke.cjs'
   push:
     branches: [main]
@@ -47,6 +48,7 @@ jobs:
           node --check tests/sniper-last-hour-pnl-smoke.cjs
           node tests/sniper-last-hour-pnl-smoke.cjs
           node tests/parked-sell-client-reconciliation.cjs
+          node tests/rent-bulk-queue.cjs
       - name: Install Playwright and Chromium
         run: |
           npm init -y
