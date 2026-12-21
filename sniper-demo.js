@@ -1127,7 +1127,21 @@
       const rentProgress=dashNode('progress','zs-wallet-rent-progress');rentProgress.hidden=true;rentProgress.max=1;rentProgress.value=0;rentProgress.setAttribute('aria-label',rentRu?'Прогресс возврата SOL':'SOL reclaim progress');
       const rentResult=dashNode('small','',rentRu?'Нажмите «Рассчитать возврат».':'Calculate the available refund.');rentResult.setAttribute('role','status');rentResult.setAttribute('aria-live','polite');
       const rentSignature=dashNode('a','zs-wallet-activity-link','Solscan');rentSignature.target='_blank';rentSignature.rel='noopener noreferrer';rentSignature.hidden=true;
-      let rentPreview=null,rentBusy=false,rentStopRequested=false;
+      let rentPreview=null,rentBusy=false,rentStopRequested=false,rentStatusTimer=null,rentAutoPending=false;
+      // Keep only the ID and cursor of an explicitly approved server snapshot.
+      // No secrets, token-account addresses or transaction data are stored here.
+      const rentResumeKey='zs-rent-approved-v2:'+String(data.publicKey||data.wallet?.publicKey||'managed');
+      const rentRemember=(preview,index)=>{
+        try{sessionStorage.setItem(rentResumeKey,JSON.stringify({bulkPlanId:preview.bulkPlanId,bulkAccounts:preview.bulkAccounts,bulkBatches:preview.bulkBatches,bulkExpiresAt:preview.bulkExpiresAt,index}));}catch{}
+      };
+      const rentForget=()=>{try{sessionStorage.removeItem(rentResumeKey);}catch{}};
+      const rentRestore=()=>{try{const p=JSON.parse(sessionStorage.getItem(rentResumeKey)||'null');return p&&typeof p.bulkPlanId==='string'&&Number.isSafeInteger(p.bulkAccounts)&&Number.isSafeInteger(p.bulkBatches)&&Number.isSafeInteger(p.index)&&p.index>=0&&p.index<p.bulkBatches&&Number.isFinite(p.bulkExpiresAt)&&p.bulkExpiresAt>Date.now()?p:null;}catch{return null;}};
+      const rentPending=req=>req?.status==='signed'||req?.status==='claimed';
+      const rentWaitText=req=>{
+        const n=req?.recheckAfterSeconds;
+        if(!Number.isSafeInteger(n))return rentRu?'Автоматическая сверка сети.':'Automatic chain reconciliation.';
+        return n>0?(rentRu?'Защитная сверка · до проверки истечения ':'Safety check · expiry verification in ')+Math.floor(n/60)+':'+String(n%60).padStart(2,'0'):(rentRu?'Проверяем истечение и остатки в сети.':'Verifying expiration and account balances.');
+      };
       const rentSol=value=>Number.isSafeInteger(value)?(value/1000000000).toFixed(9)+' SOL':'—';
       const rentRequest=async(path,body)=>{
         const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),65000);
@@ -1138,7 +1152,7 @@
           cache:'no-store',signal:controller.signal,...(body?{body:JSON.stringify(body)}:{})
         });
         const data=await res.json().catch(()=>({}));
-        if(!res.ok&&!data.request&&!data.bulk)throw new Error(data.error||('HTTP '+res.status));
+        if(!res.ok&&!data.request&&!data.bulk){const error=new Error(data.error||('HTTP '+res.status));error.httpStatus=res.status;throw error;}
         return data;
         }finally{clearTimeout(timer);}
       };
@@ -1152,53 +1166,96 @@
           return true;
         }
         if(req.status==='signed'||req.status==='claimed'){
-          rentResult.textContent=rentRu?'Проверка предыдущего запроса. Не отправляйте повторно; нажмите «Проверить статус».':'Previous request is pending. Do not resend; check status.';
+          rentResult.textContent=rentWaitText(req)+(rentRu?' · Не отправляйте повторно.':' · Do not resend.');
           return true;
         }
         if(req.status==='failed'||req.status==='skipped'){
-          rentResult.textContent=rentRu?'Предыдущий запрос не выполнен. Рассчитайте новый возврат.':'Previous request did not complete. Calculate a new refund.';
+          rentResult.textContent=req.error==='expired_signature_absent_accounts_unchanged'?(rentRu?'Транзакция истекла, счета проверены. Можно рассчитать остаток.':'Transaction expired; accounts verified. Calculate remaining refund.'):(rentRu?'Предыдущий запрос не выполнен. Рассчитайте новый возврат.':'Previous request did not complete. Calculate a new refund.');
           return true;
         }
         return false;
       };
       const rentHasBulk=p=>!!p&&typeof p.bulkPlanId==='string'&&Number.isSafeInteger(p.bulkBatches)&&p.bulkBatches>0&&p.bulkAccounts===p.totalAccounts&&Number.isSafeInteger(p.bulkFeeLamports)&&Number.isSafeInteger(p.bulkNetLamports)&&p.bulkNetLamports===p.totalGrossLamports-p.bulkFeeLamports;
       const rentSetBusy=busy=>{rentBusy=busy;rentScan.disabled=busy;rentCheck.disabled=busy;rentSubmit.disabled=busy||!rentPreview?.canExecute;rentSubmit.textContent=rentHasBulk(rentPreview)?(rentRu?'ВЕРНУТЬ ВСЁ SOL':'RECLAIM ALL SOL'):(rentRu?'ВЕРНУТЬ ПАКЕТ SOL':'RECLAIM BATCH SOL');};
-      rentStop.addEventListener('click',()=>{rentStopRequested=true;rentStop.disabled=true;rentStop.textContent=rentRu?'Останавливаем после текущего пакета…':'Stopping after the current batch…';});
+      rentStop.addEventListener('click',()=>{rentStopRequested=true;rentForget();rentStop.disabled=true;rentStop.textContent=rentRu?'Останавливаем после текущего пакета…':'Stopping after the current batch…';});
       const rentRenderBulk=(bulk,request)=>{
         rentProgress.hidden=false;rentProgress.max=Math.max(1,bulk.totalAccounts);rentProgress.value=bulk.confirmedAccounts;
         if(request&&typeof request.signature==='string'&&/^[1-9A-HJ-NP-Za-km-z]{80,100}$/.test(request.signature)){
           rentSignature.href='https://solscan.io/tx/'+encodeURIComponent(request.signature);rentSignature.hidden=false;
         }
-        const prefix=bulk.status==='complete'?(rentRu?'ГОТОВО · ':'COMPLETE · '):bulk.status==='pending'?(rentRu?'ЖДЁМ СЕТЬ · ':'AWAITING CHAIN · '):bulk.status==='blocked'?(rentRu?'ПРИОСТАНОВЛЕНО · ':'PAUSED · '):(rentRu?'ВОЗВРАТ · ':'RECLAIMING · ');
+        const prefix=bulk.status==='complete'?(rentRu?'ГОТОВО · ':'COMPLETE · '):bulk.status==='pending'?(rentRu?'ЖДЁМ СЕТЬ · ':'AWAITING CHAIN · '):bulk.status==='blocked'?(rentRu?'ПРИОСТАНОВЛЕНО · ':'PAUSED · '):bulk.status==='retry'?(rentRu?'ИСТЕКЛА, БЕЗОПАСНЫЙ НОВЫЙ ПАКЕТ · ':'EXPIRED, SAFE NEW ATTEMPT · '):(rentRu?'ВОЗВРАТ · ':'RECLAIMING · ');
         rentResult.textContent=prefix+(rentRu?'Счета: ':'Accounts: ')+bulk.confirmedAccounts+'/'+bulk.totalAccounts
           +(rentRu?' · Пакеты: ':' · Batches: ')+bulk.nextBatch+'/'+bulk.totalBatches
           +(rentRu?' · Чистыми получено: ':' · Net returned: ')+rentSol(bulk.netLamports)
           +(rentRu?' · Сетевые комиссии: ':' · Fees: ')+rentSol(bulk.feeLamports)
-          +(bulk.status==='blocked'&&bulk.error?' · '+bulk.error:'');
+          +(bulk.status==='pending'?' · '+rentWaitText(request):'')+(bulk.status==='blocked'&&bulk.error?' · '+bulk.error:'');
       };
-      const rentRunBulk=async preview=>{
+      const rentRunBulk=async (preview,startIndex=0)=>{
         rentStopRequested=false;rentStop.hidden=false;rentStop.disabled=false;rentStop.textContent=rentRu?'СТОП ПОСЛЕ ПАКЕТА':'STOP AFTER BATCH';
         rentProgress.hidden=false;rentProgress.max=preview.bulkAccounts;rentProgress.value=0;
-        let index=0,last=null,pendingPolls=0;
+        let index=startIndex,last=null,pendingPolls=0,networkErrors=0;
+        const deadline=Number.isFinite(preview.bulkExpiresAt)?preview.bulkExpiresAt:Date.now()+45*60000;
+        rentRemember(preview,index);
         try{
-          while(index<preview.bulkBatches&&!rentStopRequested&&rentPanel.isConnected&&authToken()===token){
-            const data=await rentRequest('rent-execute',{confirmation:'RECLAIM ALL EMPTY ACCOUNTS',bulkPlanId:preview.bulkPlanId,batchIndex:index});
+          while(index<preview.bulkBatches&&!rentStopRequested&&rentPanel.isConnected&&authToken()===token&&Date.now()<deadline){
+            let data;
+            try{
+              data=await rentRequest('rent-execute',{confirmation:'RECLAIM ALL EMPTY ACCOUNTS',bulkPlanId:preview.bulkPlanId,batchIndex:index});
+              networkErrors=0;
+            }catch(error){
+              if(error.httpStatus===401||error.httpStatus===403||error.httpStatus===409){
+                rentForget();rentResult.textContent=(rentRu?'Возврат приостановлен. Проверьте статус и пересчитайте остаток: ':'Paused. Check status and recalculate remaining accounts: ')+error.message;return;
+              }
+              // Resubmit only the SAME plan cursor. Backend returns the durable
+              // receipt or reconciles the existing signature; no replay.
+              networkErrors++;
+              rentResult.textContent=(rentRu?'Связь с сервером прервана. Восстанавливаем очередь; повторной отправки не будет.':'Server connection interrupted. Recovering queue; no duplicate submission.')+(last?' · '+last.confirmedAccounts+'/'+last.totalAccounts:'');
+              await new Promise(resolve=>setTimeout(resolve,Math.min(30000,5000*networkErrors)));continue;
+            }
             const bulk=data.bulk;
             if(!bulk||bulk.totalAccounts!==preview.bulkAccounts||bulk.totalBatches!==preview.bulkBatches)throw new Error('rent_bulk_response_unavailable');
             last=bulk;rentRenderBulk(bulk,data.request);
-            if(bulk.status==='complete'){if(bulk.nextBatch!==preview.bulkBatches||bulk.confirmedAccounts!==preview.bulkAccounts)throw new Error('rent_bulk_receipt_mismatch');return;}
-            if(bulk.status==='pending'){
-              if(bulk.nextBatch!==index||++pendingPolls>6||rentStopRequested)break;
-              await new Promise(resolve=>setTimeout(resolve,1700));continue;
+            if(bulk.status==='complete'){
+              if(bulk.nextBatch!==preview.bulkBatches||bulk.confirmedAccounts!==preview.bulkAccounts)throw new Error('rent_bulk_receipt_mismatch');
+              rentAutoPending=false;rentForget();return;
             }
-            if(bulk.status!=='running'||bulk.nextBatch!==index+1)break;
-            index=bulk.nextBatch;pendingPolls=0;
-            // Yield between transactions and avoid hammering shared RPC.
-            if(!rentStopRequested)await new Promise(resolve=>setTimeout(resolve,350));
+            if(bulk.status==='pending'){
+              rentAutoPending=true;
+              if(bulk.nextBatch!==index)throw new Error('rent_bulk_receipt_mismatch');
+              pendingPolls++;
+              if(!rentStopRequested)await new Promise(resolve=>setTimeout(resolve,Math.min(30000,5000*pendingPolls)));
+              continue;
+            }
+            if(bulk.status==='retry'){
+              rentAutoPending=false;
+              if(bulk.nextBatch!==index)throw new Error('rent_bulk_receipt_mismatch');
+              pendingPolls=0;
+              if(!rentStopRequested)await new Promise(resolve=>setTimeout(resolve,1000));
+              continue;
+            }
+            if(bulk.status!=='running'||!Number.isSafeInteger(bulk.nextBatch)||bulk.nextBatch<=index||bulk.nextBatch>preview.bulkBatches){rentForget();return;}
+            index=bulk.nextBatch;pendingPolls=0;rentAutoPending=false;
+            if(!rentStopRequested)rentRemember(preview,index);
+            if(!rentStopRequested)await new Promise(resolve=>setTimeout(resolve,500));
           }
-          if(last?.status==='pending')rentResult.textContent+=(rentRu?' · Проверьте статус, затем пересчитайте остаток.':' · Check status, then recalculate the remainder.');
-          else if(last?.status!=='blocked')rentResult.textContent+=(rentRu?' · Остановлено. Пересчитайте оставшиеся счета.':' · Stopped. Calculate remaining accounts.');
+          if(rentStopRequested||Date.now()>=deadline){rentForget();rentResult.textContent+=(rentRu?' · Остановлено. Проверьте статус и пересчитайте остаток.':' · Stopped. Check status and calculate remaining accounts.');}
         }finally{rentStop.hidden=true;rentStop.disabled=true;}
+      };
+      const rentScheduleStatus=(delay=15000)=>{
+        clearTimeout(rentStatusTimer);
+        if(!rentPanel.isConnected||authToken()!==token)return;
+        rentStatusTimer=setTimeout(async()=>{
+          if(!rentPanel.isConnected||authToken()!==token)return;
+          if(rentBusy){rentScheduleStatus(15000);return;}
+          try{
+            const status=await rentRequest('rent-status');
+            if(rentBusy||rentPreview?.canExecute||authToken()!==token)return;
+            if(rentPending(status.request)||rentProgress.hidden||rentAutoPending)rentRenderRequest(status.request);
+            rentAutoPending=rentPending(status.request);
+            if(rentAutoPending){rentScheduleStatus(20000);return;}
+            if(status.request?.status==='confirmed'){void loadBalance();void loadActivity();}
+          }catch{rentScheduleStatus(30000);}
+        },delay);
       };
       rentScan.addEventListener('click',async()=>{
         if(rentBusy)return;rentPreview=null;rentProgress.hidden=true;rentSetBusy(true);rentResult.textContent=walletText('loading');
@@ -1207,6 +1264,7 @@
           rentPreview=data;
           if(data.reason==='existing_request_or_withdrawal'){
             if(!rentRenderRequest(data.request))rentResult.textContent=rentRu?'Дождитесь исполнения предыдущей операции.':'Wait for the previous operation.';
+            if(rentPending(data.request)){rentAutoPending=true;rentScheduleStatus();}
           }else if(data.accounts>0){
             rentSignature.hidden=true;
             rentResult.textContent=(rentRu?'Доступно счетов: ':'Eligible accounts: ')+data.totalAccounts
@@ -1227,8 +1285,8 @@
         const preview=rentPreview;
         const all=rentHasBulk(preview);
         const confirmText=all?(rentRu
-          ?'Вернуть депозит со всех '+preview.bulkAccounts+' указанных пустых счетов?\n\nПакетов: '+preview.bulkBatches+'\nДепозит: '+rentSol(preview.totalGrossLamports)+'\nОбщая комиссия не более: '+rentSol(preview.bulkFeeLamports)+'\nЧистый возврат (оценка): '+rentSol(preview.bulkNetLamports)+'\nПолучатель: '+preview.wallet+'\n\nКаждая транзакция только после подтверждения предыдущей. Можно остановить после пакета. Токены не сжигаются.'
-          :'Reclaim all '+preview.bulkAccounts+' listed empty accounts?\n\nTransactions: '+preview.bulkBatches+'\nDeposit: '+rentSol(preview.totalGrossLamports)+'\nMaximum total fee: '+rentSol(preview.bulkFeeLamports)+'\nEstimated net: '+rentSol(preview.bulkNetLamports)+'\nRecipient: '+preview.wallet+'\n\nEach transaction follows confirmation of the previous one. You can stop after the current batch. No token burns.'):rentRu
+          ?'Вернуть депозит со всех '+preview.bulkAccounts+' указанных пустых счетов?\n\nПакетов: '+preview.bulkBatches+'\nДепозит: '+rentSol(preview.totalGrossLamports)+'\nОбщая комиссия не более: '+rentSol(preview.bulkFeeLamports)+'\nЧистый возврат (оценка): '+rentSol(preview.bulkNetLamports)+'\nПолучатель: '+preview.wallet+'\n\nКаждая транзакция только после подтверждения предыдущей. После сбоя/обновления этой вкладки очередь продолжится до истечения согласования. Можно остановить после пакета. Токены не сжигаются.'
+          :'Reclaim all '+preview.bulkAccounts+' listed empty accounts?\n\nTransactions: '+preview.bulkBatches+'\nDeposit: '+rentSol(preview.totalGrossLamports)+'\nMaximum total fee: '+rentSol(preview.bulkFeeLamports)+'\nEstimated net: '+rentSol(preview.bulkNetLamports)+'\nRecipient: '+preview.wallet+'\n\nEach transaction follows confirmation of the previous one. After reconnecting or reloading this tab, the approved queue resumes until expiry. You can stop after the current batch. No token burns.'):rentRu
           ?'Закрыть '+preview.accounts+' пустых токен-счетов?\n\nДепозит: '+rentSol(preview.grossLamports)+'\nКомиссия сети: '+rentSol(preview.feeLamports)+'\nЧистый возврат: '+rentSol(preview.netLamports)+'\nПолучатель: '+preview.wallet+'\n\nТокены не сжигаются. Подтвердить?'
           :'Close '+preview.accounts+' empty token accounts?\n\nDeposit: '+rentSol(preview.grossLamports)+'\nNetwork fee: '+rentSol(preview.feeLamports)+'\nNet return: '+rentSol(preview.netLamports)+'\nRecipient: '+preview.wallet+'\n\nNo token burns. Confirm?';
         if(!window.confirm(confirmText))return;
@@ -1238,21 +1296,30 @@
           else {
             const result=await rentRequest('rent-execute',{confirmation:'RECLAIM EMPTY ACCOUNTS',previewId:preview.previewId,requestId:makeWithdrawalRequestId()});
             if(!rentRenderRequest(result.request))rentResult.textContent=(rentRu?'Возврат не выполнен: ':'Reclaim not completed: ')+(result.error||'check status');
+            if(rentPending(result.request)){rentAutoPending=true;rentScheduleStatus();}
           }
         }catch(error){rentResult.textContent=(all?rentResult.textContent+' · ':'')+(rentRu?'Проверьте статус, не повторяйте отправку: ':'Check status before resubmitting: ')+(error.message||'network');}
-        finally{rentSetBusy(false);void loadBalance();void loadActivity();}
+        finally{rentSetBusy(false);rentScheduleStatus(1000);void loadBalance();void loadActivity();}
       });
       rentCheck.addEventListener('click',async()=>{
         if(rentBusy)return;rentPreview=null;rentSetBusy(true);rentResult.textContent=walletText('loading');
         try{
           const data=await rentRequest('rent-status');
           if(!rentRenderRequest(data.request))rentResult.textContent=rentRu?'Нет предыдущих запросов.':'No previous requests.';
+          if(rentPending(data.request)){rentAutoPending=true;rentScheduleStatus();}
           if(data.request?.status==='confirmed'){void loadBalance();void loadActivity();}
         }catch(error){rentResult.textContent=(rentRu?'Статус недоступен: ':'Status unavailable: ')+(error.message||'network');}
         finally{rentSetBusy(false);}
       });
       rentPanel.append(rentHeading,rentNote,rentScan,rentSubmit,rentCheck,rentStop,rentResult,rentProgress,rentSignature);
       panel.append(balanceRow,withdrawSolButton,checkWithdrawalButton,depositNote,...(data.rentReclaimAvailable===true?[rentPanel]:[]),reconciliationRow,activityHeader,activityList,dashNode('small','',walletText('privateKey')));
+      if(data.rentReclaimAvailable===true){
+        const saved=rentRestore();
+        if(saved){
+          rentSetBusy(true);
+          void rentRunBulk(saved,saved.index).catch(error=>{rentForget();rentResult.textContent=(rentRu?'Проверьте статус возврата: ':'Check reclaim status: ')+error.message;}).finally(()=>{rentSetBusy(false);rentScheduleStatus(1000);void loadBalance();void loadActivity();});
+        }else{rentForget();rentScheduleStatus(1000);}
+      }
       activityRefresh.addEventListener('click',()=>loadActivity(false));
       panel.dataset.loading='false';panel.dataset.loaded='true';
       loadBalance();loadActivity();loadReconciliationState();
