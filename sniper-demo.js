@@ -2450,7 +2450,11 @@
         '#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-center{display:flex!important;flex-direction:column!important;grid-column:1/-1!important;width:100%!important;max-width:none!important;min-width:0!important;min-height:clamp(360px,calc(100vh - 430px),760px)!important;gap:10px!important;padding:0!important}',
         '#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-chart-panel{display:flex!important;width:100%!important;max-width:none!important;min-width:0!important;min-height:clamp(360px,calc(100vh - 430px),760px)!important;flex:1 1 auto!important;box-sizing:border-box!important}',
         '#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-chart{height:100%!important;min-height:0!important;flex:1 1 auto!important}',
-        '#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-chart svg{display:block!important;width:100%!important;height:100%!important;min-height:0!important}'
+        '#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-chart svg{display:block!important;width:100%!important;height:100%!important;min-height:0!important}',
+        '#zombie-sniper-demo[data-active-tab="stats"] .zs-center{display:flex!important;flex-direction:column!important;grid-column:1/-1!important;width:100%!important;max-width:none!important;min-width:0!important;min-height:clamp(360px,calc(100vh - 430px),760px)!important;gap:10px!important;padding:0!important}',
+        '#zombie-sniper-demo[data-active-tab="stats"] .zs-chart-panel{display:flex!important;width:100%!important;max-width:none!important;min-width:0!important;min-height:clamp(360px,calc(100vh - 430px),760px)!important;flex:1 1 auto!important;box-sizing:border-box!important}',
+        '#zombie-sniper-demo[data-active-tab="stats"] .zs-chart{height:100%!important;min-height:0!important;flex:1 1 auto!important}',
+        '#zombie-sniper-demo[data-active-tab="stats"] .zs-chart svg{display:block!important;width:100%!important;height:100%!important;min-height:0!important}'
       ].join('');
       document.head.append(style);
     }
@@ -2983,12 +2987,12 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
       
       if(tab==='stats'){
         renderStats();
+        // Stats is a chart-only view. The Simulation Performance cards duplicate
+        // the summary already shown on the Sniper tab, so keep them out here.
+        statsPanel.classList.add('zs-tab-hidden');
         portrait.classList.add('zs-tab-hidden');core.classList.add('zs-tab-hidden');toggle.classList.add('zs-tab-hidden');uptime.classList.add('zs-tab-hidden');
-        if(state.tradingMode==='live'){
-          statsPanel.classList.add('zs-tab-hidden');centerTitle.classList.add('zs-tab-hidden');feedIndicator.classList.add('zs-tab-hidden');centerSummary.classList.add('zs-tab-hidden');chartPanel.classList.remove('zs-tab-hidden');
-        }else{
-          statsPanel.classList.remove('zs-tab-hidden');centerTitle.classList.remove('zs-tab-hidden');feedIndicator.classList.remove('zs-tab-hidden');centerSummary.classList.remove('zs-tab-hidden');chartPanel.classList.add('zs-tab-hidden');
-        }
+        centerTitle.classList.add('zs-tab-hidden');feedIndicator.classList.add('zs-tab-hidden');centerSummary.classList.add('zs-tab-hidden');
+        chartPanel.classList.remove('zs-tab-hidden');
       }else{
         statsPanel.classList.add('zs-tab-hidden');portrait.classList.remove('zs-tab-hidden');core.classList.remove('zs-tab-hidden');toggle.classList.remove('zs-tab-hidden');uptime.classList.remove('zs-tab-hidden');centerTitle.classList.remove('zs-tab-hidden');feedIndicator.classList.remove('zs-tab-hidden');centerSummary.classList.remove('zs-tab-hidden');chartPanel.classList.remove('zs-tab-hidden');
       }
