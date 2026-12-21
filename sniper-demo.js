@@ -2565,10 +2565,10 @@
       feedIndicator.classList.toggle('is-waiting',!feedReady||savedTrades===0);
       const ru=state.lang==='ru', lp=feed.lpGuard;
       const lines=[feedText], details=[ru?`Получено событий: ${seenEvents}; сохранено сделок: ${savedTrades}`:`Events received: ${seenEvents}; trades saved: ${savedTrades}`];
-      if(lp&&Number.isFinite(lp.entry_skipped_unlocked)){
-        const u=lp.entry_skipped_unlocked||0,p=lp.entry_skipped_pending||0,n=lp.entry_skipped_unverified||0,r=lp.entry_skipped_route_unverified||0;
-        lines.push(ru?`LP (с запуска): открыт ${u} · очередь ${p} · нет данных ${n} · маршрут ${r}`:`LP (since start): unlocked ${u} · waiting ${p} · no data ${n} · route unknown ${r}`);
-        details.push(ru?`Отказы и ожидания на проверках входа, не уникальные монеты. Предварительные проверки: ${lp.prewarm_requests||0}; в очереди: ${lp.prewarm_pending||0}; приоритетные: ${lp.entry_pending||0}. Pump curve не проверяется.`:`Entry-gate skips, not unique mints. Discovery checks: ${lp.prewarm_requests||0}; prewarm queue: ${lp.prewarm_pending||0}; priority queue: ${lp.entry_pending||0}. Pump curve exempt.`);
+      if(lp&&['locked','unlocked','unverified'].some(key=>Number.isFinite(lp[key]))){
+        const locked=Number(lp.locked)||0,unlocked=Number(lp.unlocked)||0,unknown=Number(lp.unverified)||0;
+        lines.push(ru?`LP (с запуска): LOCKED ${locked} · UNLOCKED ${unlocked} · UNKNOWN ${unknown}`:`LP (since start): LOCKED ${locked} · UNLOCKED ${unlocked} · UNKNOWN ${unknown}`);
+        details.push(ru?`Фактические результаты отчётов LP Guard с запуска процесса. UNKNOWN означает, что статус пула не удалось подтвердить. Pump.fun curve исключён из LP-проверки.`:`Actual LP Guard report outcomes since process start. UNKNOWN means the pool status could not be verified. Pump.fun curves are exempt from LP checks.`);
       }
       if(Number.isFinite(feed.shrineTradeFresh15)||Number.isFinite(feed.shrineTradeLate15)){
         const fmt=v=>typeof v==='number'&&Number.isFinite(v)?(v/1000).toFixed(2)+'s':'—';
@@ -2870,7 +2870,7 @@
     .zs-portrait:after{background:linear-gradient(90deg,#0b100ef0 0%,#0b100e5c 58%,#0b100e15),linear-gradient(0deg,#0b100ebd,transparent 68%)!important}
     .zs-portrait b{font-size:13px!important;letter-spacing:.17em!important;text-shadow:0 2px 9px #000}
     .zs-core{width:min(100%,160px)!important;min-height:132px!important;border:1px solid #a5bd9b!important;box-shadow:0 0 25px #8dbb7833,inset 0 0 30px #c2d1bd1c!important}
-    .zs-toggle{min-height:44px!important;box-shadow:0 0 18px #9dbd8d20,inset 0 1px #ffffff24}.zs-feed-indicator{min-height:25px;padding:5px 7px;border:1px solid #806c4a;border-radius:4px;background:#302719;color:#f0c98b;text-align:center;font-size:9px;font-weight:800;letter-spacing:.035em;line-height:1.35;white-space:pre-line}.zs-feed-indicator.is-ready{border-color:#688d68;background:#17291b;color:#b8e3ae}
+    .zs-toggle{min-height:44px!important;box-shadow:0 0 18px #9dbd8d20,inset 0 1px #ffffff24}.zs-feed-indicator{min-height:34px;padding:8px 10px;border:1px solid #806c4a;border-radius:4px;background:#302719;color:#f0c98b;text-align:center;font-size:13px;font-weight:800;letter-spacing:.025em;line-height:1.5;white-space:pre-line}.zs-feed-indicator.is-ready{border-color:#688d68;background:#17291b;color:#b8e3ae}
     .zs-kpi{background:linear-gradient(135deg,#202e24,#111914)!important;border-color:#657b68!important}
     .zs-kpi strong{text-shadow:0 0 14px #b2d69a20}
     .zs-right{background:linear-gradient(145deg,#18231d,#0b110e)!important}
