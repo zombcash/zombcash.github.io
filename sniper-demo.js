@@ -815,7 +815,17 @@
                 (err&&err.message?err.message:'unknown error')+'\\n\\n'+
                 (state.lang==='ru'?'Обновляю подтверждённое состояние.':'Refreshing confirmed state.'));
             }
-            await loadBalance();
+            try{
+              await loadBalance();
+            }catch(refreshError){
+              // Keep the action usable even if the follow-up balance refresh fails.
+              console.warn('Parked BURN state refresh failed:', refreshError&&refreshError.message?refreshError.message:'unknown');
+            }finally{
+              if(burn.isConnected){
+                burn.textContent='BURN';
+                burn.disabled=!burnAvailable||unresolvedSell||unresolvedBurn;
+              }
+            }
           });
           actions.append(burn);
           row.append(details,amount,actions);
