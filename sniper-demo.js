@@ -2870,7 +2870,7 @@
     .zs-portrait:after{background:linear-gradient(90deg,#0b100ef0 0%,#0b100e5c 58%,#0b100e15),linear-gradient(0deg,#0b100ebd,transparent 68%)!important}
     .zs-portrait b{font-size:13px!important;letter-spacing:.17em!important;text-shadow:0 2px 9px #000}
     .zs-core{width:min(100%,160px)!important;min-height:132px!important;border:1px solid #a5bd9b!important;box-shadow:0 0 25px #8dbb7833,inset 0 0 30px #c2d1bd1c!important}
-    .zs-toggle{min-height:44px!important;box-shadow:0 0 18px #9dbd8d20,inset 0 1px #ffffff24}.zs-feed-indicator{min-height:34px;padding:8px 10px;border:1px solid #806c4a;border-radius:4px;background:#302719;color:#f0c98b;text-align:center;font-size:13px;font-weight:800;letter-spacing:.025em;line-height:1.5;white-space:pre-line}.zs-feed-indicator.is-ready{border-color:#688d68;background:#17291b;color:#b8e3ae}
+    .zs-toggle{min-height:44px!important;box-shadow:0 0 18px #9dbd8d20,inset 0 1px #ffffff24}.zs-feed-indicator{display:block!important;box-sizing:border-box!important;flex:0 0 auto!important;width:100%!important;height:auto!important;min-height:58px!important;padding:8px 10px!important;overflow:visible!important;border:1px solid #806c4a;border-radius:4px;background:#302719;color:#f0c98b;text-align:center;font-size:13px;font-weight:800;letter-spacing:.025em;line-height:1.5;white-space:pre-line}.zs-feed-indicator.is-ready{border-color:#688d68;background:#17291b;color:#b8e3ae}
     .zs-kpi{background:linear-gradient(135deg,#202e24,#111914)!important;border-color:#657b68!important}
     .zs-kpi strong{text-shadow:0 0 14px #b2d69a20}
     .zs-right{background:linear-gradient(145deg,#18231d,#0b110e)!important}
