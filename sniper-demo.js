@@ -850,10 +850,13 @@
           summary.textContent=tr('Баланс не подтверждён. Операции недоступны.','Balance unconfirmed. Actions unavailable.');
           tokenList.append(dashNode('small','zs-wallet-token-empty',error));renderReceipts();return;
         }
-        const usdcToken=(usdcBalance&&usdcBalance.mint===USDC_MINT)?usdcBalance:(Array.isArray(tokens)?tokens.find(t=>t&&t.mint===USDC_MINT):null);
+        if(!Array.isArray(tokens)){usdcValue.textContent='—';usdcNote.textContent=tr('Ожидаем подтверждённый баланс Solana.','Waiting for confirmed Solana balance.');}
+        else{
+        const usdcToken=(usdcBalance&&usdcBalance.mint===USDC_MINT)?usdcBalance:tokens.find(t=>t&&t.mint===USDC_MINT);
         const usdcAmount=usdcToken?Number(usdcToken.amount):0;
         if(!Number.isFinite(usdcAmount)||usdcAmount<0||Number(usdcToken?.decimals??6)!==6){usdcValue.textContent=tr('НЕТ ДАННЫХ','UNAVAILABLE');usdcNote.textContent=tr('Ответ по USDC некорректен; баланс не показан как нулевой.','Invalid USDC balance response; it is not shown as zero.');}
         else{usdcValue.textContent=usdcAmount.toLocaleString(undefined,{minimumFractionDigits:6,maximumFractionDigits:6})+' USDC';usdcNote.textContent=tr('Подтверждённый баланс кошелька · не входит в SOL P/L и торговые слоты.','Confirmed wallet balance · excluded from SOL P/L and trading slots.');}
+        }
         const byMint=new Map((Array.isArray(tokens)?tokens:[]).filter(t=>{if(!t||!Number.isFinite(Number(t.amount))||Number(t.amount)<=0)return false;try{return t.rawAmount==null||BigInt(String(t.rawAmount))>0n;}catch(_){return false;}}).map(t=>[String(t.mint),t]));
         const seen=new Set();
         latestParkedPositions=(Array.isArray(parkedPositions)?parkedPositions:[]).filter(p=>p&&p.position_status==='parked'&&Number(p.quantity)>0&&p.position_id&&p.mint&&!seen.has(String(p.position_id))&&seen.add(String(p.position_id))).map(p=>({...p,confirmedTokenBalance:byMint.get(String(p.mint))||null}));
