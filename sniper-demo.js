@@ -857,9 +857,9 @@
                 technical=reason;
                 const routeMatch=reason.match(/sell_route_check_inconclusive(?::|_)(.*)/i);
                 if(routeMatch){
-                  const providerLabels={auto:'Auto',pump:'Pump',raydium:'Raydium',jupiter:'Jupiter'};
+                  const providerLabels={auto:'Auto',pump:'PumpPortal',raydium:'Raydium',shrine:'Shrine',jupiter:'Jupiter'};
                   const errorLabels={liveexecutionerror:ru?'ошибка исполнения':'execution error',timeout:ru?'тайм-аут':'timeout',ratelimit:ru?'лимит запросов':'rate limit',malformedresponse:ru?'неверный ответ':'malformed response'};
-                  const providerPairs=[...routeMatch[1].matchAll(/(auto|pump|raydium|jupiter):([a-z0-9_-]+)/gi)];
+                  const providerPairs=[...routeMatch[1].matchAll(/(auto|pump|raydium|shrine|jupiter):([a-z0-9_-]+)/gi)];
                   const providerSummary=providerPairs.map(match=>(providerLabels[match[1].toLowerCase()]||match[1])+': '+(errorLabels[match[2].toLowerCase()]||match[2])).join('; ');
                   outcome='blocked';
                   dialogTitle=state.lang==='ru'?'Проверка маршрутов не завершена':'Route checks incomplete';
