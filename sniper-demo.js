@@ -718,7 +718,7 @@
         if((pendingStatuses.has(s)&&!stale)||(s==='confirmed'&&p.latest_sell_fill_exists!==true))return {kind:'sell',status:s,signature:p.latest_sell_signature,reason:p.latest_sell_error_code};
         return null;
       };
-      const refreshRows=()=>{if(cachedParkedArgs)renderTokenBalances(...cachedParkedArgs);};
+      const refreshRows=()=>{if(cachedParkedArgs)renderTokenBalances(...cachedParkedArgs,false);};
       const runParkedAction=async(p,action,allowUnknown=false)=>{
         if(parkedBusy||!parkedPreviewReady||pendingFor(p)||!p.confirmedTokenBalance)return 'blocked';
         parkedBusy=true;refreshRows();
@@ -800,7 +800,7 @@
           if(result!=='confirmed')break;
         }
       });
-      const renderTokenBalances=(tokens,parkedPositions=[],error='',burnAvailable=false,burnUnavailableReason='',previewAvailable=false,activeSellRequests=null)=>{
+      const renderTokenBalances=(tokens,parkedPositions=[],error='',burnAvailable=false,burnUnavailableReason='',previewAvailable=false,activeSellRequests=null,freshSnapshot=true)=>{
         cachedParkedArgs=[tokens,parkedPositions,error,burnAvailable,burnUnavailableReason,previewAvailable,activeSellRequests];
         parkedPreviewReady=previewAvailable===true;
         tokenList.replaceChildren();
@@ -813,7 +813,7 @@
         const seen=new Set();
         latestParkedPositions=(Array.isArray(parkedPositions)?parkedPositions:[]).filter(p=>p&&p.position_status==='parked'&&Number(p.quantity)>0&&p.position_id&&p.mint&&!seen.has(String(p.position_id))&&seen.add(String(p.position_id))).map(p=>({...p,confirmedTokenBalance:byMint.get(String(p.mint))||null}));
         // The current DB order, not a transport error, determines unlock.
-        for(const p of latestParkedPositions){
+        if(freshSnapshot)for(const p of latestParkedPositions){
           const local=receipts.items.get(String(p.position_id));
           if(local?.status!=='pending'||local.action!=='sell'||pendingFor(p))continue;
           const changed=String(p.last_exit_order_id||'')!==local.baselineOrder;
