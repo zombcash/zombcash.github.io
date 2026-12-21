@@ -811,6 +811,38 @@
                 :(state.lang==='ru'?'Безвозвратно сжечь только учтённое количество этой позиции':'Irreversibly burn only this position’s tracked quantity');
           burn.addEventListener('click',async()=>{
             if(!burnAvailable||unresolvedSell||unresolvedBurn)return;
+            burn.disabled=true;
+            burn.textContent=state.lang==='ru'?'ПРОВЕРКА ДОСТУПНОСТИ…':'CHECKING BURN READINESS…';
+            try{
+              const preflightResponse=await fetch(AUTH_API+'/api/sniper/wallet/parked-burn-preflight',{
+                method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
+                body:JSON.stringify({positionId:String(parkedPosition.position_id)}),cache:'no-store'
+              });
+              const preflight=await preflightResponse.json().catch(()=>({}));
+              if(preflight.status!=='burn_ready'||preflight.ok!==true){
+                const status=String(preflight.status||'blocked');
+                const title=status==='sell_available'?(state.lang==='ru'?'НАЙДЕН МАРШРУТ ПРОДАЖИ':'SELL ROUTE AVAILABLE'):
+                  status==='check_inconclusive'?(state.lang==='ru'?'ПРОВЕРКА НЕ ЗАВЕРШЕНА':'CHECK INCONCLUSIVE'):
+                  (state.lang==='ru'?'BURN ЗАБЛОКИРОВАН':'BURN BLOCKED');
+                const message=status==='sell_available'?(state.lang==='ru'?'Обнаружен безопасный маршрут SELL. Сжигание запрещено — используй SELL для возврата средств.':'A safe SELL route was found. Burning is blocked — use SELL to recover value.'):
+                  status==='check_inconclusive'?(state.lang==='ru'?'Не все проверки маршрутов дали однозначный ответ. BURN не запускался. Повтори проверку позже.':'Route checks were inconclusive. BURN was not started. Retry the check later.'):
+                  (state.lang==='ru'?'Проверка не разрешила сжигание. Транзакция не отправлялась.':'Preflight did not authorize burning. No transaction was sent.');
+                showBurnDialog(status==='sell_available'?'blocked':'error',title,message,preflight.error||preflight.reason||'');
+                await loadBalance();
+                return;
+              }
+              if(preflight.broadcasted!==false||preflight.simulated!==true){
+                showBurnDialog('error',state.lang==='ru'?'ОТВЕТ ПРОВЕРКИ НЕКОРРЕКТЕН':'INVALID PREFLIGHT RESPONSE',
+                  state.lang==='ru'?'Сервер не подтвердил безопасную симуляцию. BURN не запускался.':'Server did not confirm a safe simulation. BURN was not started.');
+                await loadBalance();return;
+              }
+            }catch(_){
+              showBurnDialog('error',state.lang==='ru'?'ПРОВЕРКА НЕДОСТУПНА':'PREFLIGHT UNAVAILABLE',
+                state.lang==='ru'?'Не удалось проверить готовность. BURN не запускался.':'Could not verify readiness. BURN was not started.');
+              await loadBalance();return;
+            }
+            burn.disabled=false;
+            burn.textContent='BURN';
             const requestId=window.crypto&&typeof window.crypto.randomUUID==='function'
               ?window.crypto.randomUUID():'';
             if(!requestId){
