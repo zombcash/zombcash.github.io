@@ -2445,7 +2445,12 @@
         '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-kpi{display:flex!important}',
         '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-kpi-0{min-width:0!important;overflow:hidden!important}',
         '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-kpi-0 strong{white-space:nowrap!important;font-size:clamp(11px,1.05vw,17px)!important;letter-spacing:-.035em!important;line-height:1.15!important;max-width:100%!important}',
-        '#zombie-sniper-demo.zs-mode-live .zs-center-summary,#zombie-sniper-demo.zs-mode-live .zs-chart-panel,#zombie-sniper-demo.zs-mode-live .zs-stats-extra{display:block!important}'
+        '#zombie-sniper-demo.zs-mode-live .zs-center-summary,#zombie-sniper-demo.zs-mode-live .zs-chart-panel,#zombie-sniper-demo.zs-mode-live .zs-stats-extra{display:block!important}',
+        '#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-layout{display:grid!important;grid-template-columns:minmax(0,1fr)!important;width:100%!important;max-width:none!important;min-width:0!important;gap:0!important}',
+        '#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-center{display:flex!important;flex-direction:column!important;grid-column:1/-1!important;width:100%!important;max-width:none!important;min-width:0!important;min-height:clamp(360px,calc(100vh - 430px),760px)!important;gap:10px!important;padding:0!important}',
+        '#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-chart-panel{display:flex!important;width:100%!important;max-width:none!important;min-width:0!important;min-height:clamp(360px,calc(100vh - 430px),760px)!important;flex:1 1 auto!important;box-sizing:border-box!important}',
+        '#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-chart{height:100%!important;min-height:0!important;flex:1 1 auto!important}',
+        '#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-chart svg{display:block!important;width:100%!important;height:100%!important;min-height:0!important}'
       ].join('');
       document.head.append(style);
     }
@@ -2976,8 +2981,17 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
       if(walletActive)refreshWalletInfo();
       layout.classList.toggle('zs-tab-hidden',tab==='help');
       
-      if(tab==='stats'){renderStats();statsPanel.classList.remove('zs-tab-hidden');portrait.classList.add('zs-tab-hidden');core.classList.add('zs-tab-hidden');toggle.classList.add('zs-tab-hidden');uptime.classList.add('zs-tab-hidden');chartPanel.classList.add('zs-tab-hidden');}
-      else{statsPanel.classList.add('zs-tab-hidden');portrait.classList.remove('zs-tab-hidden');core.classList.remove('zs-tab-hidden');toggle.classList.remove('zs-tab-hidden');uptime.classList.remove('zs-tab-hidden');chartPanel.classList.remove('zs-tab-hidden');}
+      if(tab==='stats'){
+        renderStats();
+        portrait.classList.add('zs-tab-hidden');core.classList.add('zs-tab-hidden');toggle.classList.add('zs-tab-hidden');uptime.classList.add('zs-tab-hidden');
+        if(state.tradingMode==='live'){
+          statsPanel.classList.add('zs-tab-hidden');centerTitle.classList.add('zs-tab-hidden');feedIndicator.classList.add('zs-tab-hidden');centerSummary.classList.add('zs-tab-hidden');chartPanel.classList.remove('zs-tab-hidden');
+        }else{
+          statsPanel.classList.remove('zs-tab-hidden');centerTitle.classList.remove('zs-tab-hidden');feedIndicator.classList.remove('zs-tab-hidden');centerSummary.classList.remove('zs-tab-hidden');chartPanel.classList.add('zs-tab-hidden');
+        }
+      }else{
+        statsPanel.classList.add('zs-tab-hidden');portrait.classList.remove('zs-tab-hidden');core.classList.remove('zs-tab-hidden');toggle.classList.remove('zs-tab-hidden');uptime.classList.remove('zs-tab-hidden');centerTitle.classList.remove('zs-tab-hidden');feedIndicator.classList.remove('zs-tab-hidden');centerSummary.classList.remove('zs-tab-hidden');chartPanel.classList.remove('zs-tab-hidden');
+      }
     }
     dcopy().nav.forEach((label,i)=>{if(i===5)label=walletText('nav');const b=dashNode('button','',label);b.dataset.zsNav=String(i);b.type='button';b.setAttribute('role','tab');b.addEventListener('click',()=>selectTab(tabTargets[i]||'sniper'));nav.append(b);});
     const walletTab=dashNode('button','',walletText('nav'));walletTab.dataset.zsNav='5';walletTab.type='button';walletTab.setAttribute('role','tab');walletTab.addEventListener('click',()=>selectTab('wallet'));nav.append(walletTab);
