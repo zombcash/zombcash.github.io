@@ -1,43 +1,29 @@
-const fs = require('node:fs');
-const source = fs.readFileSync('sniper-demo.js', 'utf8');
-
-const renderStart = source.indexOf('const renderTokenBalances=');
-const renderEnd = source.indexOf("\n      if(!document.getElementById('zs-wallet-token-styles'))", renderStart);
-if (renderStart < 0 || renderEnd < 0) throw new Error('Parked position renderer was not found');
-const renderer = source.slice(renderStart, renderEnd);
-
-const sellStart = renderer.indexOf("sellParked.addEventListener('click',async()=>{");
-const sellEnd = renderer.indexOf("\n          });\n          actions.append(sellParked);", sellStart);
-if (sellStart < 0 || sellEnd < 0) throw new Error('Parked SELL handler was not found');
-const sellHandler = renderer.slice(sellStart, sellEnd);
-
-const checks = [
-  [source.includes("'PARKED POSITIONS'"), 'panel heading must identify parked positions, not all wallet tokens'],
-  [renderer.includes("p.position_status==='parked'"), 'only parked positions may be rendered'],
-  [renderer.includes('tokenByMint.has(String(p.mint))'), 'a parked position must match a confirmed wallet token balance'],
-  [renderer.includes('BigInt(String(item.rawAmount))>0n'), 'zero raw on-chain balances must not be rendered'],
-  [renderer.includes('currentParked.forEach(parkedPosition=>'), 'rows must be built from parked positions, not the general token list'],
-  [renderer.includes("const burn=dashNode('button','zs-wallet-token-burn','BURN')"), 'the BURN action must be visible'],
-  [renderer.includes('burn.disabled=!burnAvailable||unresolvedSell||unresolvedBurn;'), 'BURN must require server capability and no unresolved SELL/BURN'],
-  [renderer.includes("'/api/sniper/wallet/parked-burn'"), 'BURN must call the guarded parked-burn endpoint'],
-  [renderer.includes("confirmation:'BURN PARKED TOKEN'"), 'BURN must send the explicit confirmation phrase'],
-  [renderer.includes('window.crypto.randomUUID()'), 'BURN must use a unique secure request ID'],
-  [source.includes('burnAvailable===true'), 'BURN capability must come from the server balance response'],
-  [renderer.includes('const withdrawToken=dashNode'), 'WITHDRAW must be visible for every parked position'],
-  [renderer.includes('withdrawToken.disabled=!withdrawalEnabled;'), 'WITHDRAW must be disabled until a destination is configured'],
-  [renderer.includes('unresolvedBurn'), 'pending BURN reconciliation must lock conflicting SELL/BURN actions'],
-  [sellHandler.includes('sellParked.disabled=true;'), 'SELL must lock before the request is sent'],
-  [sellHandler.includes("'/api/sniper/wallet/parked-sell'"), 'SELL must continue to use the existing parked-sell endpoint'],
-  [sellHandler.includes('await loadBalance();'), 'SELL result must refresh the authoritative wallet snapshot'],
-  [!sellHandler.includes('sellParked.disabled=false;'), 'a client-side SELL error must never unlock the action'],
-  [renderer.includes('if(!burnAvailable||unresolvedSell||unresolvedBurn)return;'), 'BURN handler must fail closed if server capability or reconciliation is unavailable'],
-  [renderer.includes('DO NOT RETRY')||renderer.includes('НЕ ПОВТОРЯЙ'), 'uncertain BURN results must warn against retries'],
-];
-
-const failures = checks.filter(([ok]) => !ok).map(([, message]) => message);
-if (failures.length) {
-  console.error(failures.join('\n'));
-  process.exitCode = 1;
-} else {
-  console.log('Parked-position panel and action safeguards: PASS');
-}
+const fs=require('node:fs');
+const assert=require('node:assert/strict');
+const source=fs.readFileSync('sniper-demo.js','utf8');
+const section=source.slice(source.indexOf("const tokenSection=dashNode('section','zs-wallet-token-section')"),source.indexOf("const depositNote=dashNode"));
+const render=section.slice(section.indexOf('const renderTokenBalances='));
+const run=section.slice(section.indexOf('const runParkedAction='),section.indexOf("refreshParked.addEventListener"));
+assert.ok(section.includes("'PARKED POSITIONS'"));
+assert.ok(render.includes("p.position_status==='parked'"));
+assert.ok(render.includes('BigInt(String(t.rawAmount))>0n'));
+assert.ok(render.includes('!item||!!lock'));
+assert.ok(render.includes("action==='burn'&&!burnAvailable"));
+assert.ok(render.includes("action==='transfer'&&(!withdrawalEnabled||transferPaused||walletBurnPending)"));
+assert.ok(run.includes("pendingFor(p)||!p.confirmedTokenBalance"));
+assert.ok(run.indexOf("apiAction('parked-action-preview'")<run.indexOf('reviewAction('));
+assert.ok(run.indexOf('if(!ok)')<run.indexOf('const result=await apiAction(path,body'));
+assert.ok(run.includes("preview.simulated!==true||preview.broadcasted!==false"));
+assert.ok(run.includes("'SELL PARKED TOKEN'")&&run.includes("'BURN PARKED TOKEN'")&&run.includes("'WITHDRAW ASSET'"));
+assert.ok(run.includes('expectedAmountRaw=preview.amountRaw')&&run.includes('expectedDestination=preview.destination'));
+assert.ok(run.includes('expectedQuantity:preview.trackedAmount'));
+assert.ok(run.includes('expectedFeeLamports=preview.feeLamports'));
+assert.ok(run.includes('requestId:makeWithdrawalRequestId()'));
+assert.ok(run.includes("executing?'pending':'blocked'"));
+assert.ok(run.includes("status==='confirmed'&&result.ok===true"));
+assert.ok(run.includes("await loadBalance();void loadActivity()"));
+assert.ok(run.indexOf('await loadBalance()')<run.lastIndexOf('parkedBusy=false'));
+assert.ok(render.includes("local?.status==='pending'"));
+assert.ok(section.includes("link.href='https://solscan.io/tx/'+sig"));
+assert.ok(source.includes('balanceData.parkedActionsPreview===true'));
+console.log('Parked-position preview, explicit confirmation, receipt and action safeguards: PASS');
