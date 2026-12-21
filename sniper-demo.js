@@ -592,7 +592,7 @@
           const formattedBalance=balanceData.sol.toLocaleString(undefined,{minimumFractionDigits:4,maximumFractionDigits:9})+' SOL';
           balanceValue.textContent=formattedBalance;
           balanceValue.title=walletText('confirmed');
-          renderTokenBalances(balanceData.tokens,balanceData.parkedPositions||[], '', balanceData.burnAvailable===true, String(balanceData.burnUnavailableReason||''),balanceData.parkedActionsPreview===true);
+          renderTokenBalances(balanceData.tokens,balanceData.parkedPositions||[], '', balanceData.burnAvailable===true, String(balanceData.burnUnavailableReason||''),balanceData.parkedActionsPreview===true,balanceData.parkedActionsRecovery===true?balanceData.activeParkedSellRequests:null);
           state.liveWalletBalanceText=formattedBalance;
           applyLiveBalanceCard(formattedBalance,true);
           if(state.tradingMode==='live')renderStats();
@@ -621,6 +621,8 @@
       [sellAllParked,refreshParked].forEach(b=>b.type='button');
       toolbar.append(sellAllParked,refreshParked);
       const operations=dashNode('section','zs-park-receipts');
+      const operationsFold=dashNode('details','zs-park-history');
+      operationsFold.append(dashNode('summary','',tr('Журнал операций','Operation history')),operations);operationsFold.hidden=true;
       operations.setAttribute('aria-live','polite');
       const tokenList=dashNode('div','zs-wallet-token-list');
       const actionNames={sell:tr('Продать','Sell'),transfer:tr('Передать','Transfer'),burn:tr('Сжечь','Burn')};
@@ -659,9 +661,9 @@
       const receiptLabels={checking:tr('ПРОВЕРКА','CHECKING'),review:tr('ОЖИДАЕТ ПОДТВЕРЖДЕНИЯ','REVIEW'),sending:tr('ОТПРАВКА / СВЕРКА','SUBMITTING / RECONCILING'),confirmed:tr('ПОДТВЕРЖДЕНО','CONFIRMED'),partial:tr('ЧАСТИЧНО','PARTIAL'),pending:tr('ОЖИДАЕТ СВЕРКИ','PENDING'),blocked:tr('ОСТАНОВЛЕНО','BLOCKED'),cancelled:tr('ОТМЕНЕНО','CANCELLED')};
       const renderReceipts=()=>{
         operations.replaceChildren();
-        if(!receipts.items.size){operations.hidden=true;return;}
-        operations.hidden=false;
-        operations.append(dashNode('h4','',tr('ПОСЛЕДНИЕ ОПЕРАЦИИ','RECENT OPERATIONS')));
+        if(!receipts.items.size){operationsFold.hidden=true;return;}
+        operationsFold.hidden=false;operations.hidden=false;
+
         Array.from(receipts.items.values()).reverse().slice(0,8).forEach(record=>{
           const r=dashNode('div','zs-park-receipt is-'+record.status);
           const top=dashNode('div','zs-park-receipt-top');
@@ -674,14 +676,14 @@
           operations.append(r);
         });
       };
-      const record=(p,action,status,message,detail='',signatures=[])=>{
+      const record=(p,action,status,message,detail='',signatures=[],meta={})=>{
         const key=String(p.position_id),name=String(p.token_symbol||p.mint||'').slice(0,30);
         receipts.items.delete(key);
-        receipts.items.set(key,{name,action,status,message,detail,signatures});
+        receipts.items.set(key,{name,action,status,message,detail,signatures,...meta});
         while(receipts.items.size>25)receipts.items.delete(receipts.items.keys().next().value);
-        renderReceipts();
+        renderReceipts();refreshRows();
       };
-      const reviewAction=(title,rows,warning,destructive=false)=>new Promise(resolve=>{
+      const reviewAction=(title,rows,warning,destructive=false,unverified=false)=>new Promise(resolve=>{
         const mask=dashNode('div','zs-park-modal-mask');
         const box=dashNode('section','zs-park-modal');box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');box.setAttribute('aria-label',title);
         const heading=dashNode('h3','',title);
@@ -692,7 +694,9 @@
         const accept=dashNode('button',destructive?'zs-wallet-token-burn':'zs-wallet-token-sell',destructive?tr('ДА, СЖЕЧЬ','YES, BURN'):tr('ПОДТВЕРДИТЬ','CONFIRM'));
         [cancel,accept].forEach(b=>b.type='button');
         buttons.append(cancel,accept);
-        box.append(heading,list,dashNode('p','zs-park-warning',warning),buttons);mask.append(box);document.body.append(mask);
+        box.append(heading,list,dashNode('p','zs-park-warning',warning));
+        if(unverified){const typed=dashNode('input','zs-park-confirm');typed.placeholder='BURN';typed.setAttribute('aria-label',tr('Введите BURN для подтверждения риска','Type BURN to acknowledge the risk'));accept.disabled=true;typed.addEventListener('input',()=>{accept.disabled=typed.value!=='BURN';});box.append(dashNode('small','',tr('Введите BURN, если осознанно уничтожаете токен с неизвестной стоимостью.','Type BURN to deliberately destroy a token of unknown value.')),typed);}
+        box.append(buttons);mask.append(box);document.body.append(mask);
         let closed=false;
         const close=value=>{if(closed)return;closed=true;document.removeEventListener('keydown',onKey);mask.remove();resolve(value);};
         const onKey=e=>{if(e.key==='Escape')close(false);};
@@ -700,9 +704,12 @@
       });
       const sleepTimeout=(url,options,ms)=>{const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),ms);return fetch(url,{...options,signal:controller.signal}).finally(()=>clearTimeout(timer));};
       const apiAction=async(path,body,timeout)=>{
-        const response=await sleepTimeout(AUTH_API+'/api/sniper/wallet/'+path,{method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'},timeout);
-        const result=await response.json().catch(()=>({}));
-        return {...result,httpStatus:response.status};
+        const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),timeout);
+        try{
+          const response=await fetch(AUTH_API+'/api/sniper/wallet/'+path,{method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store',signal:controller.signal});
+          const result=await response.json();
+          return {...result,httpStatus:response.status};
+        }finally{clearTimeout(timer);}
       };
       const pendingFor=p=>{
         const s=String(p.latest_sell_status||'').toLowerCase(),b=String(p.latest_burn_status||'').toLowerCase();
@@ -711,20 +718,22 @@
         if((pendingStatuses.has(s)&&!stale)||(s==='confirmed'&&p.latest_sell_fill_exists!==true))return {kind:'sell',status:s,signature:p.latest_sell_signature,reason:p.latest_sell_error_code};
         return null;
       };
-      const refreshRows=()=>{if(cachedParkedArgs)renderTokenBalances(...cachedParkedArgs);};
-      const runParkedAction=async(p,action)=>{
+      const refreshRows=()=>{if(cachedParkedArgs)renderTokenBalances(...cachedParkedArgs,false);};
+      const runParkedAction=async(p,action,allowUnknown=false)=>{
         if(parkedBusy||!parkedPreviewReady||pendingFor(p)||!p.confirmedTokenBalance)return 'blocked';
         parkedBusy=true;refreshRows();
-        let executing=false;
+        let executing=false,executionMeta={};
         try{
           record(p,action,'checking',tr('Проверяем баланс, маршрут и симуляцию. Транзакция не отправлялась.','Checking balance, route and simulation. No transaction sent.'));
-          const base={action,positionId:String(p.position_id),kind:'token',mint:String(p.mint)};
+          const base={action,positionId:String(p.position_id),kind:'token',mint:String(p.mint),allowUnverifiedRoute:action==='burn'&&allowUnknown};
           const preview=await apiAction('parked-action-preview',base,50000);
           if(preview.ok!==true||preview.status!==action+'_ready'||preview.simulated!==true||preview.broadcasted!==false){
             const code=String(preview.reason||preview.error||preview.status||('HTTP '+preview.httpStatus));
             record(p,action,'blocked',readableError(code)+(preview.status==='sell_available'?' '+tr('Используй «Продать».','Use Sell.'):'')+' '+tr('Запрос на исполнение не отправлялся.','No execution request was sent.'),code);
             return 'blocked';
           }
+          const routeUnverified=action==='burn'&&preview.routeUnverified===true;
+          if(routeUnverified&&!allowUnknown){record(p,action,'blocked',readableError('sell_route_check_inconclusive'),'sell_route_check_inconclusive');return 'blocked';}
           const rows=[[tr('Токен / Mint','Token / Mint'),p.mint],[tr('Остаток позиции','Tracked position'),preview.trackedAmount],[tr('Баланс Solana','Solana balance'),preview.onChainAmount]];
           if(action==='sell'){
             rows.push([tr('Маршрут','Route'),preview.pool],[tr('Первая часть','First chunk'),preview.firstChunk],[tr('Оценка первой части, SOL','First chunk estimate, SOL'),preview.estimatedFirstChunkLamports!=null?(Number(preview.estimatedFirstChunkLamports)/1e9).toFixed(9):tr('Не предоставлена','Unavailable')]);
@@ -732,17 +741,19 @@
             rows.push([tr('Сетевая комиссия, SOL','Network fee, SOL'),preview.feeLamports!=null?(Number(preview.feeLamports)/1e9).toFixed(9):'—']);
             if(action==='transfer')rows.push([tr('Получатель','Recipient'),preview.destination],[tr('Счёт получателя','Recipient account'),tr('Может потребоваться депозит SOL для создания ATA.','An additional SOL rent deposit for ATA creation may be needed.')]);
           }
-          record(p,action,'review',tr('Проверка пройдена. Подтверди точные данные.','Preview passed. Review the details.'));
+          const quote=action==='sell'&&preview.estimatedFirstChunkLamports!=null?tr('Оценка части: ','Estimated chunk: ')+(Number(preview.estimatedFirstChunkLamports)/1e9).toFixed(9)+' SOL · '+preview.pool:null;
+          record(p,action,'review',quote||tr('Проверка пройдена. Подтверди точные данные.','Preview passed. Review the details.'));
           const ok=await reviewAction(actionNames[action]+' · '+String(p.token_symbol||p.mint).slice(0,24),rows,
-            action==='burn'?tr('Необратимо: токены будут уничтожены; SOL за них не начисляется. Возврат депозита — отдельно через RENT.','Irreversible: tokens will be destroyed; no sale proceeds. Rent is reclaimed separately.'):
+            action==='burn'?(routeUnverified?tr('Внимание: ликвидность неизвестна, токен может иметь стоимость. Сжигание необратимо, SOL за токены не поступит.','Warning: liquidity is unknown and the token may have value. Irreversible destruction; no SOL proceeds.'):tr('Необратимо: токены будут уничтожены; SOL за них не начисляется. Возврат депозита — отдельно через RENT.','Irreversible: tokens will be destroyed; no sale proceeds. Rent is reclaimed separately.')):
             action==='sell'?tr('Цена может измениться. Сервер повторно проверит маршрут и баланс перед отправкой каждой части.','Price may change. The server rechecks the route and balance before each chunk.'):
-            tr('Передача на указанный серверный адрес. Бот не изменяет этот адрес.','Transfer to the configured server destination. The bot will not change this address.'),action==='burn');
-          if(!ok){record(p,action,'cancelled',tr('Отменено пользователем. Ничего не отправлено.','Cancelled. Nothing sent.'));return 'cancelled';}
+            tr('Передача на указанный серверный адрес. Бот не изменяет этот адрес.','Transfer to the configured server destination. The bot will not change this address.'),action==='burn',routeUnverified);
+          if(!ok){record(p,action,'cancelled',(quote?quote+' · ':'')+tr('Ничего не отправлено.','Nothing sent.'));return 'cancelled';}
           executing=true;
           record(p,action,'sending',tr('Проверяем повторно и ждём ответ Solana. Не повторяй операцию.','Rechecking and awaiting Solana. Do not repeat.'));
           const body={...base,requestId:makeWithdrawalRequestId(),expectedQuantity:preview.trackedAmount};
           const path=action==='sell'?'parked-sell':action==='burn'?'parked-burn':'withdraw';
-          body.confirmation=action==='sell'?'SELL PARKED TOKEN':action==='burn'?'BURN PARKED TOKEN':'WITHDRAW ASSET';
+          body.confirmation=action==='sell'?'SELL PARKED TOKEN':action==='burn'?(routeUnverified?'BURN PARKED TOKEN - VALUE MAY REMAIN':'BURN PARKED TOKEN'):'WITHDRAW ASSET';
+          executionMeta={requestId:body.requestId,startedAt:Date.now(),baselineOrder:String(p.last_exit_order_id||''),baselineQuantity:String(p.quantity),baselineChain:String(p.confirmedTokenBalance.amount)};
           if(action==='burn')body.expectedFeeLamports=preview.feeLamports;
           if(action==='transfer'){body.expectedAmountRaw=preview.amountRaw;body.expectedDestination=preview.destination;}
           const result=await apiAction(path,body,120000);
@@ -754,11 +765,12 @@
           if(result.burnedAmount!=null&&status==='confirmed')amounts.push(tr('Сожжено: ','Burned: ')+result.burnedAmount);
           if(action==='transfer'&&status==='confirmed')amounts.push(tr('Передано: ','Transferred: ')+preview.trackedAmount+' · '+preview.destination);
           const detail=String(result.errorCode||result.error||result.note||status||('HTTP '+result.httpStatus));
-          const label=status==='confirmed'&&result.ok===true?'confirmed':status==='partial'?'partial':pendingStatuses.has(status)||result.httpStatus>=500?'pending':'blocked';
-          record(p,action,label,amounts.join(' · ')|| (label==='confirmed'?tr('Транзакция подтверждена сетью.','Transaction confirmed on-chain.'):label==='pending'?tr('Результат ещё не подтверждён. Не повторяй запрос; обнови статус.','Outcome not confirmed. Do not retry; reconcile.'):readableError(detail)),detail,signatures);
+          const explicitlyBlocked=status==='blocked'||status==='failed'||(result.signed===false&&result.broadcast===false);
+          const label=status==='confirmed'&&result.ok===true?'confirmed':status==='partial'?'partial':explicitlyBlocked?'blocked':pendingStatuses.has(status)||status==='pending'||result.httpStatus>=500?'pending':'blocked';
+          record(p,action,label,amounts.join(' · ')|| (label==='confirmed'?tr('Транзакция подтверждена сетью.','Transaction confirmed on-chain.'):label==='pending'?tr('Результат ещё не подтверждён. Не повторяй запрос; обнови статус.','Outcome not confirmed. Do not retry; reconcile.'):readableError(detail)),detail,signatures,executionMeta);
           return label;
         }catch(error){
-          record(p,action,executing?'pending':'blocked',executing?tr('Ответ сервера не получен. Исполнение неизвестно — не повторяй до сверки.','Server response unavailable. Execution unknown; reconcile before retrying.'):tr('Проверка недоступна. Запрос на исполнение не отправлялся.','Preview unavailable. No execution request was sent.'),String(error&&error.message||'network_error'));
+          record(p,action,executing?'pending':'blocked',executing?tr('Ответ сервера не получен. Исполнение неизвестно — не повторяй до сверки.','Server response unavailable. Execution unknown; reconcile before retrying.'):tr('Проверка недоступна. Запрос на исполнение не отправлялся.','Preview unavailable. No execution request was sent.'),String(error&&error.message||'network_error'),[],executionMeta);
           return executing?'pending':'blocked';
         }finally{
           if(executing){await loadBalance();void loadActivity();}
@@ -778,7 +790,7 @@
             }
           }
         }catch(_){}
-        finally{await loadBalance();refreshParked.disabled=false;}
+        finally{await loadBalance();void loadActivity();refreshParked.disabled=false;}
       });
       sellAllParked.addEventListener('click',async()=>{
         if(parkedBusy)return;
@@ -788,8 +800,8 @@
           if(result!=='confirmed')break;
         }
       });
-      const renderTokenBalances=(tokens,parkedPositions=[],error='',burnAvailable=false,burnUnavailableReason='',previewAvailable=false)=>{
-        cachedParkedArgs=[tokens,parkedPositions,error,burnAvailable,burnUnavailableReason,previewAvailable];
+      const renderTokenBalances=(tokens,parkedPositions=[],error='',burnAvailable=false,burnUnavailableReason='',previewAvailable=false,activeSellRequests=null,freshSnapshot=true)=>{
+        cachedParkedArgs=[tokens,parkedPositions,error,burnAvailable,burnUnavailableReason,previewAvailable,activeSellRequests];
         parkedPreviewReady=previewAvailable===true;
         tokenList.replaceChildren();
         if(error){
@@ -800,8 +812,20 @@
         const byMint=new Map((Array.isArray(tokens)?tokens:[]).filter(t=>{if(!t||!Number.isFinite(Number(t.amount))||Number(t.amount)<=0)return false;try{return t.rawAmount==null||BigInt(String(t.rawAmount))>0n;}catch(_){return false;}}).map(t=>[String(t.mint),t]));
         const seen=new Set();
         latestParkedPositions=(Array.isArray(parkedPositions)?parkedPositions:[]).filter(p=>p&&p.position_status==='parked'&&Number(p.quantity)>0&&p.position_id&&p.mint&&!seen.has(String(p.position_id))&&seen.add(String(p.position_id))).map(p=>({...p,confirmedTokenBalance:byMint.get(String(p.mint))||null}));
+        // The current DB order, not a transport error, determines unlock.
+        if(freshSnapshot)for(const p of latestParkedPositions){
+          const local=receipts.items.get(String(p.position_id));
+          if(local?.status!=='pending'||local.action!=='sell'||pendingFor(p))continue;
+          const changed=String(p.last_exit_order_id||'')!==local.baselineOrder;
+          const state=String(p.latest_sell_status||'');
+          if(changed&&state==='failed'){local.status='blocked';local.message=tr('Сверка: ордер завершён с ошибкой, повторная проверка доступна.','Reconciled: order failed; fresh preview available.');}
+          else if(changed&&state==='confirmed'&&p.latest_sell_fill_exists===true){local.status='partial';local.message=tr('Продажа сверена. Фактический остаток указан ниже.','Sale reconciled. Actual remainder is shown below.');}
+          else if(local.requestId&&local.startedAt&&Date.now()-local.startedAt>=180000&&Array.isArray(activeSellRequests)&&!activeSellRequests.includes(local.requestId)&&!changed&&p.confirmedTokenBalance&&String(p.quantity)===local.baselineQuantity&&String(p.confirmedTokenBalance.amount)===local.baselineChain&&!local.signatures?.length){
+            local.status='blocked';local.message=tr('Сверка: ордер не создан, исполнение завершено, остаток не изменился. Можно проверить повторно.','Reconciled: no order created, request inactive, balance unchanged. Fresh preview available.');
+          }
+        }
         const present=latestParkedPositions.filter(p=>p.confirmedTokenBalance).length;
-        const pending=latestParkedPositions.filter(p=>pendingFor(p)).length;
+        const pending=latestParkedPositions.filter(p=>pendingFor(p)||receipts.items.get(String(p.position_id))?.status==='pending').length;
         tokenCount.textContent=String(latestParkedPositions.length);
         summary.textContent=present+' '+tr('с балансом','with balance')+' · '+pending+' '+tr('ждут сверки','pending')+' · '+(latestParkedPositions.length-present)+' '+tr('без подтверждённого остатка','without confirmed balance');
         if(!parkedPreviewReady)summary.textContent+=' · '+tr('Сервер новой проверки ещё недоступен','New preview API not available yet');
@@ -818,7 +842,8 @@
           const mintLine=dashNode('div','zs-park-mintline');const mintNode=dashNode('code','zs-wallet-token-mint',mint.slice(0,9)+'…'+mint.slice(-7));mintNode.title=mint;
           const copyMint=dashNode('button','zs-wallet-token-copy',tr('Копировать','Copy'));copyMint.type='button';
           copyMint.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(mint);copyMint.textContent=tr('Скопировано','Copied');}catch(_){copyMint.textContent=walletText('failed');}});
-          mintLine.append(mintNode,copyMint);
+          const tokenLink=dashNode('a','zs-park-link','Solscan ↗');tokenLink.href='https://solscan.io/token/'+encodeURIComponent(mint);tokenLink.target='_blank';tokenLink.rel='noopener noreferrer';
+          mintLine.append(mintNode,copyMint,tokenLink);
           const values=dashNode('div','zs-park-values');
           [[tr('Баланс Solana','Solana balance'),item?item.amount:'—'],[tr('Учётный остаток','Tracked'),String(p.quantity)]].forEach(([label,value])=>{const v=dashNode('div','');v.append(dashNode('small','',label),dashNode('strong','',value));values.append(v);});
           const note=dashNode('div','zs-park-note');
@@ -826,6 +851,7 @@
           else if(!item)note.textContent=tr('В блокчейне не найден ненулевой баланс. Учётную позицию необходимо сверить; операции заблокированы.','No non-zero on-chain balance. Ledger reconciliation is required; actions blocked.');
           else if(Number(item.amount)!==Number(p.quantity))note.textContent=tr('Баланс и учётный остаток различаются. Сервер проверит количество.','Wallet and tracked amounts differ. Server will verify the quantity.');
           else if(p.parked_reason)note.textContent=String(p.parked_reason).replaceAll('_',' ');
+          if(!lock&&p.latest_sell_status==='failed'&&!local){note.append(dashNode('small','zs-park-muted',tr('Последняя продажа: ошибка · ','Last sale: failed · ')+String(p.latest_sell_error_code||'—')));addLinks(note,p.latest_sell_signature?[p.latest_sell_signature]:[]);}
           const actions=dashNode('div','zs-wallet-token-actions');
           const blocked=parkedBusy||!parkedPreviewReady||!item||!!lock||local?.status==='pending';
           const transferPaused=liveTrading.liveArmed===true||(liveTrading.enabled===true&&liveTrading.mode==='live');
@@ -839,17 +865,19 @@
           });
           if(item&&walletBurnPending)note.append(dashNode('small','zs-park-muted',tr('Передача заблокирована до сверки BURN кошелька.','Transfer is blocked until wallet BURN reconciles.')));
           if(item&&transferPaused)note.append(dashNode('small','zs-park-muted',tr('Передача: сначала приостанови Live.','Transfer: pause Live first.')));
+          if(local){const info=dashNode('div','zs-park-inline-result is-'+local.status);info.append(dashNode('strong','',actionNames[local.action]+' · '+(receiptLabels[local.status]||local.status)),dashNode('small','',local.message||''));if(local.detail)info.append(dashNode('small','',local.detail));addLinks(info,local.signatures);note.append(info);}
           if(local?.status==='pending'&&!lock)note.append(dashNode('small','zs-park-muted',tr('Ответ операции неизвестен. Сверь сеть и историю перед новой попыткой.','Operation outcome unknown. Check chain and history before another attempt.')));
+          if(!blocked&&burnAvailable&&local?.action==='burn'&&local.status==='blocked'&&String(local.detail).startsWith('sell_route_check_inconclusive')){const extra=dashNode('button','zs-wallet-token-burn zs-park-risk',tr('Проверить сжигание при неизвестной ликвидности','Review burn with unknown liquidity'));extra.type='button';extra.addEventListener('click',()=>runParkedAction(p,'burn',true));actions.append(extra);}
           row.append(head,mintLine,values,note,actions);tokenList.append(row);
         });
         renderReceipts();
       };
       if(!document.getElementById('zs-wallet-token-styles')){
         const style=dashNode('style','');style.id='zs-wallet-token-styles';
-        style.textContent=`.zs-wallet-token-section{margin:12px 0 16px;padding:14px;border:1px solid #718c6d55;background:#08120ebb}.zs-wallet-token-heading,.zs-park-card-head,.zs-park-receipt-top{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#d8e9d0;font-weight:800}.zs-wallet-token-heading{font-size:14px;letter-spacing:.04em}.zs-park-summary{color:#b1c3b1;font-size:12px;margin:7px 0 10px}.zs-park-toolbar,.zs-wallet-token-actions,.zs-park-links,.zs-park-modal-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:7px}.zs-park-toolbar{margin:0 0 12px}.zs-wallet-token-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:8px}.zs-park-card{display:grid;gap:9px;padding:11px;min-width:0;border:1px solid #748b6b42;background:#15231d;border-radius:7px}.zs-park-card-head strong{overflow-wrap:anywhere}.zs-park-mintline{display:flex;align-items:center;justify-content:space-between;gap:8px}.zs-wallet-token-mint{color:#c3d6b9;font-size:12px}.zs-park-values{display:grid;grid-template-columns:1fr 1fr;gap:8px}.zs-park-values>div{min-width:0;padding:7px 8px;background:#0a1510;border-radius:4px;border:1px solid #748b6b22}.zs-park-values small,.zs-park-note,.zs-park-muted,.zs-wallet-token-empty{display:block;color:#aebfaf;font-size:11px;overflow-wrap:anywhere}.zs-park-values strong{display:block;font-size:16px;color:#e5f6dc;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.zs-park-note{display:grid;gap:3px;min-height:0}.zs-park-badge{padding:3px 7px;border-radius:4px;color:#d6e1cd;background:#2d4530;font-size:10px;white-space:nowrap}.zs-park-badge.is-pending,.zs-park-receipt.is-pending .zs-park-badge,.zs-park-receipt.is-partial .zs-park-badge{background:#624b20;color:#ffe3a0}.zs-park-badge.is-blocked,.zs-park-receipt.is-blocked .zs-park-badge{background:#633432;color:#ffd2d0}.zs-wallet-token-actions{justify-content:flex-start}.zs-wallet-token-actions button{flex:1 1 auto;min-width:80px}.zs-wallet-token-copy,.zs-wallet-token-sell,.zs-wallet-token-withdraw,.zs-wallet-token-burn,.zs-wallet-sell-all-parked,.zs-wallet-withdraw-sol,.zs-wallet-withdrawal-check{padding:8px 10px;font-size:11px;font-weight:800;border:1px solid #76977c;min-height:34px;color:#e8f5e8;background:#244633;border-radius:4px}.zs-wallet-token-copy{min-height:25px;padding:4px 8px}.zs-wallet-token-sell{background:#634b21;border-color:#c4a05f;color:#fff2cc}.zs-wallet-token-burn{background:#502d31;border-color:#a56d6d;color:#fce0df}.zs-wallet-token-actions button:disabled,.zs-wallet-sell-all-parked:disabled,.zs-wallet-withdraw-sol:disabled,.zs-wallet-withdrawal-check:disabled{opacity:.42;cursor:not-allowed}.zs-park-receipts{margin:0 0 12px;display:grid;gap:6px}.zs-park-receipts[hidden]{display:none}.zs-park-receipts h4{margin:0;font-size:11px;color:#b9cbb7}.zs-park-receipt{border-left:3px solid #8cae7f;background:#14241b;padding:8px 10px;display:grid;gap:5px;overflow-wrap:anywhere}.zs-park-receipt.is-blocked{border-color:#b57a70}.zs-park-receipt.is-pending,.zs-park-receipt.is-partial{border-color:#c7a459}.zs-park-receipt small,.zs-park-receipt details{font-size:11px;color:#c1d0bd}.zs-park-link{font-size:11px;color:#c8e1b5;text-decoration:underline}.zs-park-modal-mask{position:fixed;inset:0;z-index:1000000;display:grid;place-items:center;padding:14px;background:#000c}.zs-park-modal{box-sizing:border-box;width:min(560px,100%);max-height:85vh;overflow:auto;padding:20px;border:1px solid #78946e;background:#13201a;color:#e9f4e5;border-radius:12px;box-shadow:0 18px 60px #000a;font:14px/1.5 system-ui,sans-serif}.zs-park-modal h3{margin:0 0 12px;font-size:20px;color:#e7f0e1}.zs-park-review{display:grid;grid-template-columns:minmax(100px,36%) minmax(0,1fr);margin:0;gap:0}.zs-park-review dt,.zs-park-review dd{padding:8px 5px;margin:0;border-bottom:1px solid #ffffff18;overflow-wrap:anywhere}.zs-park-review dt{color:#a9beaa}.zs-park-warning{color:#e5c99e}.zs-park-modal-buttons{justify-content:flex-end}.zs-park-modal-buttons button{padding:10px 13px}.zs-park-modal-buttons .zs-wallet-refresh{background:#26382c;color:#dcebd8;border:1px solid #6c8b68;border-radius:4px}.zs-park-modal-buttons .zs-wallet-token-burn{min-height:40px}@media(max-width:640px){.zs-wallet-token-list{grid-template-columns:1fr}.zs-park-modal{padding:14px}}`;
+        style.textContent=`.zs-wallet-token-section{margin:12px 0 16px;padding:14px;border:1px solid #718c6d55;background:#08120ebb}.zs-wallet-token-heading,.zs-park-card-head,.zs-park-receipt-top{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#d8e9d0;font-weight:800}.zs-wallet-token-heading{font-size:14px;letter-spacing:.04em}.zs-park-summary{color:#b1c3b1;font-size:12px;margin:7px 0 10px}.zs-park-toolbar,.zs-wallet-token-actions,.zs-park-links,.zs-park-modal-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:7px}.zs-park-toolbar{margin:0 0 12px}.zs-wallet-token-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:8px}.zs-park-card{display:grid;gap:7px;padding:10px;min-width:0;border:1px solid #748b6b42;background:#15231d;border-radius:7px}.zs-park-card-head strong{overflow-wrap:anywhere}.zs-park-mintline{display:flex;align-items:center;justify-content:space-between;gap:8px}.zs-wallet-token-mint{color:#c3d6b9;font-size:12px}.zs-park-values{display:grid;grid-template-columns:1fr 1fr;gap:8px}.zs-park-values>div{min-width:0;padding:7px 8px;background:#0a1510;border-radius:4px;border:1px solid #748b6b22}.zs-park-values small,.zs-park-note,.zs-park-muted,.zs-wallet-token-empty{display:block;color:#aebfaf;font-size:11px;overflow-wrap:anywhere}.zs-park-values strong{display:block;font-size:16px;color:#e5f6dc;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.zs-park-note{display:grid;gap:3px;min-height:0}.zs-park-badge{padding:3px 7px;border-radius:4px;color:#d6e1cd;background:#2d4530;font-size:10px;white-space:nowrap}.zs-park-badge.is-pending,.zs-park-receipt.is-pending .zs-park-badge,.zs-park-receipt.is-partial .zs-park-badge{background:#624b20;color:#ffe3a0}.zs-park-badge.is-blocked,.zs-park-receipt.is-blocked .zs-park-badge{background:#633432;color:#ffd2d0}.zs-wallet-token-actions{justify-content:flex-start}.zs-wallet-token-actions button{flex:1 1 auto;min-width:80px}.zs-wallet-token-copy,.zs-wallet-token-sell,.zs-wallet-token-withdraw,.zs-wallet-token-burn,.zs-wallet-sell-all-parked,.zs-wallet-withdraw-sol,.zs-wallet-withdrawal-check{padding:8px 10px;font-size:11px;font-weight:800;border:1px solid #76977c;min-height:34px;color:#e8f5e8;background:#244633;border-radius:4px}.zs-wallet-token-copy{min-height:25px;padding:4px 8px}.zs-wallet-token-sell{background:#634b21;border-color:#c4a05f;color:#fff2cc}.zs-wallet-token-burn{background:#502d31;border-color:#a56d6d;color:#fce0df}.zs-wallet-token-actions button:disabled,.zs-wallet-sell-all-parked:disabled,.zs-wallet-withdraw-sol:disabled,.zs-wallet-withdrawal-check:disabled{opacity:.42;cursor:not-allowed}.zs-park-history{margin-top:12px;color:#c8d9bf;font-size:12px}.zs-park-history summary{cursor:pointer;padding:7px 0}.zs-park-history[hidden]{display:none}.zs-park-inline-result{border-left:2px solid #809d75;padding:5px 7px;background:#0c1811;display:grid;gap:3px}.zs-park-inline-result.is-blocked{border-color:#b57a70}.zs-park-inline-result.is-pending{border-color:#c7a459}.zs-park-inline-result small{overflow-wrap:anywhere}.zs-park-confirm{display:block;width:100%;box-sizing:border-box;color:#e7f0e1;background:#0a1510;border:1px solid #ae7777;padding:10px;margin:6px 0 12px}.zs-park-risk{flex-basis:100%!important}.zs-park-receipts{margin:0 0 12px;display:grid;gap:6px}.zs-park-receipts[hidden]{display:none}.zs-park-receipts h4{margin:0;font-size:11px;color:#b9cbb7}.zs-park-receipt{border-left:3px solid #8cae7f;background:#14241b;padding:8px 10px;display:grid;gap:5px;overflow-wrap:anywhere}.zs-park-receipt.is-blocked{border-color:#b57a70}.zs-park-receipt.is-pending,.zs-park-receipt.is-partial{border-color:#c7a459}.zs-park-receipt small,.zs-park-receipt details{font-size:11px;color:#c1d0bd}.zs-park-link{font-size:11px;color:#c8e1b5;text-decoration:underline}.zs-park-modal-mask{position:fixed;inset:0;z-index:1000000;display:grid;place-items:center;padding:14px;background:#000c}.zs-park-modal{box-sizing:border-box;width:min(560px,100%);max-height:85vh;overflow:auto;padding:20px;border:1px solid #78946e;background:#13201a;color:#e9f4e5;border-radius:12px;box-shadow:0 18px 60px #000a;font:14px/1.5 system-ui,sans-serif}.zs-park-modal h3{margin:0 0 12px;font-size:20px;color:#e7f0e1}.zs-park-review{display:grid;grid-template-columns:minmax(100px,36%) minmax(0,1fr);margin:0;gap:0}.zs-park-review dt,.zs-park-review dd{padding:8px 5px;margin:0;border-bottom:1px solid #ffffff18;overflow-wrap:anywhere}.zs-park-review dt{color:#a9beaa}.zs-park-warning{color:#e5c99e}.zs-park-modal-buttons{justify-content:flex-end}.zs-park-modal-buttons button{padding:10px 13px}.zs-park-modal-buttons .zs-wallet-refresh{background:#26382c;color:#dcebd8;border:1px solid #6c8b68;border-radius:4px}.zs-park-modal-buttons .zs-wallet-token-burn{min-height:40px}@media(max-width:640px){.zs-wallet-token-list{grid-template-columns:1fr}.zs-park-modal{padding:14px}}`;
         document.head.append(style);
       }
-      tokenSection.append(tokenHeading,summary,toolbar,operations,tokenList);
+      tokenSection.append(tokenHeading,summary,toolbar,tokenList,operationsFold);
       panel.append(tokenSection);
       renderTokenBalances(null);
       const depositNote=dashNode('small','zs-wallet-note',walletText('deposit'));
