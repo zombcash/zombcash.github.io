@@ -57,13 +57,15 @@ async function exerciseBurn(preview,approve){
   return {calls,reviews,records,result};
 }
 (async()=>{
- const uncertain={ok:true,status:'burn_ready',simulated:true,broadcasted:false,routeUnverified:true,routeWarning:'sell_route_check_inconclusive',trackedAmount:'69.006581',onChainAmount:'69.006581',feeLamports:5000};
+ const uncertain={ok:true,status:'burn_ready',simulated:true,broadcasted:false,routeUnverified:true,routeWarning:'sell_route_check_inconclusive',trackedAmount:'69.006581',onChainAmount:'69.006581',feeLamports:5000,rentReclaimSupported:true,rentQuoteId:'a'.repeat(64),rentLamports:2039280,closeAccounts:1,netRentLamports:2034280};
  let x=await exerciseBurn(uncertain,false);
- assert.equal(x.calls.length,1);assert.equal(x.calls[0].body.allowUnverifiedRoute,true);assert.equal(x.reviews[0][4],true);assert.equal(x.reviews[0][5].amount,'69.006581');assert.equal(x.reviews[0][5].fee,'0.000005000');assert.equal(x.result,'cancelled');
+ assert.equal(x.calls.length,1);assert.equal(x.calls[0].body.allowUnverifiedRoute,true);assert.equal(x.reviews[0][4],true);assert.equal(x.reviews[0][5].amount,'69.006581');assert.equal(x.reviews[0][5].fee,'0.000005000');assert.equal(x.reviews[0][5].net,'0.002034280');assert.equal(x.reviews[0][5].rent,'0.002039280');assert.equal(x.reviews[0][5].closeAccounts,1);assert.equal(x.result,'cancelled');
  x=await exerciseBurn(uncertain,true);
- assert.equal(x.calls.length,2);assert.equal(x.calls[1].body.confirmation,'BURN PARKED TOKEN - VALUE MAY REMAIN');assert.equal(x.calls[1].body.allowUnverifiedRoute,true);assert.equal(x.calls[1].body.expectedFeeLamports,5000);assert.equal(x.calls[1].body.expectedQuantity,'69.006581');
+ assert.equal(x.calls.length,2);assert.equal(x.calls[1].body.confirmation,'BURN PARKED TOKEN - VALUE MAY REMAIN');assert.equal(x.calls[1].body.allowUnverifiedRoute,true);assert.equal(x.calls[1].body.expectedFeeLamports,5000);assert.equal(x.calls[1].body.expectedQuantity,'69.006581');assert.equal(x.calls[1].body.reclaimRent,true);assert.equal(x.calls[1].body.confirmRentReclaim,true);assert.equal(x.calls[1].body.expectedRentQuote,'a'.repeat(64));
  x=await exerciseBurn({...uncertain,routeUnverified:false},true);
  assert.equal(x.calls[1].body.allowUnverifiedRoute,false);assert.equal(x.calls[1].body.confirmation,'BURN PARKED TOKEN');
+ x=await exerciseBurn({...uncertain,rentReclaimSupported:false},true);
+ assert.equal(x.calls.length,1);assert.equal(x.reviews.length,0);assert.equal(x.result,'blocked');
  x=await exerciseBurn({ok:false,status:'sell_available',simulated:false,broadcasted:false},true);
  assert.equal(x.calls.length,1);assert.equal(x.reviews.length,0);assert.equal(x.result,'blocked');
  x=await exerciseBurn({ok:false,status:'blocked',error:'burn_simulation_failed',broadcasted:false},true);
