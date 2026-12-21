@@ -352,7 +352,7 @@
           const modeButtons=dashboard.querySelectorAll('.zs-mode-btn');
           const demoButton=modeButtons[0],liveButton=modeButtons[1];
           if(demoButton){demoButton.textContent='PAPER DEMO';demoButton.classList.remove('is-active');demoButton.disabled=false;demoButton.title='Switch to Paper Demo.';demoButton.setAttribute('aria-pressed','false');}
-          if(liveButton){liveButton.textContent=liveTrading.enabled&&liveTrading.liveArmed?'LIVE · ARMED':'LIVE MODE · PAUSED';liveButton.classList.add('is-active');liveButton.classList.remove('is-locked');liveButton.disabled=false;liveButton.title='Live wallet mode. Switching here does not arm real orders.';liveButton.setAttribute('aria-pressed','true');}
+          if(liveButton){liveButton.textContent=liveTrading.enabled&&liveTrading.liveArmed?'LIVE · ARMED':'LIVE MODE · PAUSED';liveButton.classList.add('is-active');liveButton.classList.remove('is-locked');liveButton.disabled=false;liveButton.title='Live mode selected. Use the dedicated Start / Stop control to change execution.';liveButton.setAttribute('aria-pressed','true');}
           const engine=dashboard.querySelector('.zs-core span');
           if(engine){engine.textContent=state.lang==='ru'?'LIVE МОНИТОР КОШЕЛЬКА · ПРОВЕРКА СОСТОЯНИЯ':'LIVE WALLET MONITOR · CHECKING STATUS';engine.classList.add('zs-live-engine-label');}
           const core=dashboard.querySelector('.zs-core');
@@ -370,7 +370,7 @@
           dashboard.querySelector('.zs-live-balance-banner')?.remove();
           let banner=dashboard.querySelector('.zs-live-account-banner');
           if(!banner){banner=dashNode('div','zs-live-account-banner');dashboard.querySelector('.zs-head')?.after(banner);}
-          banner.textContent=state.lang==='ru'?'LIVE РЕЖИМ · РЕАЛЬНЫЕ ОРДЕРА ОТКЛЮЧЕНЫ · МОНИТОРИНГ ДОСТУПЕН':'LIVE MODE · REAL ORDERS DISABLED · MONITORING AVAILABLE';
+          banner.textContent=state.lang==='ru'?'LIVE · ПРОВЕРКА СОСТОЯНИЯ ИСПОЛНЕНИЯ':'LIVE · CHECKING EXECUTION STATUS';updateLiveLedgerIndicator();
         }
       }
       // Read-only Live readiness panel. The dedicated endpoint performs the
@@ -420,7 +420,8 @@
         if(accountBanner){
           accountBanner.textContent=liveSelected&&enabled&&armed&&ready
             ?(state.lang==='ru'?'LIVE РЕЖИМ · ОРДЕРА ВООРУЖЕНЫ · ОЖИДАНИЕ ПОДХОДЯЩЕГО СИГНАЛА':'LIVE MODE · ORDERS ARMED · WAITING FOR A QUALIFIED SIGNAL')
-            :(state.lang==='ru'?'LIVE РЕЖИМ · РЕАЛЬНЫЕ ОРДЕРА ПРИОСТАНОВЛЕНЫ':'LIVE MODE · REAL ORDERS PAUSED');
+            :liveSelected&&enabled&&armed?(state.lang==='ru'?'LIVE · ИСПОЛНЕНИЕ ЗАБЛОКИРОВАНО':'LIVE · EXECUTION BLOCKED'):(state.lang==='ru'?'LIVE РЕЖИМ · РЕАЛЬНЫЕ ОРДЕРА ПРИОСТАНОВЛЕНЫ':'LIVE MODE · REAL ORDERS PAUSED');
+          updateLiveLedgerIndicator();
         }
         liveSummary.textContent=liveSelected&&!enabled&&!armed
           ?(state.lang==='ru'?'LIVE РЕЖИМ ВЫБРАН · РЕАЛЬНЫЕ СДЕЛКИ ПРИОСТАНОВЛЕНЫ. Баланс и мониторинг доступны; ордера не отправляются.':'LIVE MODE SELECTED · REAL TRADING PAUSED. Wallet monitoring is available; no orders are sent.')
@@ -1580,7 +1581,8 @@
     const fills=Array.isArray(data.fills)?data.fills:[];
     const orders=Array.isArray(data.orders)?data.orders:[];
     const visible=positions.filter(p=>historyMode?p.status==='closed':p.status==='open'||p.status==='sell_pending');
-    const unmatched=orders.filter(o=>o.status==='confirmed'&&!fills.some(f=>String(f.orderId)===String(o.id)));
+    const filledIds=new Set(fills.map(f=>String(f.orderId)));
+    const unmatched=historyMode?[]:orders.filter(o=>o.status==='confirmed'&&!filledIds.has(String(o.id)));
     const failedOrders=historyMode?orders.filter(o=>String(o.status||'').toLowerCase()==='failed'):[];
     const isDexEntry=item=>String(item&&item.entryStrategy||'').toLowerCase()==='dex';
     const markDexEntry=(parent,item)=>{if(isDexEntry(item))parent.append(make('span','zs-position-token-name','DEX'));};
@@ -1648,7 +1650,12 @@
         :(state.lang==='ru'?'Открытых Live-позиций пока нет.':'No open Live positions yet.')));
       return;
     }
-    visible.forEach(p=>{
+    const limit=state.liveHistoryLimit||30;
+    if(historyMode){
+      visible.sort((a,b)=>(Date.parse(b.closedAt||b.closed_at||0)||0)-(Date.parse(a.closedAt||a.closed_at||0)||0));
+      host.append(make('h3','zs-position-section-title',(state.lang==='ru'?'ЗАКРЫТЫЕ СДЕЛКИ':'CLOSED TRADES')+' · '+Math.min(limit,visible.length)+' / '+visible.length));
+    }
+    (historyMode?visible.slice(0,limit):visible).forEach(p=>{
       const row=make('article','sniper-position zs-position-card');
       const mintLabel=String(p.mint||'');
       const tokenName=String(p.tokenName||p.token_name||(p.metadata&&p.metadata.name)||p.name||'').trim();
@@ -1741,7 +1748,7 @@
           :(state.lang==='ru'?'НЕТ СВЕЖЕЙ КОТИРОВКИ · показана последняя сохранённая цена':'NO FRESH QUOTE · showing last stored mark'));
         const pendingSellOrder=orders.filter(o=>String(o.mint||'')===mint&&o.side==='sell'&&(
           ['prepared','broadcasting','submitted','unknown'].includes(String(o.status||''))||
-          (o.status==='confirmed'&&!fills.some(f=>String(f.orderId)===String(o.id)))
+          (o.status==='confirmed'&&!filledIds.has(String(o.id)))
         )).sort((a,b)=>Date.parse(b.createdAt||b.created_at||0)-Date.parse(a.createdAt||a.created_at||0))[0]||null;
         const pendingSell=!!pendingSellOrder;
         if(pendingSellOrder){
@@ -1788,10 +1795,14 @@
       }else row.append(head,detail,contract);
       host.append(row);
     });
+    if(historyMode&&visible.length>limit){
+      const more=make('button','zs-live-history-more',state.lang==='ru'?'ПОКАЗАТЬ ЕЩЁ 30':'SHOW 30 MORE');more.type='button';
+      more.addEventListener('click',()=>{state.liveHistoryLimit=limit+30;renderPositions('history');});host.append(more);
+    }
     if(historyMode&&failedOrders.length){
-      const section=make('section','zs-live-failed-orders');
-      section.append(make('h3','zs-position-section-title',state.lang==='ru'?'ОТКЛОНЁННЫЕ ОРДЕРА · НЕ ИСПОЛНЕНЫ':'REJECTED ORDERS · NOT EXECUTED'));
-      failedOrders.slice().sort((a,b)=>Date.parse(b.createdAt||b.created_at||0)-Date.parse(a.createdAt||a.created_at||0)).forEach(o=>{
+      const section=make('section','zs-live-failed-orders'),failedLimit=state.liveFailedLimit||15;
+      section.append(make('h3','zs-position-section-title',(state.lang==='ru'?'ОТКЛОНЁННЫЕ ОРДЕРА · НЕ ИСПОЛНЕНЫ':'REJECTED ORDERS · NOT EXECUTED')+' · '+Math.min(failedLimit,failedOrders.length)+' / '+failedOrders.length));
+      failedOrders.slice().sort((a,b)=>Date.parse(b.createdAt||b.created_at||0)-Date.parse(a.createdAt||a.created_at||0)).slice(0,failedLimit).forEach(o=>{
         const row=make('article','sniper-position zs-position-card zs-live-failed-order');
         const mint=String(o.mint||'');
         const tokenName=String(o.tokenName||o.tokenSymbol||'').trim();
@@ -1833,32 +1844,59 @@
           :'This attempt has no confirmed execution and is excluded from P/L and completed-trade totals.'));
         section.append(row);
       });
+      if(failedOrders.length>failedLimit){const more=make('button','zs-live-history-more',state.lang==='ru'?'ЕЩЁ 15 ОТКЛОНЁННЫХ':'15 MORE REJECTED');more.type='button';more.addEventListener('click',()=>{state.liveFailedLimit=failedLimit+15;renderPositions('history');});section.append(more);}
       host.append(section);
     }
   }
-  async function refreshLiveWalletBalance(){
+  function activeLiveTab(){return $('zombie-sniper-demo')?.dataset.activeTab||'sniper';}
+  function updateLiveLedgerIndicator(){
+    if(state.tradingMode!=='live')return;
+    const banner=document.querySelector('#zombie-sniper-demo .zs-live-account-banner');if(!banner)return;
+    let label=$('zs-live-ledger-status');if(!label){label=make('span','zs-live-ledger-status');label.id='zs-live-ledger-status';banner.append(label);}
+    const ru=state.lang==='ru',stamp=state.liveDashboardReceivedAt?new Date(state.liveDashboardReceivedAt).toLocaleTimeString():'—';
+    label.textContent=' · '+(state.liveDashboardError?(ru?'ЖУРНАЛ: НЕТ СВЯЗИ · ПОСЛЕДНЕЕ ОБНОВЛЕНИЕ ':'LEDGER: OFFLINE · LAST UPDATE '):(ru?'ЖУРНАЛ: ':'LEDGER: '))+stamp;
+    label.classList.toggle('is-stale',!!state.liveDashboardError);
+  }
+  function renderLiveDashboardViews(){
+    const tab=activeLiveTab();
+    if(tab==='sniper'||tab==='history')renderPositions(tab==='history'?'history':'open');
+    else if(tab==='live-positions')renderLivePositionsPanel();
+    else if(tab==='stats')renderStats();
+  }
+  async function refreshLiveWalletBalance(force=false){
     const token=authToken();
     if(!token||state.tradingMode!=='live'||state.liveWalletBalanceLoading)return;
+    if(!force&&state.liveWalletBalanceToken===token&&Date.now()-(state.liveWalletBalanceRequestedAt||0)<15000)return;
     state.liveWalletBalanceLoading=true;
+    state.liveWalletBalanceToken=token;state.liveWalletBalanceRequestedAt=Date.now();
+    const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),8000);
     try{
       const response=await fetch(AUTH_API+'/api/sniper/wallet/balance',{
-        headers:{'Authorization':'Bearer '+token},cache:'no-store'
+        headers:{'Authorization':'Bearer '+token},cache:'no-store',signal:controller.signal
       });
       const data=await response.json().catch(()=>({}));
+      if(authToken()!==token||state.tradingMode!=='live')return;
       if(!response.ok||typeof data.sol!=='number'||!Number.isFinite(data.sol)||data.sol<0)
         throw new Error(data.error||'Wallet balance unavailable');
       const value=data.sol.toLocaleString(undefined,{minimumFractionDigits:6,maximumFractionDigits:9})+' SOL';
       state.liveWalletBalanceText=value;
-      renderStats();
     }catch(_){
-      if(!state.liveWalletBalanceText)state.liveWalletBalanceText=state.lang==='ru'?'НЕТ ДАННЫХ':'UNAVAILABLE';
-      renderStats();
+      if(authToken()!==token||state.tradingMode!=='live')return;
+      state.liveWalletBalanceText=state.lang==='ru'?'НЕТ ДАННЫХ':'UNAVAILABLE';
     }finally{
-      state.liveWalletBalanceLoading=false;
+      window.clearTimeout(timeout);state.liveWalletBalanceLoading=false;
+      if(authToken()===token&&state.tradingMode==='live'){
+        const tab=activeLiveTab();
+        if(tab==='sniper'||tab==='stats'){
+          const balance=document.querySelector('#zs-kpis .zs-kpi-0 strong');if(balance)balance.textContent=state.liveWalletBalanceText;
+        }else if(tab==='live-positions'){
+          const balance=$('zs-live-positions-wallet-balance');if(balance)balance.textContent=state.liveWalletBalanceText;
+        }
+      }
     }
   }
   function renderLivePositionsPanel(){
-    const view=$('zs-live-positions-view');if(!view||state.tradingMode!=='live')return;
+    const view=$('zs-live-positions-view');if(!view||state.tradingMode!=='live'||activeLiveTab()!=='live-positions')return;
     const data=state.liveDashboard||{},positions=(Array.isArray(data.positions)?data.positions:[]).filter(p=>p&&['open','sell_pending'].includes(String(p.status||'').toLowerCase()));
     const summary=$('zs-live-positions-summary'),list=$('zs-live-positions-list');if(!summary||!list)return;summary.replaceChildren();
     const metric=(label,value,extra='')=>{const card=make('div','zs-live-position-kpi');card.append(make('small','',label),make('strong',extra,value));summary.append(card);};
@@ -1866,12 +1904,13 @@
     const value=positions.reduce((sum,p)=>sum+Math.max(0,Number(p.quantity)||0)*Math.max(0,Number(p.lastMarkPrice)||Number(p.entryPrice)||0),0);
     const pnl=positions.reduce((sum,p)=>sum+Math.max(0,Number(p.realizedProceedsSol)||0)+Math.max(0,Number(p.quantity)||0)*Math.max(0,Number(p.lastMarkPrice)||Number(p.entryPrice)||0)-Math.max(0,Number(p.initialInvestedSol)||Number(p.investedSol)||0)-Math.max(0,Number(p.totalFeesSol)||0),0);
     metric(state.lang==='ru'?'БАЛАНС КОШЕЛЬКА':'WALLET BALANCE',state.liveWalletBalanceText||'—');
+    const balance=summary.querySelector('strong');if(balance)balance.id='zs-live-positions-wallet-balance';
     metric(state.lang==='ru'?'ОТКРЫТЫЕ ПОЗИЦИИ':'OPEN POSITIONS',String(positions.length));
     metric(state.lang==='ru'?'ОСТАТОК · СЕБЕСТ. / РЫНОК':'REMAINING · COST / VALUE',fmt(remainingCost,6)+' / '+fmt(value,6)+' SOL');
     metric(state.lang==='ru'?'ТЕКУЩИЙ P/L':'CURRENT P/L',(pnl>=0?'+':'')+fmt(pnl,6)+' SOL',pnl>=0?'is-positive':'is-negative');
     const heading=$('zs-live-positions-heading'),note=$('zs-live-positions-note');
     if(heading)heading.textContent=state.lang==='ru'?'ОТКРЫТЫЕ LIVE-ПОЗИЦИИ':'OPEN LIVE POSITIONS';
-    if(note)note.textContent=state.lang==='ru'?'Только реальные позиции из Live-журнала. Paper-позиции здесь не отображаются.':'Real positions from the Live ledger only. Paper positions are never shown here.';
+    if(note)note.textContent=state.lang==='ru'?'Рыночная стоимость — оценка, не сумма гарантированной продажи.':'Market value is an estimate, not guaranteed sale proceeds.';
     list.replaceChildren();livePositionHistory('open',list);
   }
 
@@ -1890,7 +1929,7 @@
         headers:{'Authorization':'Bearer '+token},cache:'no-store',signal:controller.signal
       });
       const data=await response.json().catch(()=>({}));
-      if(telegramId()!==accountId||authToken()!==token)return;
+      if(telegramId()!==accountId||authToken()!==token||state.tradingMode!=='live')return;
       if(response.status===401)throw new Error('session');
       if(!response.ok||data.ok!==true)throw new Error(data.error||'Live dashboard unavailable');
       const snapshot={
@@ -1901,12 +1940,9 @@
         history:data.history||null
       };
       state.liveDashboard=snapshot;
-      state.liveDashboardError=null;
-      // Render the authoritative order/fill/position snapshot immediately.
-      // External price and wallet calls must never delay transaction visibility.
-      renderPositions();
-      renderLivePositionsPanel();
-      renderStats();
+      state.liveDashboardError=null;state.liveDashboardReceivedAt=Date.now();
+      // Only the current tab needs DOM updates. The complete ledger stays in memory.
+      renderLiveDashboardViews();updateLiveLedgerIndicator();
       // Live prices come exclusively from the backend/Supabase dashboard snapshot.
       // Do not fetch or overwrite marks from the browser: this avoids duplicate
       // market-data traffic and keeps the UI aligned with the server-side exit engine.
@@ -1915,9 +1951,10 @@
     }catch(error){
       state.liveDashboardError=error&&error.message?error.message:'Live dashboard unavailable';
       if(state.tradingMode==='live'){
+        updateLiveLedgerIndicator();
         const host=$('sniper-positions');
-        if(host&&!state.liveDashboard.positions.length&&!state.liveDashboard.orders.length){
-          host.replaceChildren(make('p','sniper-muted',state.lang==='ru'?'Не удалось загрузить журнал Live.':'Could not load the Live ledger.'));
+        if((activeLiveTab()==='sniper'||activeLiveTab()==='history')&&host&&!state.liveDashboard.positions.length&&!state.liveDashboard.orders.length){
+          host._liveHistoryKey=null;host.replaceChildren(make('p','sniper-muted',state.lang==='ru'?'Не удалось загрузить журнал Live.':'Could not load the Live ledger.'));
         }
       }
     }finally{
@@ -1990,13 +2027,18 @@
   function renderPositions(mode){
     if(!mode)mode=$('zombie-sniper-demo')?.dataset.activeTab==='history'?'history':'open';
     const host=$('sniper-positions');if(!host)return;
-    host.replaceChildren();
     const historyMode=mode==='history';
     if(state.tradingMode==='live'){
-      livePositionHistory(mode,host);
-      renderStats();
+      const tab=activeLiveTab();if(tab!=='sniper'&&tab!=='history')return;
+      if(historyMode){
+        const data=state.liveDashboard||{},key=JSON.stringify([telegramId(),state.lang,state.liveHistoryLimit||30,state.liveFailedLimit||15,(data.positions||[]).filter(p=>p.status==='closed'),(data.orders||[]).filter(o=>String(o.status||'').toLowerCase()==='failed')]);
+        if(host._liveHistoryKey===key)return;host._liveHistoryKey=key;
+      }else host._liveHistoryKey=null;
+      host.replaceChildren();livePositionHistory(mode,host);
+      if(tab==='sniper')renderStats();
       return;
     }
+    host.replaceChildren();
     const visiblePositions=state.positions.filter(p=>historyMode?p.status==='closed':p.status==='open');
     if(!visiblePositions.length){host.append(make('p','sniper-muted',historyMode?uiText('noClosed'):uiText('noOpen')));renderStats();return;}
     visiblePositions.slice().sort((a,b)=>Number((historyMode?b.closedAt:b.openedAt)||0)-Number((historyMode?a.closedAt:a.openedAt)||0)).forEach(p=>{
@@ -2073,7 +2115,7 @@
       const tradeReady=tradeFeedReady(feed);
       const visibleSources=[...new Set(state.candidates.flatMap(x=>x.sources||[x.source]))];
       $('sniper-feed-status').textContent=uiText('sources')+(visibleSources.join(' · ')||'—')+
-        (tradeReady?' · TRADE STREAM READY':' · PAPER FEED — WAITING FOR TRADE STREAM');
+        (tradeReady?' · TRADE STREAM READY':state.tradingMode==='live'?' · LIVE FEED — WAITING FOR TRADE STREAM':' · PAPER FEED — WAITING FOR TRADE STREAM');
       renderDashboardState();
     }catch(error){
       state.candidates=[];
@@ -2387,6 +2429,7 @@
     // Live and Paper are separate ledgers. Never derive a Live balance from
     // terminal.capital, local Paper positions, or the Paper equity snapshot.
     if(state.tradingMode==='live'){
+      const tab=activeLiveTab();if(tab!=='sniper'&&tab!=='stats')return;
       const data=state.liveDashboard||{};
       const positions=Array.isArray(data.positions)?data.positions:[];
       const open=positions.filter(p=>p.status==='open'||p.status==='sell_pending');
@@ -2435,11 +2478,11 @@
         [ru?'P/L ЗА ПОСЛЕДНИЙ ЧАС':'LAST HOUR REALISED P/L',(lastHourPnl>=0?'+':'')+fmt(lastHourPnl,6)+' SOL · '+(lastHourPct>=0?'+':'')+fmt(lastHourPct,2)+'%']
       ];
       host.replaceChildren();
-      vals.forEach((v,i)=>{const card=dashNode('div','zs-kpi zs-kpi-'+i);if([4,5,6,7].includes(i)){const tone=i===4?unrealized:i===5?cashRealized:i===6?total:lastHourPnl;if(i===5&&!cashClosed.length)card.classList.add('is-unconfirmed');else card.classList.add(tone>=0?'is-positive':'is-negative');}if(i===7)card.title=ru?'Реализованный P/L по позициям, закрытым за последние 60 минут. Открытые позиции не учитываются.':'Realised P/L from positions closed in the last rolling 60 minutes. Open positions are excluded.';card.append(dashNode('small','',v[0]),dashNode('strong','zs-counter',v[1]));host.append(card);});
+      vals.forEach((v,i)=>{if(tab==='sniper'&&![0,1,5,7].includes(i))return;const card=dashNode('div','zs-kpi zs-kpi-'+i);if([4,5,6,7].includes(i)){const tone=i===4?unrealized:i===5?cashRealized:i===6?total:lastHourPnl;if(i===5&&!cashClosed.length)card.classList.add('is-unconfirmed');else card.classList.add(tone>=0?'is-positive':'is-negative');}if(i===7)card.title=ru?'Реализованный P/L по позициям, закрытым за последние 60 минут. Открытые позиции не учитываются.':'Realised P/L from positions closed in the last rolling 60 minutes. Open positions are excluded.';card.append(dashNode('small','',v[0]),dashNode('strong','zs-counter',v[1]));host.append(card);});
       const mainChart=$('zs-main-chart');
-      if(mainChart){mainChart.replaceChildren(equityChart(data.balanceHistory||[],state.lang));}
+      if(mainChart&&tab==='stats'){mainChart.replaceChildren(equityChart(data.balanceHistory||[],state.lang));}
       const caption=$('zs-equity-caption');
-      if(caption){
+      if(caption&&tab==='stats'){
         const points=Array.isArray(data.balanceHistory)?data.balanceHistory:[];
         const first=points[0],last=points[points.length-1];
         caption.textContent=first&&last
@@ -2456,10 +2499,11 @@
         center.append(left,right);
       }
       const statGrid=$('zs-stat-grid');
-      if(statGrid){
+      if(statGrid&&tab==='stats'){
+        const filledIds=new Set((data.fills||[]).map(f=>String(f.orderId)));
         const profitableTrades=closed.filter(p=>Number(p.netPnlSol)>0).length;
         const losingTrades=closed.filter(p=>Number(p.netPnlSol)<0).length;
-        const vals2=[[ru?'ЗАКРЫТЫЕ СДЕЛКИ':'CLOSED TRADES',String(closed.length)],[ru?'СДЕЛКИ С ПРИБЫЛЬЮ':'PROFITABLE TRADES',String(profitableTrades)],[ru?'СДЕЛКИ С УБЫТКОМ':'LOSING TRADES',String(losingTrades)],[ru?'УЧЁТ':'ACCOUNTING',String((data.orders||[]).filter(o=>o.status==='confirmed'&&!(data.fills||[]).some(f=>String(f.orderId)===String(o.id))).length)+' '+(ru?'ТРЕБУЮТ ПРОВЕРКИ':'NEED REVIEW')]];
+        const vals2=[[ru?'ЗАКРЫТЫЕ СДЕЛКИ':'CLOSED TRADES',String(closed.length)],[ru?'СДЕЛКИ С ПРИБЫЛЬЮ':'PROFITABLE TRADES',String(profitableTrades)],[ru?'СДЕЛКИ С УБЫТКОМ':'LOSING TRADES',String(losingTrades)],[ru?'УЧЁТ':'ACCOUNTING',String((data.orders||[]).filter(o=>o.status==='confirmed'&&!filledIds.has(String(o.id))).length)+' '+(ru?'ТРЕБУЮТ ПРОВЕРКИ':'NEED REVIEW')]];
         statGrid.replaceChildren();
         vals2.forEach((v,i)=>{const card=dashNode('div','zs-stat-card');card.append(dashNode('small','',v[0]),dashNode('strong','',v[1]));statGrid.append(card);});
       }
@@ -2497,6 +2541,7 @@
     }
   }
   function renderLog(){
+    if(state.tradingMode==='live')return;
     const host=$('zs-log');if(!host)return;host.replaceChildren();
     if(!terminal.logs.length){host.append(dashNode('p','sniper-muted',dcopy().empty));return;}
     terminal.logs.slice(0,12).forEach(e=>{const row=dashNode('div','zs-logrow');row.append(dashNode('time','',new Date(e.at).toLocaleTimeString()),dashNode('b','zs-logkind',e.kind),dashNode('strong','',e.symbol),dashNode('span','',e.detailKey?eventText(e.detailKey,e.detailArgs):localizeLegacyLog(e.detail)));host.append(row);});
@@ -2520,6 +2565,17 @@
         '#zombie-sniper-demo.zs-mode-live .zs-layout{grid-template-columns:minmax(230px,.78fr) minmax(340px,1.22fr)!important}',
         '#zombie-sniper-demo.zs-mode-live .sniper-action{cursor:default;opacity:.72}',
         '#zombie-sniper-demo.zs-mode-live .zs-presets{display:none!important}',
+        '#zombie-sniper-demo.zs-mode-live #zs-journal-panel{display:none!important}',
+        '#zombie-sniper-demo.zs-mode-live [data-zs-nav="6"]{display:none!important}',
+        '#zombie-sniper-demo.zs-mode-live .zs-live-ledger-status{font:500 11px/1.4 system-ui,sans-serif;color:#b7cbb1;white-space:normal}',
+        '#zombie-sniper-demo.zs-mode-live .zs-live-ledger-status.is-stale{color:#ffc18d}',
+        '#zombie-sniper-demo.zs-mode-live .zs-live-history-more{display:block;width:100%;padding:9px 12px;margin:6px 0;border:1px solid #526457;background:#1a2a20;color:#dce7d9;border-radius:5px;cursor:pointer;font:600 11px/1.3 system-ui,sans-serif}',
+        '#zombie-sniper-demo.zs-mode-live .zs-live-history-more:hover{background:#284030}',
+        '#zombie-sniper-demo.zs-mode-live .zs-positions .zs-position-card{border-radius:6px!important}',
+        '#zombie-sniper-demo.zs-mode-live .zs-positions .zs-position-metric small{font-size:9px!important;letter-spacing:.025em!important}',
+        '#zombie-sniper-demo.zs-mode-live .zs-positions .zs-position-metric strong{font-size:11px!important}',
+        '#zombie-sniper-demo.zs-mode-live .zs-positions .zs-position-pnl{font-variant-numeric:tabular-nums!important}',
+        '#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis .zs-kpi{min-height:64px!important}',
         '#zombie-sniper-demo.zs-mode-live #zs-kpis{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px!important;align-items:stretch!important}',
         '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-kpi{box-sizing:border-box!important;min-width:0!important;min-height:82px!important;display:flex!important;flex-direction:column!important;justify-content:space-between!important;gap:5px!important;padding:10px 12px!important;overflow:hidden!important}',
         '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-kpi small{font-size:10px!important;line-height:1.25!important;min-height:24px!important;max-width:100%!important}',
@@ -2557,7 +2613,7 @@
     const feedIndicator=$('zs-feed-indicator');
     if(feedIndicator){
       const feedText=!feedReady
-        ?(state.lang==='ru'?'ТОРГОВЫЙ ПОТОК ОТКЛЮЧЁН · ДЕМО ДОСТУПНО':'TRADE STREAM DISCONNECTED · DEMO AVAILABLE')
+        ?(state.tradingMode==='live'?(state.lang==='ru'?'ТОРГОВЫЙ ПОТОК ОТКЛЮЧЁН':'TRADE STREAM DISCONNECTED'):(state.lang==='ru'?'ТОРГОВЫЙ ПОТОК ОТКЛЮЧЁН · ДЕМО ДОСТУПНО':'TRADE STREAM DISCONNECTED · DEMO AVAILABLE'))
         :savedTrades>0
           ?(state.lang==='ru'?`ТОРГОВЫЕ СОБЫТИЯ СОХРАНЕНЫ: ${savedTrades}`:`TRADE EVENTS SAVED: ${savedTrades}`)
           :seenEvents>0
@@ -2597,7 +2653,8 @@
     [['zs-idle-timeout-label','idleTimeout'],['zs-min-move-label','minMove'],['zs-min-buys-label','minBuys'],['zs-max-daily-loss-label','maxDailyLoss'],['zs-max-open-label','maxOpen'],['zs-stats-heading','statsHeading'],['zs-chart-title','equityCurve'],['zs-chart-range-label','sinceStart']].forEach(([id,key])=>{const el=$(id);if(el)el.textContent=uiText(key);});
     [['zs-settings-title',dcopy().settings],['zs-center-title',dcopy().autopilot],['zs-right-title',activeTab==='history'?uiText('history'):dcopy().active],['zs-launch-title',dcopy().launches],['zs-log-title',dcopy().journal],['zs-chart-title',uiText('equityCurve')]].forEach(([id,label])=>{const el=$(id);if(el)el.textContent=label;});
     const capLabel=$('zs-capital-label'),liqLabel=$('zs-liquidity-label');if(capLabel)capLabel.textContent=dcopy().capital;if(liqLabel)liqLabel.textContent=dcopy().minliq;
-    renderStats();renderLog();
+    if(state.tradingMode==='live'){if(activeLiveTab()==='sniper'||activeLiveTab()==='stats')renderStats();updateLiveLedgerIndicator();}
+    else{renderStats();renderLog();}
   }
   function maybeAutoEnter(){
     if(state.tradingMode==='live')return;
@@ -2978,7 +3035,7 @@
     @media(max-width:760px){.sniper-demo.zs-fullscreen.zs-history-mode{display:block!important;overflow:auto!important}.sniper-demo.zs-fullscreen.zs-history-mode #zs-journal-panel{min-height:180px!important}.sniper-demo.zs-fullscreen.zs-history-mode #zs-log{max-height:135px!important}}
     `;
     const header=dashNode('div','zs-head');const brand=dashNode('span','zs-brand','☣ ZOMBCASH');const title=dashNode('strong','zs-title','ZOMBIE SNIPER');const headActions=dashNode('div','zs-head-actions');const modeSwitch=dashNode('div','zs-mode-switch');modeSwitch.setAttribute('role','group');modeSwitch.setAttribute('aria-label','Trading mode');const demoModeBtn=dashNode('button','zs-mode-btn is-active','PAPER DEMO');demoModeBtn.type='button';demoModeBtn.setAttribute('aria-pressed','true');demoModeBtn.title='Switch to Paper Demo. No real transactions are sent.';const realModeBtn=dashNode('button','zs-mode-btn','LIVE MODE');realModeBtn.type='button';realModeBtn.setAttribute('aria-pressed','false');realModeBtn.title='Switch to Live wallet monitoring. This does not arm real orders.';function showModeConfirm(){return new Promise(resolve=>{const ru=state.lang==='ru';const overlay=dashNode('div','zs-mode-confirm-overlay');overlay.style.cssText='position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(3,8,6,.82);backdrop-filter:blur(5px);';const dialog=dashNode('section','zs-mode-confirm-dialog');dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-labelledby','zs-mode-confirm-title');dialog.style.cssText='width:min(460px,100%);box-sizing:border-box;padding:24px;background:linear-gradient(145deg,#17221b,#0b100d);border:1px solid #8da982;border-radius:12px;box-shadow:0 24px 80px rgba(0,0,0,.65);color:#eaf1e8;font:14px/1.5 system-ui,sans-serif;';const title=dashNode('h2','',ru?'Переключение в LIVE':'Switch to LIVE mode');title.id='zs-mode-confirm-title';title.style.cssText='margin:0 0 12px;font-size:20px;line-height:1.25;color:#eff8eb;';const message=dashNode('p','',ru?'Кошелёк и реальный баланс будут показаны в терминале. Реальные сделки останутся ВЫКЛЮЧЕНЫ. Для торговли потребуется отдельное включение Live-исполнения.':'Your wallet and real balance will appear in the terminal. Real orders will remain OFF. Live execution requires a separate explicit activation.');message.style.cssText='margin:0 0 22px;color:#c3d0c3;font-size:14px;';const actions=dashNode('div','');actions.style.cssText='display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;';const cancel=dashNode('button','',ru?'Отмена':'Cancel');cancel.type='button';cancel.style.cssText='padding:10px 18px;border:1px solid #58665b;border-radius:6px;background:#202a23;color:#e3eae2;font-weight:700;cursor:pointer;';const confirm=dashNode('button','',ru?'Переключить в LIVE':'Switch to LIVE');confirm.type='button';confirm.style.cssText='padding:10px 18px;border:1px solid #a9c69d;border-radius:6px;background:#9dbb8e;color:#101910;font-weight:800;cursor:pointer;';actions.append(cancel,confirm);dialog.append(title,message,actions);overlay.append(dialog);document.body.append(overlay);const finish=value=>{overlay.remove();document.removeEventListener('keydown',onKey);resolve(value);};const onKey=e=>{if(e.key==='Escape')finish(false);};cancel.addEventListener('click',()=>finish(false));confirm.addEventListener('click',()=>finish(true));overlay.addEventListener('click',e=>{if(e.target===overlay)finish(false);});document.addEventListener('keydown',onKey);confirm.focus();});}
-async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.lang==='ru'?'Войди через Telegram, чтобы переключить режим.':'Sign in with Telegram to switch modes.');return;}if(nextMode==='live'&&!await showModeConfirm())return;demoModeBtn.disabled=true;realModeBtn.disabled=true;try{const response=await fetch(AUTH_API+'/api/sniper/settings',{method:'POST',headers:{'Authorization':'Bearer '+authToken(),'Content-Type':'application/json'},body:JSON.stringify({enabled:false,mode:nextMode}),cache:'no-store'});let result={};try{result=await response.json();}catch(_){}if(!response.ok)throw new Error(result.error||('HTTP '+response.status));window.location.reload();}catch(error){window.alert(error.message||'Could not switch trading mode.');demoModeBtn.disabled=false;realModeBtn.disabled=false;}}demoModeBtn.addEventListener('click',()=>switchTradingMode('paper'));realModeBtn.addEventListener('click',()=>switchTradingMode('live'));modeSwitch.append(demoModeBtn,realModeBtn);headActions.append(modeSwitch);const expand=dashNode('button','zs-expand','⛶ '+dcopy().fullScreen);expand.type='button';expand.title='Open terminal full screen';const refreshResultsBtn=dashNode('button','zs-refresh-results','↻ '+dcopy().refreshResults);refreshResultsBtn.type='button';refreshResultsBtn.title='Synchronize paper positions and refresh P/L';function syncFullscreenButton(){const on=root.classList.contains('zs-fullscreen');document.body.classList.toggle('zs-lock',on);expand.textContent=on?'✕ '+dcopy().exitFullScreen:'⛶ '+dcopy().fullScreen;}
+async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMode==='live')return;if(!authToken()){window.alert(state.lang==='ru'?'Войди через Telegram, чтобы переключить режим.':'Sign in with Telegram to switch modes.');return;}if(nextMode==='live'&&!await showModeConfirm())return;demoModeBtn.disabled=true;realModeBtn.disabled=true;try{const response=await fetch(AUTH_API+'/api/sniper/settings',{method:'POST',headers:{'Authorization':'Bearer '+authToken(),'Content-Type':'application/json'},body:JSON.stringify({enabled:false,mode:nextMode}),cache:'no-store'});let result={};try{result=await response.json();}catch(_){}if(!response.ok)throw new Error(result.error||('HTTP '+response.status));window.location.reload();}catch(error){window.alert(error.message||'Could not switch trading mode.');demoModeBtn.disabled=false;realModeBtn.disabled=false;}}demoModeBtn.addEventListener('click',()=>switchTradingMode('paper'));realModeBtn.addEventListener('click',()=>switchTradingMode('live'));modeSwitch.append(demoModeBtn,realModeBtn);headActions.append(modeSwitch);const expand=dashNode('button','zs-expand','⛶ '+dcopy().fullScreen);expand.type='button';expand.title='Open terminal full screen';const refreshResultsBtn=dashNode('button','zs-refresh-results','↻ '+dcopy().refreshResults);refreshResultsBtn.type='button';refreshResultsBtn.title='Synchronize paper positions and refresh P/L';function syncFullscreenButton(){const on=root.classList.contains('zs-fullscreen');document.body.classList.toggle('zs-lock',on);expand.textContent=on?'✕ '+dcopy().exitFullScreen:'⛶ '+dcopy().fullScreen;}
     function enterDashboardFullscreen(){
       // Use the browser content viewport; keep Chrome's browser chrome visible.
       mountDashboardOverlay();
@@ -3071,7 +3128,7 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
       if(tab==='history'){rightTitle.textContent=uiText('history');renderPositions('history');}
       else if(tab==='boost'){rightTitle.textContent='BOOST MONITOR · PAPER HUNTER';}
       else{rightTitle.textContent=dcopy().active;if(tab==='sniper')renderPositions('open');}
-      journal.classList.toggle('zs-tab-hidden',tab!=='history');
+      journal.classList.toggle('zs-tab-hidden',tab!=='history'||state.tradingMode==='live');
       kpis.classList.toggle('zs-tab-hidden',tab!=='sniper'&&tab!=='stats');
       helpPanel.classList.toggle('zs-tab-hidden',tab!=='help');
       layout.classList.toggle('zs-stats-layout',tab==='stats');layout.classList.toggle('zs-single-layout',tab==='history'||tab==='settings'||tab==='boost');
@@ -3100,7 +3157,7 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
     const walletTab=dashNode('button','',walletText('nav'));walletTab.dataset.zsNav='5';walletTab.type='button';walletTab.setAttribute('role','tab');walletTab.addEventListener('click',()=>selectTab('wallet'));nav.append(walletTab);
     const boostTab=dashNode('button','',state.lang==='ru'?'BOOST HUNTER':'BOOST HUNTER');boostTab.dataset.zsNav='6';boostTab.type='button';boostTab.setAttribute('role','tab');boostTab.addEventListener('click',()=>selectTab('boost'));nav.append(boostTab);
     const livePositionsTab=dashNode('button','',state.lang==='ru'?'LIVE ПОЗИЦИИ':'LIVE POSITIONS');livePositionsTab.dataset.zsNav='7';livePositionsTab.type='button';livePositionsTab.setAttribute('role','tab');livePositionsTab.addEventListener('click',()=>{if(state.tradingMode==='live')selectTab('live-positions');});nav.append(livePositionsTab);
-    window.__zombcashSetLivePositionsTab=(visible)=>{livePositionsTab.hidden=!visible;livePositionsTab.setAttribute('aria-hidden',visible?'false':'true');if(!visible&&root.dataset.activeTab==='live-positions')selectTab('sniper');};
+    window.__zombcashSetLivePositionsTab=(visible)=>{livePositionsTab.hidden=!visible;livePositionsTab.setAttribute('aria-hidden',visible?'false':'true');if((!visible&&root.dataset.activeTab==='live-positions')||(visible&&root.dataset.activeTab==='boost'))selectTab('sniper');};
     const kpis=dashNode('div','zs-kpis');kpis.id='zs-kpis';
     const layout=dashNode('div','zs-layout');const left=dashNode('section','zs-panel zs-left');left.id='zs-settings';const leftTitle=dashNode('h3','',dcopy().settings);leftTitle.id='zs-settings-title';left.append(leftTitle);
 
@@ -3348,10 +3405,10 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
         const tasks=[
           bounded(refreshFeed(true),'Token feed refresh'),
           bounded(loadLiveDashboard(true),'Live ledger refresh'),
-          bounded(refreshLiveWalletBalance(),'Wallet balance refresh')
+          bounded(refreshLiveWalletBalance(true),'Wallet balance refresh')
         ];
         const activityRefresh=document.getElementById('zs-wallet-activity-refresh');
-        if(activityRefresh)activityRefresh.click();
+        if(activityRefresh&&activeLiveTab()==='wallet')activityRefresh.click();
         const results=await Promise.allSettled(tasks);
         const failed=results.filter(result=>result.status==='rejected');
         if(failed.length===results.length)throw failed[0].reason;
@@ -3362,7 +3419,7 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
         await Promise.allSettled(tasks);
       }
       renderDashboardState();
-      renderPositions();
+      if(state.tradingMode!=='live')renderPositions();
       if(button){
         button.textContent='UPDATED '+new Date().toLocaleTimeString();
         button.title=state.lang==='ru'?'Результаты и журнал обновлены':'Results and ledger refreshed';
