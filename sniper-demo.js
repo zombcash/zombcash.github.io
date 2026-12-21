@@ -719,13 +719,13 @@
         return null;
       };
       const refreshRows=()=>{if(cachedParkedArgs)renderTokenBalances(...cachedParkedArgs,false);};
-      const runParkedAction=async(p,action,allowUnknown=false)=>{
+      const runParkedAction=async(p,action)=>{
         if(parkedBusy||!parkedPreviewReady||pendingFor(p)||!p.confirmedTokenBalance)return 'blocked';
         parkedBusy=true;refreshRows();
         let executing=false,executionMeta={};
         try{
           record(p,action,'checking',tr('Проверяем баланс, маршрут и симуляцию. Транзакция не отправлялась.','Checking balance, route and simulation. No transaction sent.'));
-          const base={action,positionId:String(p.position_id),kind:'token',mint:String(p.mint),allowUnverifiedRoute:action==='burn'&&allowUnknown};
+          const base={action,positionId:String(p.position_id),kind:'token',mint:String(p.mint),allowUnverifiedRoute:action==='burn'};
           const preview=await apiAction('parked-action-preview',base,50000);
           if(preview.ok!==true||preview.status!==action+'_ready'||preview.simulated!==true||preview.broadcasted!==false){
             const code=String(preview.reason||preview.error||preview.status||('HTTP '+preview.httpStatus));
@@ -733,16 +733,16 @@
             return 'blocked';
           }
           const routeUnverified=action==='burn'&&preview.routeUnverified===true;
-          if(routeUnverified&&!allowUnknown){record(p,action,'blocked',readableError('sell_route_check_inconclusive'),'sell_route_check_inconclusive');return 'blocked';}
           const rows=[[tr('Токен / Mint','Token / Mint'),p.mint],[tr('Остаток позиции','Tracked position'),preview.trackedAmount],[tr('Баланс Solana','Solana balance'),preview.onChainAmount]];
           if(action==='sell'){
             rows.push([tr('Маршрут','Route'),preview.pool],[tr('Первая часть','First chunk'),preview.firstChunk],[tr('Оценка первой части, SOL','First chunk estimate, SOL'),preview.estimatedFirstChunkLamports!=null?(Number(preview.estimatedFirstChunkLamports)/1e9).toFixed(9):tr('Не предоставлена','Unavailable')]);
           }else{
             rows.push([tr('Сетевая комиссия, SOL','Network fee, SOL'),preview.feeLamports!=null?(Number(preview.feeLamports)/1e9).toFixed(9):'—']);
+            if(action==='burn')rows.push([tr('Проверка продажи','Sale route'),routeUnverified?tr('Не удалось подтвердить. Возможна остаточная стоимость.','Unverified — token may retain value.'):tr('Безопасный маршрут не найден','No safe route found')]);
             if(action==='transfer')rows.push([tr('Получатель','Recipient'),preview.destination],[tr('Счёт получателя','Recipient account'),tr('Может потребоваться депозит SOL для создания ATA.','An additional SOL rent deposit for ATA creation may be needed.')]);
           }
           const quote=action==='sell'&&preview.estimatedFirstChunkLamports!=null?tr('Оценка части: ','Estimated chunk: ')+(Number(preview.estimatedFirstChunkLamports)/1e9).toFixed(9)+' SOL · '+preview.pool:null;
-          record(p,action,'review',quote||tr('Проверка пройдена. Подтверди точные данные.','Preview passed. Review the details.'));
+          record(p,action,'review',routeUnverified?tr('Сжигание прошло симуляцию. Ликвидность не подтверждена — требуется явное подтверждение.','Burn simulated successfully. Liquidity unverified — explicit confirmation required.'):quote||tr('Проверка пройдена. Подтверди точные данные.','Preview passed. Review the details.'),routeUnverified?String(preview.routeWarning||''):'');
           const ok=await reviewAction(actionNames[action]+' · '+String(p.token_symbol||p.mint).slice(0,24),rows,
             action==='burn'?(routeUnverified?tr('Внимание: ликвидность неизвестна, токен может иметь стоимость. Сжигание необратимо, SOL за токены не поступит.','Warning: liquidity is unknown and the token may have value. Irreversible destruction; no SOL proceeds.'):tr('Необратимо: токены будут уничтожены; SOL за них не начисляется. Возврат депозита — отдельно через RENT.','Irreversible: tokens will be destroyed; no sale proceeds. Rent is reclaimed separately.')):
             action==='sell'?tr('Цена может измениться. Сервер повторно проверит маршрут и баланс перед отправкой каждой части.','Price may change. The server rechecks the route and balance before each chunk.'):
@@ -750,7 +750,7 @@
           if(!ok){record(p,action,'cancelled',(quote?quote+' · ':'')+tr('Ничего не отправлено.','Nothing sent.'));return 'cancelled';}
           executing=true;
           record(p,action,'sending',tr('Проверяем повторно и ждём ответ Solana. Не повторяй операцию.','Rechecking and awaiting Solana. Do not repeat.'));
-          const body={...base,requestId:makeWithdrawalRequestId(),expectedQuantity:preview.trackedAmount};
+          const body={...base,allowUnverifiedRoute:routeUnverified,requestId:makeWithdrawalRequestId(),expectedQuantity:preview.trackedAmount};
           const path=action==='sell'?'parked-sell':action==='burn'?'parked-burn':'withdraw';
           body.confirmation=action==='sell'?'SELL PARKED TOKEN':action==='burn'?(routeUnverified?'BURN PARKED TOKEN - VALUE MAY REMAIN':'BURN PARKED TOKEN'):'WITHDRAW ASSET';
           executionMeta={requestId:body.requestId,startedAt:Date.now(),baselineOrder:String(p.last_exit_order_id||''),baselineQuantity:String(p.quantity),baselineChain:String(p.confirmedTokenBalance.amount)};
@@ -857,7 +857,7 @@
           const transferPaused=liveTrading.liveArmed===true||(liveTrading.enabled===true&&liveTrading.mode==='live');
           const walletBurnPending=latestParkedPositions.some(q=>pendingFor(q)?.kind==='burn');
           [['sell','zs-wallet-token-sell'],['transfer','zs-wallet-token-withdraw'],['burn','zs-wallet-token-burn']].forEach(([action,cls])=>{
-            const button=dashNode('button',cls,actionNames[action]);button.type='button';
+            const button=dashNode('button',cls,action==='burn'?tr('Сжечь · проверка','Burn · review'):actionNames[action]);button.type='button';
             button.disabled=blocked||(action==='transfer'&&(!withdrawalEnabled||transferPaused||walletBurnPending))||(action==='burn'&&!burnAvailable);
             if(action==='transfer'&&(!withdrawalEnabled||transferPaused))button.title=!withdrawalEnabled?tr('Адрес вывода не настроен','Destination not configured'):tr('Передача требует паузы Live','Transfer requires Live pause');
             if(action==='burn'&&!burnAvailable)button.title=burnUnavailableReason||tr('Сверка BURN недоступна','BURN reconciliation unavailable');
@@ -867,7 +867,6 @@
           if(item&&transferPaused)note.append(dashNode('small','zs-park-muted',tr('Передача: сначала приостанови Live.','Transfer: pause Live first.')));
           if(local){const info=dashNode('div','zs-park-inline-result is-'+local.status);info.append(dashNode('strong','',actionNames[local.action]+' · '+(receiptLabels[local.status]||local.status)),dashNode('small','',local.message||''));if(local.detail)info.append(dashNode('small','',local.detail));addLinks(info,local.signatures);note.append(info);}
           if(local?.status==='pending'&&!lock)note.append(dashNode('small','zs-park-muted',tr('Ответ операции неизвестен. Сверь сеть и историю перед новой попыткой.','Operation outcome unknown. Check chain and history before another attempt.')));
-          if(!blocked&&burnAvailable&&local?.action==='burn'&&local.status==='blocked'&&String(local.detail).startsWith('sell_route_check_inconclusive')){const extra=dashNode('button','zs-wallet-token-burn zs-park-risk',tr('Проверить сжигание при неизвестной ликвидности','Review burn with unknown liquidity'));extra.type='button';extra.addEventListener('click',()=>runParkedAction(p,'burn',true));actions.append(extra);}
           row.append(head,mintLine,values,note,actions);tokenList.append(row);
         });
         renderReceipts();

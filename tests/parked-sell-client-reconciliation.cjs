@@ -35,3 +35,36 @@ assert.ok(render.includes("String(p.confirmedTokenBalance.amount)===local.baseli
 assert.ok(section.includes("tokenSection.append(tokenHeading,summary,toolbar,tokenList,operationsFold)"));
 assert.ok(source.includes("balanceData.activeParkedSellRequests"));
 console.log('Parked receipt recovery and explicit uncertain-burn acknowledgement: PASS');
+
+assert.ok(run.includes("allowUnverifiedRoute:action==='burn'"),'Burn inspection is direct, without a preliminary blocked action');
+assert.ok(run.includes("allowUnverifiedRoute:routeUnverified"),'Only the acknowledged uncertainty is propagated to execution');
+assert.ok(!run.includes("allowUnknown"),'No hidden second-stage button');
+assert.ok(render.includes("Burn · review"));
+const vm=require('node:vm');
+async function exerciseBurn(preview,approve){
+  const calls=[],reviews=[],records=[];
+  const ctx={parkedBusy:false,parkedPreviewReady:true,pendingFor:()=>null,
+    refreshRows(){},record(...args){records.push(args)},tr:(_r,e)=>e,
+    readableError:x=>x,actionNames:{burn:'Burn'},
+    apiAction:async(path,body)=>{calls.push({path,body});return path==='parked-action-preview'?preview:{ok:true,status:'confirmed',burnedAmount:'69.006581'}},
+    reviewAction:async(...args)=>{reviews.push(args);return approve},
+    makeWithdrawalRequestId:()=> 'test-request-id',loadBalance:async()=>{},loadActivity:async()=>{},
+    sigs:()=>[],pendingStatuses:new Set()};
+  const fn=vm.runInNewContext(run.slice(0,run.lastIndexOf(';')+1)+'\nrunParkedAction',ctx);
+  const result=await fn({position_id:'test',mint:'mint',quantity:'69.006581',confirmedTokenBalance:{amount:'69.006581'}},'burn');
+  return {calls,reviews,records,result};
+}
+(async()=>{
+ const uncertain={ok:true,status:'burn_ready',simulated:true,broadcasted:false,routeUnverified:true,routeWarning:'sell_route_check_inconclusive',trackedAmount:'69.006581',onChainAmount:'69.006581',feeLamports:5000};
+ let x=await exerciseBurn(uncertain,false);
+ assert.equal(x.calls.length,1);assert.equal(x.calls[0].body.allowUnverifiedRoute,true);assert.equal(x.reviews[0][4],true);assert.equal(x.result,'cancelled');
+ x=await exerciseBurn(uncertain,true);
+ assert.equal(x.calls.length,2);assert.equal(x.calls[1].body.confirmation,'BURN PARKED TOKEN - VALUE MAY REMAIN');assert.equal(x.calls[1].body.allowUnverifiedRoute,true);assert.equal(x.calls[1].body.expectedFeeLamports,5000);assert.equal(x.calls[1].body.expectedQuantity,'69.006581');
+ x=await exerciseBurn({...uncertain,routeUnverified:false},true);
+ assert.equal(x.calls[1].body.allowUnverifiedRoute,false);assert.equal(x.calls[1].body.confirmation,'BURN PARKED TOKEN');
+ x=await exerciseBurn({ok:false,status:'sell_available',simulated:false,broadcasted:false},true);
+ assert.equal(x.calls.length,1);assert.equal(x.reviews.length,0);assert.equal(x.result,'blocked');
+ x=await exerciseBurn({ok:false,status:'blocked',error:'burn_simulation_failed',broadcasted:false},true);
+ assert.equal(x.calls.length,1);assert.equal(x.reviews.length,0);
+ console.log('Direct burn review, cancellation, explicit risk, and failed simulation: PASS');
+})().catch(err=>{console.error(err);process.exitCode=1});
