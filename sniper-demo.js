@@ -767,13 +767,13 @@
           const routeUnverified=action==='burn'&&preview.routeUnverified===true;
           const rows=[[tr('Токен / Mint','Token / Mint'),p.mint],[tr('Остаток позиции','Tracked position'),preview.trackedAmount],[tr('Баланс Solana','Solana balance'),preview.onChainAmount]];
           if(action==='sell'){
-            rows.push([tr('Маршрут','Route'),preview.pool],[tr('Первая часть','First chunk'),preview.firstChunk],[tr('Оценка первой части, SOL','First chunk estimate, SOL'),preview.estimatedFirstChunkLamports!=null?(Number(preview.estimatedFirstChunkLamports)/1e9).toFixed(9):tr('Не предоставлена','Unavailable')]);
+            rows.push([tr('Маршрут','Route'),preview.pool],[tr('Первая часть','First chunk'),preview.firstChunk],[tr('Ожидаемое получение SOL (до комиссии)','Estimated SOL received (before fees)'),preview.estimatedFirstChunkLamports!=null?(Number(preview.estimatedFirstChunkLamports)/1e9).toFixed(9):tr('Не предоставлена','Unavailable')]);
           }else{
             rows.push([tr('Сетевая комиссия, SOL','Network fee, SOL'),preview.feeLamports!=null?(Number(preview.feeLamports)/1e9).toFixed(9):'—']);
             if(action==='burn')rows.push([tr('Проверка продажи','Sale route'),routeUnverified?tr('Не удалось подтвердить. Возможна остаточная стоимость.','Unverified — token may retain value.'):tr('Безопасный маршрут не найден','No safe route found')]);
             if(action==='transfer')rows.push([tr('Получатель','Recipient'),preview.destination],[tr('Счёт получателя','Recipient account'),tr('Может потребоваться депозит SOL для создания ATA.','An additional SOL rent deposit for ATA creation may be needed.')]);
           }
-          const quote=action==='sell'&&preview.estimatedFirstChunkLamports!=null?tr('Оценка части: ','Estimated chunk: ')+(Number(preview.estimatedFirstChunkLamports)/1e9).toFixed(9)+' SOL · '+preview.pool:null;
+          const quote=action==='sell'&&preview.estimatedFirstChunkLamports!=null?tr('Ожидаемое получение (до комиссии): ','Estimated proceeds (before fees): ')+(Number(preview.estimatedFirstChunkLamports)/1e9).toFixed(9)+' SOL · '+preview.pool:null;
           record(p,action,'review',routeUnverified?tr('Сжигание прошло симуляцию. Ликвидность не подтверждена — требуется явное подтверждение.','Burn simulated successfully. Liquidity unverified — explicit confirmation required.'):quote||tr('Проверка пройдена. Подтверди точные данные.','Preview passed. Review the details.'),routeUnverified?String(preview.routeWarning||''):'');
           const ok=await reviewAction(actionNames[action]+' · '+String(p.token_symbol||p.mint).slice(0,24),rows,
             action==='burn'?(routeUnverified?tr('Внимание: ликвидность неизвестна, токен может иметь стоимость. Сжигание необратимо, SOL за токены не поступит.','Warning: liquidity is unknown and the token may have value. Irreversible destruction; no SOL proceeds.'):tr('Необратимо: токены будут уничтожены; SOL за них не начисляется. Возврат депозита указан в расчёте.','Irreversible: tokens will be destroyed; no sale proceeds. The refund is shown in the quote.')):
