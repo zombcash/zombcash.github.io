@@ -644,6 +644,42 @@
         window.alert((state.lang==='ru'?'ЗАВЕРШЕНО ПОЗИЦИЙ: ':'POSITIONS COMPLETED: ')+completed+'/'+rows.length+(stopped?'\n'+(state.lang==='ru'?'ОСТАНОВЛЕНО: ':'STOPPED: ')+stopped:''));
         await loadBalance();
       });
+      const showBurnDialog=(kind,title,message,technical='')=>{
+        const ru=state.lang==='ru';
+        const overlay=dashNode('div','zs-burn-dialog-overlay');
+        overlay.setAttribute('role','presentation');
+        overlay.style.cssText='position:fixed;inset:0;z-index:1000000;display:grid;place-items:center;padding:18px;background:rgba(0,0,0,.78);backdrop-filter:blur(5px);';
+        const dialog=dashNode('section','zs-burn-dialog');
+        dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-labelledby','zs-burn-dialog-title');
+        dialog.style.cssText='width:min(560px,100%);max-height:min(82vh,760px);overflow:auto;background:linear-gradient(145deg,#17231c,#090f0d);border:1px solid '+(kind==='success'?'#83b78b':kind==='pending'?'#c5ad70':kind==='blocked'?'#c49b58':'#a66f6f')+';border-radius:14px;box-shadow:0 24px 80px #000b;color:#e8f0e8;font:14px/1.6 system-ui,sans-serif;';
+        const header=dashNode('div','', '');
+        header.style.cssText='padding:20px 22px 12px;border-bottom:1px solid #ffffff1c;';
+        const tag=dashNode('div','',kind==='success'?'✓ '+(ru?'ПОДТВЕРЖДЕНО':'CONFIRMED'):kind==='pending'?'◷ '+(ru?'ОЖИДАЕТ СВЕРКИ':'PENDING'):kind==='blocked'?'Ⅱ '+(ru?'БЕЗОПАСНАЯ ОСТАНОВКА':'SAFETY STOP'):'! '+(ru?'НЕ ПОДТВЕРЖДЕНО':'NOT CONFIRMED'));
+        tag.style.cssText='font-size:10px;font-weight:850;letter-spacing:.16em;color:'+(kind==='success'?'#a8d7a8':kind==='pending'?'#e1ca8b':kind==='blocked'?'#e1c18b':'#e0a1a1')+';';
+        const heading=dashNode('h3','',title);heading.id='zs-burn-dialog-title';heading.style.cssText='margin:7px 0 0;font-size:21px;line-height:1.25;color:#f2f6ef;';
+        header.append(tag,heading);
+        const content=dashNode('div','', '');
+        content.style.cssText='padding:18px 22px 8px;white-space:pre-wrap;overflow-wrap:anywhere;color:#d0dbd0;';
+        const body=dashNode('p','',message);body.style.cssText='margin:0 0 14px;';
+        content.append(body);
+        if(technical){
+          const details=dashNode('details','');
+          details.style.cssText='margin:12px 0;padding:11px 12px;border:1px solid #ffffff24;border-radius:8px;background:#050a0870;';
+          const summary=dashNode('summary','',ru?'Технические подробности':'Technical details');
+          summary.style.cssText='cursor:pointer;color:#aebfae;font-weight:700;font-size:12px;';
+          const pre=dashNode('pre','',technical);pre.style.cssText='margin:10px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;color:#aeb9aa;font:11px/1.55 ui-monospace,monospace;';
+          details.append(summary,pre);content.append(details);
+        }
+        const footer=dashNode('div','');
+        footer.style.cssText='display:flex;justify-content:flex-end;padding:12px 22px 20px;';
+        const close=dashNode('button','',ru?'ПОНЯТНО':'GOT IT');close.type='button';
+        close.style.cssText='min-width:120px;padding:11px 18px;border:1px solid #a7bf98;border-radius:8px;background:#a7bf98;color:#101810;font-weight:850;cursor:pointer;';
+        footer.append(close);dialog.append(header,content,footer);overlay.append(dialog);document.body.append(overlay);
+        const dismiss=()=>{overlay.remove();document.removeEventListener('keydown',onKey);};
+        const onKey=e=>{if(e.key==='Escape')dismiss();};
+        close.addEventListener('click',dismiss);overlay.addEventListener('click',e=>{if(e.target===overlay)dismiss();});
+        document.addEventListener('keydown',onKey);close.focus();
+      };
       const renderTokenBalances=(tokens,parkedPositions=[],error='',burnAvailable=false,burnUnavailableReason='')=>{
         tokenList.replaceChildren();
         if(error){
@@ -778,17 +814,18 @@
             const requestId=window.crypto&&typeof window.crypto.randomUUID==='function'
               ?window.crypto.randomUUID():'';
             if(!requestId){
-              window.alert(state.lang==='ru'
-                ?'Не удалось создать безопасный ID операции. BURN не отправлен.'
-                :'Could not create a secure operation ID. No BURN was sent.');
+              showBurnDialog('error',
+                state.lang==='ru'?'Операция не начата':'Operation not started',
+                state.lang==='ru'?'Браузер не смог создать защищённый ID операции. Транзакция BURN не отправлялась.':'The browser could not create a secure operation ID. No BURN transaction was sent.');
               return;
             }
             const promptText=state.lang==='ru'
-              ?'БЕЗВОЗВРАТНОЕ СЖИГАНИЕ ТОКЕНА\\n\\nMint: '+mint+'\\nПодтверждённый баланс Solana: '+String(item.amount||'0')+'\\nУчтённое количество позиции: '+String(parkedPosition.quantity||'0')+'\\n\\nБудет сожжено только учтённое количество. Неучтённый остаток кошелька не затрагивается. Если доступна безопасная продажа, сервер отклонит BURN. Продолжить?'
-              :'IRREVERSIBLE TOKEN BURN\\n\\nMint: '+mint+'\\nConfirmed Solana balance: '+String(item.amount||'0')+'\\nTracked position quantity: '+String(parkedPosition.quantity||'0')+'\\n\\nOnly the tracked position quantity will be burned. Untracked wallet surplus is untouched. If a safe SELL route exists, the server will reject BURN. Continue?';
+              ?'БЕЗВОЗВРАТНОЕ СЖИГАНИЕ ТОКЕНА\n\nMint: '+mint+'\nПодтверждённый баланс Solana: '+String(item.amount||'0')+'\nУчтённое количество позиции: '+String(parkedPosition.quantity||'0')+'\n\nБудет сожжено только учтённое количество. Неучтённый остаток кошелька не затрагивается. Если доступна безопасная продажа, сервер отклонит BURN. Продолжить?'
+              :'IRREVERSIBLE TOKEN BURN\n\nMint: '+mint+'\nConfirmed Solana balance: '+String(item.amount||'0')+'\nTracked position quantity: '+String(parkedPosition.quantity||'0')+'\n\nOnly the tracked position quantity will be burned. Untracked wallet surplus is untouched. If a safe SELL route exists, the server will reject BURN. Continue?';
             if(!window.confirm(promptText))return;
             burn.disabled=true;
-            burn.textContent=state.lang==='ru'?'ПРОВЕРКА / BURN…':'CHECKING / BURN…';
+            burn.textContent=state.lang==='ru'?'ПРОВЕРКА BURN…':'CHECKING BURN…';
+            let outcome='error',dialogTitle='',dialogMessage='',technical='';
             try{
               const response=await fetch(AUTH_API+'/api/sniper/wallet/parked-burn',{
                 method:'POST',
@@ -802,31 +839,69 @@
               });
               const result=await response.json().catch(()=>({}));
               if(result.status==='confirmed'&&result.ok===true){
-                window.alert(state.lang==='ru'?'BURN ПОДТВЕРЖДЁН В SOLANA.':'BURN CONFIRMED ON SOLANA.');
+                outcome='success';
+                dialogTitle=state.lang==='ru'?'Сжигание подтверждено':'Burn confirmed';
+                dialogMessage=state.lang==='ru'
+                  ?'Solana подтвердила транзакцию. Позиция будет обновлена после синхронизации баланса.'
+                  :'Solana confirmed the transaction. The position will update after the wallet balance synchronizes.';
+                technical=result.signature?'Signature: '+result.signature:'';
               }else if(['prepared','broadcasting','submitted','unknown'].includes(String(result.status||''))){
-                window.alert(state.lang==='ru'
-                  ?'BURN ОЖИДАЕТ СВЕРКИ. НЕ ПОВТОРЯЙ ОПЕРАЦИЮ. Обнови состояние кошелька позже.'
-                  :'BURN IS AWAITING RECONCILIATION. DO NOT RETRY. Refresh the wallet state later.');
+                outcome='pending';
+                dialogTitle=state.lang==='ru'?'Операция ожидает подтверждения':'Operation awaiting confirmation';
+                dialogMessage=state.lang==='ru'
+                  ?'Запрос BURN принят, но окончательное подтверждение Solana ещё не получено. НЕ нажимай BURN повторно. Сначала обнови состояние кошелька и дождись сверки.'
+                  :'The BURN request was accepted, but final Solana confirmation has not been received. DO NOT submit BURN again. Refresh wallet status and wait for reconciliation first.';
+                technical='Status: '+String(result.status||'unknown')+(result.signature?'\nSignature: '+result.signature:'');
               }else{
-                throw new Error(result.error||result.status||('HTTP '+response.status));
+                const reason=String(result.error||result.status||('HTTP '+response.status));
+                technical=reason;
+                const routeMatch=reason.match(/sell_route_check_inconclusive(?::|_)(.*)/i);
+                if(routeMatch){
+                  const providers=routeMatch[1].split(/[,\s]+/).filter(Boolean).map(x=>x.replace(/[^a-z0-9_-]/gi,'')).filter(Boolean);
+                  outcome='blocked';
+                  dialogTitle=state.lang==='ru'?'Проверка маршрутов не завершена':'Route checks incomplete';
+                  dialogMessage=state.lang==='ru'
+                    ?'Сервер не смог получить надёжный ответ от провайдеров продажи. Поэтому он остановил BURN в безопасном режиме. Это НЕ означает, что токен нельзя продать, и НЕ означает, что токены сожжены. Никакая транзакция BURN не отправлена.'
+                    :'The server could not obtain reliable responses from the sell-route providers, so it safely stopped the BURN. This does NOT prove that the token cannot be sold, and it does NOT mean any tokens were burned. No BURN transaction was sent.';
+                  technical=providers.length
+                    ?(state.lang==='ru'?'Провайдеры / причины: ':'Providers / reasons: ')+providers.join(', ')
+                    :reason;
+                }else{
+                  outcome='error';
+                  dialogTitle=state.lang==='ru'?'BURN не выполнен':'BURN not completed';
+                  dialogMessage=state.lang==='ru'
+                    ?'Сервер отклонил запрос до подтверждения сжигания. Проверь состояние кошелька перед следующей попыткой.'
+                    :'The server rejected the request before burn confirmation. Check wallet status before attempting anything again.';
+                }
               }
             }catch(err){
-              window.alert((state.lang==='ru'?'BURN НЕ ПОДТВЕРЖДЁН: ':'BURN NOT CONFIRMED: ')+
-                (err&&err.message?err.message:'unknown error')+'\\n\\n'+
-                (state.lang==='ru'?'Обновляю подтверждённое состояние.':'Refreshing confirmed state.'));
+              outcome='error';
+              dialogTitle=state.lang==='ru'?'Нет подтверждённого результата':'No confirmed result';
+              dialogMessage=state.lang==='ru'
+                ?'Не удалось получить ответ сервера. Это не подтверждает, что транзакция выполнена. Не отправляй повторный запрос, пока состояние кошелька не будет обновлено.'
+                :'The server response could not be retrieved. This does not confirm whether the operation completed. Do not submit another request until wallet status has been refreshed.';
+              technical=err&&err.message?err.message:'Network error';
             }
+            // Restore the control before refreshing balances: a slow balance endpoint
+            // must never leave the parked-position button stuck in CHECKING.
+            if(burn.isConnected){
+              burn.textContent='BURN';
+              burn.disabled=!burnAvailable||unresolvedSell||unresolvedBurn;
+            }
+            showBurnDialog(outcome,dialogTitle,dialogMessage,technical);
             try{
-              await loadBalance();
+              await Promise.race([
+                loadBalance(),
+                new Promise((_,reject)=>setTimeout(()=>reject(new Error('balance_refresh_timeout')),12000))
+              ]);
             }catch(refreshError){
-              // Keep the action usable even if the follow-up balance refresh fails.
-              console.warn('Parked BURN state refresh failed:', refreshError&&refreshError.message?refreshError.message:'unknown');
+              console.warn('Parked BURN balance refresh did not finish:',refreshError&&refreshError.message?refreshError.message:'unknown');
             }finally{
               if(burn.isConnected){
                 burn.textContent='BURN';
                 burn.disabled=!burnAvailable||unresolvedSell||unresolvedBurn;
               }
-            }
-          });
+            }          });
           actions.append(burn);
           row.append(details,amount,actions);
           tokenList.append(row);
