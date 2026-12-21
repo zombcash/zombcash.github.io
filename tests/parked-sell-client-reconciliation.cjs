@@ -29,10 +29,12 @@ assert.ok(source.includes('balanceData.parkedActionsPreview===true'));
 console.log('Parked-position preview, explicit confirmation, receipt and action safeguards: PASS');
 assert.ok(run.includes("status==='blocked'||status==='failed'||(result.signed===false&&result.broadcast===false)"));
 assert.ok(run.includes("BURN PARKED TOKEN - VALUE MAY REMAIN"));
-assert.ok(section.includes("typed.value!=='BURN'"));
+assert.ok(section.includes("acknowledge.type='checkbox'"));
+assert.ok(section.includes("accept.disabled=!acknowledge.checked"));
+assert.ok(section.includes("destructive&&(!acknowledge||!acknowledge.checked)"));
 assert.ok(render.includes("!activeSellRequests.includes(local.requestId)"));
 assert.ok(render.includes("String(p.confirmedTokenBalance.amount)===local.baselineChain"));
-assert.ok(section.includes("tokenSection.append(tokenHeading,summary,toolbar,tokenList,operationsFold)"));
+assert.ok(section.includes("tokenSection.append(tokenHeading,summary,toolbar,lastOperation,tokenList,operationsFold)"));
 assert.ok(source.includes("balanceData.activeParkedSellRequests"));
 console.log('Parked receipt recovery and explicit uncertain-burn acknowledgement: PASS');
 
@@ -57,7 +59,7 @@ async function exerciseBurn(preview,approve){
 (async()=>{
  const uncertain={ok:true,status:'burn_ready',simulated:true,broadcasted:false,routeUnverified:true,routeWarning:'sell_route_check_inconclusive',trackedAmount:'69.006581',onChainAmount:'69.006581',feeLamports:5000};
  let x=await exerciseBurn(uncertain,false);
- assert.equal(x.calls.length,1);assert.equal(x.calls[0].body.allowUnverifiedRoute,true);assert.equal(x.reviews[0][4],true);assert.equal(x.result,'cancelled');
+ assert.equal(x.calls.length,1);assert.equal(x.calls[0].body.allowUnverifiedRoute,true);assert.equal(x.reviews[0][4],true);assert.equal(x.reviews[0][5].amount,'69.006581');assert.equal(x.reviews[0][5].fee,'0.000005000');assert.equal(x.result,'cancelled');
  x=await exerciseBurn(uncertain,true);
  assert.equal(x.calls.length,2);assert.equal(x.calls[1].body.confirmation,'BURN PARKED TOKEN - VALUE MAY REMAIN');assert.equal(x.calls[1].body.allowUnverifiedRoute,true);assert.equal(x.calls[1].body.expectedFeeLamports,5000);assert.equal(x.calls[1].body.expectedQuantity,'69.006581');
  x=await exerciseBurn({...uncertain,routeUnverified:false},true);
