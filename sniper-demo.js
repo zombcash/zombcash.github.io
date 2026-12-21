@@ -2457,7 +2457,9 @@
       }
       const statGrid=$('zs-stat-grid');
       if(statGrid){
-        const vals2=[[ru?'ЗАКРЫТЫЕ СДЕЛКИ':'CLOSED TRADES',String(closed.length)],[ru?'ПОДТВЕРЖДЁННЫЕ ИСПОЛНЕНИЯ':'CONFIRMED FILLS',String((data.fills||[]).length)],[ru?'ОРДЕРА':'ORDERS',String((data.orders||[]).length)],[ru?'УЧЁТ':'ACCOUNTING',String((data.orders||[]).filter(o=>o.status==='confirmed'&&!(data.fills||[]).some(f=>String(f.orderId)===String(o.id))).length)+' '+(ru?'ТРЕБУЮТ ПРОВЕРКИ':'NEED REVIEW')]];
+        const profitableTrades=closed.filter(p=>Number(p.netPnlSol)>0).length;
+        const losingTrades=closed.filter(p=>Number(p.netPnlSol)<0).length;
+        const vals2=[[ru?'ЗАКРЫТЫЕ СДЕЛКИ':'CLOSED TRADES',String(closed.length)],[ru?'СДЕЛКИ С ПРИБЫЛЬЮ':'PROFITABLE TRADES',String(profitableTrades)],[ru?'СДЕЛКИ С УБЫТКОМ':'LOSING TRADES',String(losingTrades)],[ru?'УЧЁТ':'ACCOUNTING',String((data.orders||[]).filter(o=>o.status==='confirmed'&&!(data.fills||[]).some(f=>String(f.orderId)===String(o.id))).length)+' '+(ru?'ТРЕБУЮТ ПРОВЕРКИ':'NEED REVIEW')]];
         statGrid.replaceChildren();
         vals2.forEach((v,i)=>{const card=dashNode('div','zs-stat-card');card.append(dashNode('small','',v[0]),dashNode('strong','',v[1]));statGrid.append(card);});
       }
