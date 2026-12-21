@@ -1635,7 +1635,7 @@
         const address=make('code','zs-position-address',mint?mint.slice(0,8)+'…'+mint.slice(-7):'—');
         address.title=mint;
         contract.append(address);
-      appendQuoteAssetDetails(row,p.quoteAssets,p.quoteValuationPending===true);
+      appendQuoteAssetDetails(contract,p.quoteAssets,p.quoteValuationPending===true);
         const copyBtn=make('button','zs-copy-address',walletText('copy'));
         copyBtn.type='button';copyBtn.disabled=!mint;
         copyBtn.addEventListener('click',async()=>{
