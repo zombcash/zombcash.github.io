@@ -632,6 +632,7 @@
        const usdcValue=dashNode('strong','zs-wallet-usdc-value','—');
        const usdcNote=dashNode('small','zs-wallet-usdc-note',tr('Отдельно от SOL и припаркованных токенов. Конвертация отключена.','Separate from SOL and parked tokens. Conversion is not enabled.'));
        usdcSection.append(usdcTitle,usdcValue,usdcNote);
+       const quoteSection=dashNode('section','zs-wallet-quote-assets');quoteSection.hidden=true;
        const tokenList=dashNode('div','zs-wallet-token-list');
       const actionNames={sell:tr('Продать','Sell'),transfer:tr('Передать','Transfer'),burn:tr('Сжечь','Burn')};
       const pendingStatuses=new Set(['prepared','broadcasting','submitted','unknown','confirmed_pending_reconciliation']);
@@ -840,6 +841,30 @@
           if(result!=='confirmed')break;
         }
       });
+      function renderQuoteAssets(tokens,error=''){
+        if(state.tradingMode!=='live'||authToken()!==token){quoteSection.hidden=true;return;}
+        const receipts=Array.isArray(state.liveDashboard?.quoteReceipts)?state.liveDashboard.quoteReceipts:[];
+        const available=Array.isArray(tokens)&&!error;
+        const usdcReceipt=receipts.find(q=>q?.mint===USDC_MINT);
+        if(usdcReceipt&&available)usdcNote.textContent=tr('Получено от продаж: ','Received from sales: ')+quoteReceiptAmount(usdcReceipt)+' USDC · '+tr('Текущий остаток указан выше; не включён в SOL P/L.','Current balance above; excluded from SOL P/L.');
+        const others=receipts.filter(q=>q&&q.mint&&q.mint!==USDC_MINT);
+        quoteSection.replaceChildren();quoteSection.hidden=!others.length;
+        if(!others.length)return;
+        quoteSection.append(dashNode('h4','zs-wallet-usdc-title',tr('ПОЛУЧЕННЫЕ НЕ-SOL АКТИВЫ','NON-SOL SALE RECEIPTS')));
+        for(const q of others){
+          const mint=String(q.mint),asset=available?tokens.find(t=>t&&String(t.mint)===mint):null;
+          const valid=asset?Number.isFinite(Number(asset.amount))&&Number(asset.amount)>=0:false;
+          const current=available?(asset?(valid?String(asset.amount):'—'):'0'):'—';
+          const card=dashNode('article','zs-wallet-quote-card'),heading=dashNode('div','zs-park-card-head');
+          const label=dashNode('strong','',quoteReceiptName(mint));label.title=mint;
+          const link=dashNode('a','zs-park-link','Solscan ↗');link.href='https://solscan.io/token/'+encodeURIComponent(mint);link.target='_blank';link.rel='noopener noreferrer';heading.append(label,link);
+          const metrics=dashNode('div','zs-park-values');
+          [[tr('Текущий баланс','Current balance'),current],[tr('Получено от продаж','Received from sales'),quoteReceiptAmount(q)]].forEach(([l,v])=>{const el=dashNode('div','');el.append(dashNode('small','',l),dashNode('strong','',v));metrics.append(el);});
+          const note=dashNode('small','zs-park-muted',tr('Не-SOL поступление. Не считается прибылью в SOL; не участвует в автоматической продаже или сжигании.','Non-SOL receipt. Not counted as SOL profit; excluded from automatic sell and burn.'));
+          card.append(heading,metrics,note);quoteSection.append(card);
+        }
+      }
+      state.renderWalletQuoteReceipts=()=>{if(quoteSection.isConnected&&authToken()===token)renderQuoteAssets(cachedParkedArgs?.[0],cachedParkedArgs?.[2]);};
       const renderTokenBalances=(tokens,parkedPositions=[],error='',burnAvailable=false,burnUnavailableReason='',previewAvailable=false,activeSellRequests=null,freshSnapshot=true,usdcBalance=null)=>{
         cachedParkedArgs=[tokens,parkedPositions,error,burnAvailable,burnUnavailableReason,previewAvailable,activeSellRequests,true,usdcBalance];
         parkedPreviewReady=previewAvailable===true;
@@ -849,7 +874,7 @@
           usdcNote.textContent=tr('Не удалось подтвердить баланс USDC через Solana RPC.','USDC balance could not be confirmed through Solana RPC.');
           latestParkedPositions=[];sellAllParked.disabled=true;tokenCount.textContent='—';
           summary.textContent=tr('Баланс не подтверждён. Операции недоступны.','Balance unconfirmed. Actions unavailable.');
-          tokenList.append(dashNode('small','zs-wallet-token-empty',error));renderReceipts();return;
+          tokenList.append(dashNode('small','zs-wallet-token-empty',error));renderQuoteAssets(null,error);renderReceipts();return;
         }
         if(!Array.isArray(tokens)){usdcValue.textContent='—';usdcNote.textContent=tr('Ожидаем подтверждённый баланс Solana.','Waiting for confirmed Solana balance.');}
         else{
@@ -858,6 +883,7 @@
         if(!Number.isFinite(usdcAmount)||usdcAmount<0||Number(usdcToken?.decimals??6)!==6){usdcValue.textContent=tr('НЕТ ДАННЫХ','UNAVAILABLE');usdcNote.textContent=tr('Ответ по USDC некорректен; баланс не показан как нулевой.','Invalid USDC balance response; it is not shown as zero.');}
         else{usdcValue.textContent=usdcAmount.toLocaleString(undefined,{minimumFractionDigits:6,maximumFractionDigits:6})+' USDC';usdcNote.textContent=tr('Подтверждённый баланс кошелька · не входит в SOL P/L и торговые слоты.','Confirmed wallet balance · excluded from SOL P/L and trading slots.');}
         }
+        renderQuoteAssets(tokens,error);
         const byMint=new Map((Array.isArray(tokens)?tokens:[]).filter(t=>{if(!t||!Number.isFinite(Number(t.amount))||Number(t.amount)<=0)return false;try{return t.rawAmount==null||BigInt(String(t.rawAmount))>0n;}catch(_){return false;}}).map(t=>[String(t.mint),t]));
         const seen=new Set();
         latestParkedPositions=(Array.isArray(parkedPositions)?parkedPositions:[]).filter(p=>p&&p.position_status==='parked'&&Number(p.quantity)>0&&p.position_id&&p.mint&&!seen.has(String(p.position_id))&&seen.add(String(p.position_id))).map(p=>({...p,confirmedTokenBalance:byMint.get(String(p.mint))||null}));
@@ -927,7 +953,7 @@
         document.head.append(style);
         const usdcStyle=dashNode('style','');usdcStyle.id='zs-wallet-usdc-style';usdcStyle.textContent='.zs-wallet-usdc-section{display:grid;grid-template-columns:1fr auto;align-items:center;gap:5px 12px;margin:0 0 12px;padding:12px 13px;border:1px solid #6d8b6a66;background:linear-gradient(120deg,#14251c,#0b1711);border-radius:7px}.zs-wallet-usdc-title{font-size:11px;letter-spacing:.08em;color:#c5d9bd}.zs-wallet-usdc-value{font-size:20px;color:#c5ff9b;font-variant-numeric:tabular-nums;text-align:right}.zs-wallet-usdc-note{grid-column:1/-1;color:#aebfaf;font-size:10px;line-height:1.4}';document.head.append(usdcStyle);
       }
-      tokenSection.append(tokenHeading,summary,toolbar,usdcSection,lastOperation,tokenList,operationsFold);
+      tokenSection.append(tokenHeading,summary,toolbar,usdcSection,quoteSection,lastOperation,tokenList,operationsFold);
       panel.append(tokenSection);
       renderTokenBalances(null);
       const depositNote=dashNode('small','zs-wallet-note',walletText('deposit'));
@@ -1571,6 +1597,8 @@
     }
   }
   // Native wallet SOL flows and economic swap P/L are different measures.
+  function quoteReceiptName(mint){const m=String(mint||'');return m===USDC_MINT?'USDC':m?m.slice(0,6)+'…'+m.slice(-5):'TOKEN';}
+  function quoteReceiptAmount(receipt){const amount=Number(receipt?.amount),decimals=Number(receipt?.decimals);return receipt?.amount!=null&&receipt?.decimals!=null&&Number.isFinite(amount)&&amount>=0&&Number.isInteger(decimals)&&decimals>=0&&decimals<=18?amount.toLocaleString(undefined,{maximumFractionDigits:decimals}):'—';}
   function hasConfirmedWalletCash(position){
     return position&&position.walletCashReconciled===true&&position.walletPnlSol!=null&&Number.isFinite(Number(position.walletPnlSol));
   }
@@ -1681,14 +1709,16 @@
       const estimatedGross=realizedProceeds+marketValue-initialInvested;
       const estimatedNet=estimatedGross-recordedFees;
       const isOpen=p.status==='open'||p.status==='sell_pending';
+      const pendingQuote=p.quoteValuationPending===true;
+      const quoteReceipts=Array.isArray(p.quoteReceipts)?p.quoteReceipts:[];
       const tradePnl=isOpen?estimatedNet:(Number(p.netPnlSol)||0);
       const tradePct=initialInvested>0?tradePnl/initialInvested*100:(Number(p.netPnlPct)||0);
-      const cashAvailable=!isOpen&&hasConfirmedWalletCash(p);
-      const pnl=isOpen?tradePnl:cashAvailable?Number(p.walletPnlSol):null;
+      const cashAvailable=!isOpen&&!pendingQuote&&hasConfirmedWalletCash(p);
+      const pnl=pendingQuote?null:isOpen?tradePnl:cashAvailable?Number(p.walletPnlSol):null;
       const pnlPct=isOpen?tradePct:cashAvailable&&p.walletPnlPct!=null&&Number.isFinite(Number(p.walletPnlPct))?Number(p.walletPnlPct):null;
       const signedSol=(value,precision=9)=>(value>=0?'+':'')+fmt(value,precision)+' SOL';
       const signedPct=value=>value==null?'':' · '+(value>=0?'+':'')+fmt(value,2)+'%';
-      const unreconciled=state.lang==='ru'?'SOL НЕ СВЕРЕНО':'SOL NOT RECONCILED';
+      const unreconciled=pendingQuote?(state.lang==='ru'?'ПОЛУЧЕНО НЕ SOL':'NON-SOL RECEIPT'):(state.lang==='ru'?'SOL НЕ СВЕРЕНО':'SOL NOT RECONCILED');
       head.append(identity,make('strong','zs-position-pnl '+(pnl==null?'':pnl>=0?'is-positive':'is-negative'),pnl==null?unreconciled:signedSol(pnl,isOpen?6:9)));
       const operationAt=p.closedAt||p.closed_at||p.openedAt||p.opened_at||p.createdAt||p.created_at;
       if(operationAt){
@@ -1706,17 +1736,19 @@
         metric(state.lang==='ru'?'ТЕКУЩАЯ ЦЕНА':'CURRENT PRICE',fmt(mark,9)+' SOL');
         metric(state.lang==='ru'?'СТОИМОСТЬ ОСТАТКА':'REMAINING MARKET VALUE',fmt(marketValue,6)+' SOL');
         metric(state.lang==='ru'?'ЗАПИСАННЫЕ КОМИССИИ':'RECORDED FEES',fmt(recordedFees,9)+' SOL');
-        metric(state.lang==='ru'?'P/L ВСЕЙ СДЕЛКИ (ОЦЕНКА)':'TRADE P/L (EST.)',signedSol(tradePnl,6)+signedPct(tradePct));
-        metric(state.lang==='ru'?'ВАЛОВЫЙ P/L':'GROSS P/L',signedSol(estimatedGross,6));
+        metric(state.lang==='ru'?'P/L ВСЕЙ СДЕЛКИ (ОЦЕНКА)':'TRADE P/L (EST.)',pendingQuote?(state.lang==='ru'?'ОЦЕНКА ОЖИДАЕТСЯ':'VALUATION PENDING'):signedSol(tradePnl,6)+signedPct(tradePct));
+        metric(state.lang==='ru'?'ВАЛОВЫЙ P/L':'GROSS P/L',pendingQuote?'—':signedSol(estimatedGross,6));
       }else{
         metric(state.lang==='ru'?'ПОКУПКА · ОБМЕН':'SWAP BUY',fmt(initialInvested,9)+' SOL');
-        metric(state.lang==='ru'?'ПРОДАЖА · ОБМЕН':'SWAP SELL',fmt(realizedProceeds,9)+' SOL');
+        metric(state.lang==='ru'?'ПРОДАЖА · ОБМЕН':'SWAP SELL',pendingQuote&&realizedProceeds===0?(state.lang==='ru'?'НЕ-SOL':'NON-SOL'):fmt(realizedProceeds,9)+' SOL');
         metric(state.lang==='ru'?'СПИСАНО SOL · BUY':'WALLET DEBIT · BUY',cashAvailable&&p.walletBuyDebitSol!=null?fmt(Number(p.walletBuyDebitSol),9)+' SOL':'—');
         metric(state.lang==='ru'?'ПОЛУЧЕНО SOL · SELL':'WALLET CREDIT · SELL',cashAvailable&&p.walletSellCreditSol!=null?fmt(Number(p.walletSellCreditSol),9)+' SOL':'—');
         metric(state.lang==='ru'?'ЗАПИСАННЫЕ КОМИССИИ':'RECORDED FEES',fmt(recordedFees,9)+' SOL');
-        metric(state.lang==='ru'?'РЕЗУЛЬТАТ ОБМЕНА':'SWAP RESULT',signedSol(tradePnl)+signedPct(tradePct));
+        metric(state.lang==='ru'?'РЕЗУЛЬТАТ ОБМЕНА':'SWAP RESULT',pendingQuote?(state.lang==='ru'?'ОЦЕНКА ОЖИДАЕТСЯ':'VALUATION PENDING'):signedSol(tradePnl)+signedPct(tradePct));
         metric(state.lang==='ru'?'ФАКТ SOL · BUY + SELL':'WALLET SOL · BUY + SELL',cashAvailable?signedSol(pnl)+signedPct(pnlPct):unreconciled);
       }
+      quoteReceipts.forEach(q=>{if(q&&q.mint)metric((state.lang==='ru'?'ПОЛУЧЕНО · ':'RECEIVED · ')+quoteReceiptName(q.mint),quoteReceiptAmount(q));});
+      if(pendingQuote){const notice=make('small','zs-position-reason',state.lang==='ru'?'Продажа подтверждена. Получен другой актив; результат в SOL не оценён.':'Sale confirmed. Received another asset; SOL P/L not valued.');row.append(notice);}
       const contract=make('div','zs-position-contract');
       contract.append(make('small','',state.lang==='ru'?'КОНТРАКТ':'CONTRACT'));
       const mint=String(p.mint||'');
@@ -1937,12 +1969,14 @@
         orders:Array.isArray(data.orders)?data.orders:[],
         fills:Array.isArray(data.fills)?data.fills:[],
         balanceHistory:Array.isArray(data.balanceHistory)?data.balanceHistory:[],
+        quoteReceipts:Array.isArray(data.quoteReceipts)?data.quoteReceipts:[],
         history:data.history||null
       };
       state.liveDashboard=snapshot;
       state.liveDashboardError=null;state.liveDashboardReceivedAt=Date.now();
       // Only the current tab needs DOM updates. The complete ledger stays in memory.
       renderLiveDashboardViews();updateLiveLedgerIndicator();
+      if(activeLiveTab()==='wallet'&&typeof state.renderWalletQuoteReceipts==='function')state.renderWalletQuoteReceipts();
       // Live prices come exclusively from the backend/Supabase dashboard snapshot.
       // Do not fetch or overwrite marks from the browser: this avoids duplicate
       // market-data traffic and keeps the UI aligned with the server-side exit engine.
@@ -2424,6 +2458,70 @@
     if(!last||now-Number(last.at)>=5000){terminal.equityHistory.push({at:now,value:equity});terminal.equityHistory=terminal.equityHistory.slice(-180);saveTerminal();}
     return {baseline,equity,realized,unrealized,sessionUnrealized,open};
   }
+  function syncLiveStatsChart(){
+    const panel=state.liveStatsChartPanel;if(!panel)return;
+    const show=state.tradingMode==='live'&&activeLiveTab()==='stats';
+    if(!show){if(panel.isConnected)panel.remove();return;}
+    const center=$('zs-center');if(center&&panel.parentElement!==center)center.insertBefore(panel,$('zs-stats-extra'));
+    panel.classList.remove('zs-tab-hidden');
+  }
+  function dailySolFlow(points,history,now=Date.now()){
+    const meta=history||{};
+    const requestedStart=Number(meta.windowStartAt)||now-86400000;
+    const end=Math.max(requestedStart+1,Number(meta.windowEndAt)||now);
+    const raw=(Array.isArray(points)?points:[]).filter(p=>p&&p.at!=null&&p.value!=null&&Number.isFinite(Number(p.at))&&Number.isFinite(Number(p.value))&&Number(p.at)>=requestedStart&&Number(p.at)<=end).sort((a,b)=>Number(a.at)-Number(b.at));
+    if(!raw.length)return {start:requestedStart,end,points:[],anchored:false,flow:null,low:null,high:null};
+    const origin=Number(raw[0].value),anchored=meta.windowAnchored===true&&raw[0].type==='window_start';
+    const clean=raw.map(p=>{const value=Number(p.value)-origin,low=p.low!=null&&Number.isFinite(Number(p.low))?Number(p.low)-origin:value,high=p.high!=null&&Number.isFinite(Number(p.high))?Number(p.high)-origin:value;return {at:Number(p.at),value,low:Math.min(value,low),high:Math.max(value,high)};});
+    return {start:requestedStart,end,points:clean,anchored,flow:clean[clean.length-1].value,low:Math.min(0,...clean.map(p=>p.low)),high:Math.max(0,...clean.map(p=>p.high))};
+  }
+  function drawDailySolFlow(series,lang='en',compact=false){
+    const ru=lang==='ru',ns='http://www.w3.org/2000/svg',svg=document.createElementNS(ns,'svg'),W=compact?560:960,H=320;
+    svg.setAttribute('viewBox','0 0 '+W+' '+H);svg.setAttribute('class','zs-live-flow-svg');svg.setAttribute('role','img');
+    svg.setAttribute('aria-label',ru?'Изменение SOL по подтверждённым транзакциям за 24 часа':'Recorded SOL movement over 24 hours');
+    const add=(tag,attrs={},textValue,parent=svg)=>{const el=document.createElementNS(ns,tag);Object.entries(attrs).forEach(([k,v])=>el.setAttribute(k,String(v)));if(textValue!==undefined)el.textContent=textValue;parent.append(el);return el;};
+    const data=series.points;if(!data.length){add('text',{x:W/2,y:H/2,'text-anchor':'middle',fill:'#a7b7a4','font-size':15},ru?'Нет подтверждённой истории за период':'No confirmed history for this period');return svg;}
+    const left=76,right=W-18,top=24,bottom=278,width=right-left,height=bottom-top;
+    const pad=Math.max((series.high-series.low)*.12,.00001),lo=series.low-pad,hi=series.high+pad,span=hi-lo;
+    const x=p=>left+Math.max(0,Math.min(1,(p.at-series.start)/(series.end-series.start)))*width;
+    const y=v=>bottom-((v-lo)/span)*height;
+    const tone=series.flow>=0?'#91f2a7':'#ff8c92',format=v=>(v>0?'+':'')+Number(v).toFixed(span<.01?5:3);
+    const defs=add('defs'),gradient=add('linearGradient',{id:'zs-live-flow-fill',x1:'0',y1:'0',x2:'0',y2:'1'},undefined,defs);
+    add('stop',{offset:'0%','stop-color':tone,'stop-opacity':.22},undefined,gradient);add('stop',{offset:'100%','stop-color':tone,'stop-opacity':.015},undefined,gradient);
+    for(let i=0;i<=4;i++){const v=hi-span*i/4,yy=y(v);add('line',{x1:left,y1:yy,x2:right,y2:yy,stroke:'#85a08c','stroke-opacity':.18,'stroke-width':1});add('text',{x:left-9,y:yy+4,'text-anchor':'end',fill:'#9eb39f','font-size':12},format(v));}
+    const intervals=compact?4:6;
+    for(let i=0;i<=intervals;i++){const t=series.start+(series.end-series.start)*i/intervals,xx=left+width*i/intervals;add('line',{x1:xx,y1:top,x2:xx,y2:bottom,stroke:'#85a08c','stroke-opacity':.13});add('text',{x:xx,y:302,'text-anchor':i===0?'start':i===intervals?'end':'middle',fill:'#a9bba7','font-size':12},new Date(t).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}));}
+    const zero=y(0);add('line',{x1:left,y1:zero,x2:right,y2:zero,stroke:'#a9bba7','stroke-opacity':.6,'stroke-dasharray':'5 5'});
+    const line=data.map((p,i)=>(i?'L':'M')+' '+x(p).toFixed(2)+' '+y(p.value).toFixed(2)).join(' ');
+    if(data.length>1){
+      const upper=data.map((p,i)=>(i?'L':'M')+' '+x(p).toFixed(2)+' '+y(p.high).toFixed(2)).join(' ');
+      const lower=[...data].reverse().map(p=>'L '+x(p).toFixed(2)+' '+y(p.low).toFixed(2)).join(' ');
+      add('path',{d:upper+' '+lower+' Z',fill:tone,'fill-opacity':.10,stroke:'none'});
+      add('path',{d:line+' L '+x(data[data.length-1]).toFixed(2)+' '+zero.toFixed(2)+' L '+x(data[0]).toFixed(2)+' '+zero.toFixed(2)+' Z',fill:'url(#zs-live-flow-fill)',stroke:'none'});
+      add('path',{d:line,stroke:tone,'stroke-width':2.2,fill:'none','stroke-linejoin':'round','stroke-linecap':'round','vector-effect':'non-scaling-stroke'});
+    }
+    const last=data[data.length-1];add('circle',{cx:x(last),cy:y(last.value),r:4,fill:tone,stroke:'#112018','stroke-width':1.5});
+    const marker=add('g',{visibility:'hidden','pointer-events':'none'}),cross=add('line',{y1:top,y2:bottom,stroke:'#d0e0cb','stroke-dasharray':'3 3','stroke-opacity':.65},undefined,marker),dot=add('circle',{r:4,fill:'#d9ead2'},undefined,marker),tip=add('g',{},undefined,marker);
+    add('rect',{width:180,height:40,rx:6,fill:'#101d15',stroke:'#526f5a'},undefined,tip);const tipTime=add('text',{x:9,y:15,fill:'#b3c6b3','font-size':11},'',tip),tipValue=add('text',{x:9,y:31,fill:tone,'font-size':13,'font-weight':700},'',tip);
+    const showPoint=event=>{const matrix=svg.getScreenCTM();if(!matrix)return;const pt=svg.createSVGPoint();pt.x=event.clientX;pt.y=event.clientY;const pos=pt.matrixTransform(matrix.inverse());let nearest=data[0];for(const p of data)if(Math.abs(x(p)-pos.x)<Math.abs(x(nearest)-pos.x))nearest=p;const xx=x(nearest),yy=y(nearest.value);cross.setAttribute('x1',xx);cross.setAttribute('x2',xx);dot.setAttribute('cx',xx);dot.setAttribute('cy',yy);tip.setAttribute('transform','translate('+Math.max(left,Math.min(right-180,xx+10))+' '+Math.max(top,Math.min(bottom-40,yy-46))+')');tipTime.textContent=new Date(nearest.at).toLocaleString([], {hour:'2-digit',minute:'2-digit',day:'2-digit',month:'2-digit'});tipValue.textContent=format(nearest.value)+' SOL';marker.setAttribute('visibility','visible');};
+    svg.addEventListener('pointermove',showPoint);svg.addEventListener('pointerdown',showPoint);svg.addEventListener('pointerleave',()=>marker.setAttribute('visibility','hidden'));
+    return svg;
+  }
+  function renderLiveDailyFlow(data){
+    if(state.tradingMode!=='live'||activeLiveTab()!=='stats')return;
+    syncLiveStatsChart();
+    const host=$('zs-main-chart'),caption=$('zs-equity-caption'),metrics=$('zs-live-flow-metrics');if(!host)return;
+    const ru=state.lang==='ru',history=data.history||{},series=dailySolFlow(data.balanceHistory,history);
+    const title=$('zs-chart-title'),range=$('zs-chart-range-label');
+    if(title)title.textContent=ru?'ДВИЖЕНИЕ SOL · 24 ЧАСА':'SOL MOVEMENT · 24H';
+    if(range)range.textContent=history.intervalMinutes===5?(ru?'ИНТЕРВАЛ 5 МИН':'5 MIN INTERVAL'):(ru?'ДОСТУПНАЯ ИСТОРИЯ':'AVAILABLE HISTORY');
+    const compact=($('zs-center')?.clientWidth||960)<600;
+    const key=JSON.stringify([state.lang,compact,series.start,series.anchored,series.points]);
+    if(host._liveFlowKey!==key){host._liveFlowKey=key;host.replaceChildren(drawDailySolFlow(series,state.lang,compact));
+      if(metrics){metrics.replaceChildren();const signed=v=>v==null?'—':(v>=0?'+':'')+fmt(v,6)+' SOL';[[ru?'ИЗМЕНЕНИЕ':'NET MOVEMENT',series.flow],[ru?'МИНИМУМ':'LOW',series.low],[ru?'МАКСИМУМ':'HIGH',series.high]].forEach(([label,value])=>{const item=dashNode('div','');item.append(dashNode('small','',label),dashNode('strong',value==null?'':value>=0?'is-positive':'is-negative',signed(value)));metrics.append(item);});}
+    }
+    if(caption){const count=history.windowTransactions;caption.textContent=(series.anchored?(ru?'От начала 24-часового периода':'From the start of the 24h window'):(ru?'Неполное покрытие · от первой доступной точки':'Partial coverage · from first recorded point'))+(Number.isFinite(Number(count))&&count!=null?' · '+count+(ru?' записанных транзакций':' recorded transactions'):'')+' · '+(ru?'Изменение по учтённым транзакциям, не баланс и не торговый P/L.':'Movement from recorded transactions, not wallet balance or trading P/L.');}
+  }
   function renderStats(){
     const host=$('zs-kpis');if(!host)return;
     // Live and Paper are separate ledgers. Never derive a Live balance from
@@ -2435,9 +2533,10 @@
       const open=positions.filter(p=>p.status==='open'||p.status==='sell_pending');
       const closed=positions.filter(p=>p.status==='closed');
       const invested=open.reduce((sum,p)=>sum+Math.max(0,Number(p.investedSol)||0),0);
-      const openOriginal=open.reduce((sum,p)=>sum+Math.max(0,Number(p.initialInvestedSol)||Number(p.investedSol)||0),0);
+      const valuedOpen=open.filter(p=>p.quoteValuationPending!==true);
+      const openOriginal=valuedOpen.reduce((sum,p)=>sum+Math.max(0,Number(p.initialInvestedSol)||Number(p.investedSol)||0),0);
       const marketValue=open.reduce((sum,p)=>sum+(Number(p.quantity)||0)*(Number(p.lastMarkPrice)||Number(p.entryPrice)||0),0);
-      const unrealized=open.reduce((sum,p)=>{
+      const unrealized=valuedOpen.reduce((sum,p)=>{
         const mark=Number(p.lastMarkPrice)||Number(p.entryPrice)||0;
         const market=(Number(p.quantity)||0)*mark;
         const original=Math.max(0,Number(p.initialInvestedSol)||Number(p.investedSol)||0);
@@ -2445,8 +2544,9 @@
         const fees=Math.max(0,Number(p.totalFeesSol)||0);
         return proceeds+market-original-fees;
       },0);
-      const realized=closed.reduce((sum,p)=>sum+(Number(p.netPnlSol)||0),0);
-      const cashClosed=closed.filter(hasConfirmedWalletCash);
+      const valuedClosed=closed.filter(p=>p.quoteValuationPending!==true&&p.netPnlSol!=null&&Number.isFinite(Number(p.netPnlSol)));
+      const realized=valuedClosed.reduce((sum,p)=>sum+Number(p.netPnlSol),0);
+      const cashClosed=valuedClosed.filter(hasConfirmedWalletCash);
       const cashRealized=cashClosed.reduce((sum,p)=>sum+Number(p.walletPnlSol),0);
       const cashDebit=cashClosed.reduce((sum,p)=>sum+Math.max(0,Number(p.walletBuyDebitSol)||0),0);
       const cashRealizedPct=cashDebit>0?cashRealized/cashDebit*100:null;
@@ -2455,14 +2555,14 @@
       // last 60 minutes. Open positions are deliberately excluded because the
       // dashboard has no reliable price snapshot from exactly one hour ago.
       const hourEnd=Date.now(),hourStart=hourEnd-60*60*1000;
-      const lastHourClosed=closed.filter(p=>{
+      const lastHourClosed=valuedClosed.filter(p=>{
         const closedAt=Date.parse(p.closedAt||'');
         return Number.isFinite(closedAt)&&closedAt>=hourStart&&closedAt<=hourEnd;
       });
       const lastHourPnl=lastHourClosed.reduce((sum,p)=>sum+(Number(p.netPnlSol)||0),0);
       const lastHourInvested=lastHourClosed.reduce((sum,p)=>sum+Math.max(0,Number(p.initialInvestedSol)||Number(p.investedSol)||0),0);
       const lastHourPct=lastHourInvested>0?lastHourPnl/lastHourInvested*100:0;
-      const closedInvested=closed.reduce((sum,p)=>sum+Math.max(0,Number(p.initialInvestedSol)||Number(p.investedSol)||0),0);
+      const closedInvested=valuedClosed.reduce((sum,p)=>sum+Math.max(0,Number(p.initialInvestedSol)||Number(p.investedSol)||0),0);
       const totalInvested=openOriginal+closedInvested;
       const unrealizedPct=openOriginal>0?unrealized/openOriginal*100:0;
       const totalPct=totalInvested>0?total/totalInvested*100:0;
@@ -2494,16 +2594,7 @@
         if(i===7)card.title=ru?'Реализованный P/L по позициям, закрытым за последние 60 минут. Открытые позиции не учитываются.':'Realised P/L from positions closed in the last rolling 60 minutes. Open positions are excluded.';
         card.append(dashNode('small','',v[0]),dashNode('strong','zs-counter',v[1]));host.append(card);
       });
-      const mainChart=$('zs-main-chart');
-      if(mainChart&&tab==='stats'){mainChart.replaceChildren(equityChart(data.balanceHistory||[],state.lang));}
-      const caption=$('zs-equity-caption');
-      if(caption&&tab==='stats'){
-        const points=Array.isArray(data.balanceHistory)?data.balanceHistory:[];
-        const first=points[0],last=points[points.length-1];
-        caption.textContent=first&&last
-          ?(ru?'ИСТОРИЯ С БАЗОВОГО СНИМКА':'HISTORY SINCE BASELINE')+' · '+points.length+' '+(ru?'ТОЧКИ':'POINTS')+' · '+fmt(Number(first.value),6)+' → '+fmt(Number(last.value),6)+' SOL'
-          :(ru?'История баланса пока не загружена':'Wallet balance history is not available yet');
-      }
+      if(tab==='stats')renderLiveDailyFlow(data);
       const center=$('zs-center-summary');
       if(center){
         center.replaceChildren();
@@ -2516,9 +2607,11 @@
       const statGrid=$('zs-stat-grid');
       if(statGrid&&tab==='stats'){
         const filledIds=new Set((data.fills||[]).map(f=>String(f.orderId)));
-        const profitableTrades=closed.filter(p=>Number(p.netPnlSol)>0).length;
-        const losingTrades=closed.filter(p=>Number(p.netPnlSol)<0).length;
+        const profitableTrades=valuedClosed.filter(p=>Number(p.netPnlSol)>0).length;
+        const losingTrades=valuedClosed.filter(p=>Number(p.netPnlSol)<0).length;
         const vals2=[[ru?'ЗАКРЫТЫЕ СДЕЛКИ':'CLOSED TRADES',String(closed.length)],[ru?'СДЕЛКИ С ПРИБЫЛЬЮ':'PROFITABLE TRADES',String(profitableTrades)],[ru?'СДЕЛКИ С УБЫТКОМ':'LOSING TRADES',String(losingTrades)],[ru?'УЧЁТ':'ACCOUNTING',String((data.orders||[]).filter(o=>o.status==='confirmed'&&!filledIds.has(String(o.id))).length)+' '+(ru?'ТРЕБУЮТ ПРОВЕРКИ':'NEED REVIEW')]];
+        const pendingQuotes=closed.filter(p=>p.quoteValuationPending===true).length;
+        if(pendingQuotes)vals2.push([ru?'ПОЛУЧЕНО НЕ SOL · ОЦЕНКА':'NON-SOL RECEIPTS · VALUATION',String(pendingQuotes)+(ru?' ОЖИДАЮТ':' PENDING')]);
         statGrid.replaceChildren();
         vals2.forEach((v,i)=>{const card=dashNode('div','zs-stat-card');card.append(dashNode('small','',v[0]),dashNode('strong','',v[1]));statGrid.append(card);});
       }
@@ -2566,6 +2659,7 @@
     const live=state.tradingMode==='live';
     root.classList.toggle('zs-mode-live',live);
     root.classList.toggle('zs-mode-paper',!live);
+    syncLiveStatsChart();
     const sourceSelect=$('zs-source-select');
     if(sourceSelect){sourceSelect.disabled=live;if(live)sourceSelect.value='all';else sourceSelect.value=state.source;}
     if(!document.getElementById('zs-mode-separation-style')){
@@ -2581,6 +2675,10 @@
         '#zombie-sniper-demo.zs-mode-live .sniper-action{cursor:default;opacity:.72}',
         '#zombie-sniper-demo.zs-mode-live .zs-presets{display:none!important}',
         '#zombie-sniper-demo.zs-mode-live #zs-journal-panel{display:none!important}',
+        '#zombie-sniper-demo.zs-mode-live .zs-wallet-quote-assets:not([hidden]){display:grid;gap:8px;margin:0 0 12px;padding:12px;border:1px solid #6d8b6a55;background:#101d15;border-radius:7px}',
+        '#zombie-sniper-demo.zs-mode-live .zs-wallet-quote-assets h4{margin:0}',
+        '#zombie-sniper-demo.zs-mode-live .zs-wallet-quote-card{display:grid;gap:8px;padding:10px;border:1px solid #526457;border-radius:5px;background:#0e1712}',
+        '#zombie-sniper-demo.zs-mode-live .zs-wallet-quote-card .zs-park-values{grid-template-columns:repeat(2,minmax(0,1fr))}',
         '#zombie-sniper-demo.zs-mode-live [data-zs-nav="6"]{display:none!important}',
         '#zombie-sniper-demo.zs-mode-live .zs-live-ledger-status{font:500 11px/1.4 system-ui,sans-serif;color:#b7cbb1;white-space:normal}',
         '#zombie-sniper-demo.zs-mode-live .zs-live-ledger-status.is-stale{color:#ffc18d}',
@@ -2614,6 +2712,14 @@
         '#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-chart-panel{display:flex!important;width:100%!important;max-width:none!important;min-width:0!important;min-height:clamp(360px,calc(100vh - 430px),760px)!important;flex:1 1 auto!important;box-sizing:border-box!important}',
         '#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-chart{height:100%!important;min-height:0!important;flex:1 1 auto!important}',
         '#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-chart svg{display:block!important;width:100%!important;height:100%!important;min-height:0!important}',
+        '#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] #zs-center{overflow-y:auto!important}',
+        '#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-chart-panel{flex:0 0 auto!important;min-height:0!important;padding:12px!important;gap:8px!important}',
+        '#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] #zs-main-chart{height:clamp(240px,40vh,440px)!important;min-height:220px!important;flex:0 0 auto!important}',
+        '#zombie-sniper-demo.zs-mode-live .zs-live-flow-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}',
+        '#zombie-sniper-demo.zs-mode-live .zs-live-flow-metrics>div{display:grid;gap:4px;border:1px solid #718c6d44;background:#0d1812;border-radius:4px;padding:9px;min-width:0}',
+        '#zombie-sniper-demo.zs-mode-live .zs-live-flow-metrics small{font-size:10px;color:#9fb29c}',
+        '#zombie-sniper-demo.zs-mode-live .zs-live-flow-metrics strong{font-size:clamp(12px,1.4vw,20px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}',
+        '#zombie-sniper-demo.zs-mode-live .zs-live-flow-metrics strong.is-positive{color:#91f2a7}#zombie-sniper-demo.zs-mode-live .zs-live-flow-metrics strong.is-negative{color:#ff8c92}',
         '#zombie-sniper-demo[data-active-tab="stats"] .zs-center{display:flex!important;flex-direction:column!important;grid-column:1/-1!important;width:100%!important;max-width:none!important;min-width:0!important;min-height:clamp(360px,calc(100vh - 430px),760px)!important;gap:10px!important;padding:0!important}',
         '#zombie-sniper-demo[data-active-tab="stats"] .zs-chart-panel{display:flex!important;width:100%!important;max-width:none!important;min-width:0!important;min-height:clamp(360px,calc(100vh - 430px),760px)!important;flex:1 1 auto!important;box-sizing:border-box!important}',
         '#zombie-sniper-demo[data-active-tab="stats"] .zs-chart{height:100%!important;min-height:0!important;flex:1 1 auto!important}',
@@ -3125,6 +3231,7 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
     const tabTargets=['sniper','stats','history','settings','help','wallet','boost','live-positions'];
     function selectTab(tab){
       root.dataset.activeTab=tab;
+      syncLiveStatsChart();
       // Full-screen wallet mode previously left !important inline styles behind,
       // hiding the trading layout even after another tab was selected.
       if(root.classList.contains('zs-fullscreen')){
@@ -3160,7 +3267,7 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
       walletView.hidden=!walletActive;
       walletView.setAttribute('aria-hidden',walletActive?'false':'true');
       walletView.style.setProperty('display',walletActive?'block':'none','important');
-      if(walletActive)refreshWalletInfo();
+      if(walletActive){refreshWalletInfo();if(state.tradingMode==='live'&&typeof state.renderWalletQuoteReceipts==='function')state.renderWalletQuoteReceipts();}
       layout.classList.toggle('zs-tab-hidden',tab==='help');
       
       if(tab==='stats'){
@@ -3268,7 +3375,7 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
     const statsPanel=dashNode('div','zs-stats-extra zs-tab-hidden');statsPanel.id='zs-stats-extra';
     const statsHeading=dashNode('h3','',uiText('statsHeading'));statsHeading.id='zs-stats-heading';
     const statsGrid=dashNode('div','zs-stat-grid');statsGrid.id='zs-stat-grid';statsPanel.append(statsHeading,statsGrid);
-    const centerSummary=dashNode('div','zs-center-summary');centerSummary.id='zs-center-summary';const chartPanel=dashNode('div','zs-chart-panel');const chartHead=dashNode('div','zs-chart-head');const chartTitle=dashNode('h3','',uiText('equityCurve'));chartTitle.id='zs-chart-title';chartHead.append(chartTitle,dashNode('span','zs-chart-range',uiText('sinceStart')));chartPanel.append(chartHead,dashNode('small','zs-equity-caption',''));const chart=dashNode('div','zs-chart');chart.id='zs-main-chart';chartPanel.append(chart);
+    const centerSummary=dashNode('div','zs-center-summary');centerSummary.id='zs-center-summary';const chartPanel=dashNode('div','zs-chart-panel');const chartHead=dashNode('div','zs-chart-head');const chartTitle=dashNode('h3','',uiText('equityCurve'));chartTitle.id='zs-chart-title';const chartRange=dashNode('span','zs-chart-range',uiText('sinceStart'));chartRange.id='zs-chart-range-label';chartHead.append(chartTitle,chartRange);const chartCaption=dashNode('small','zs-equity-caption','');chartCaption.id='zs-equity-caption';const flowMetrics=dashNode('div','zs-live-flow-metrics');flowMetrics.id='zs-live-flow-metrics';chartPanel.append(chartHead,flowMetrics,chartCaption);const chart=dashNode('div','zs-chart');chart.id='zs-main-chart';chartPanel.append(chart);state.liveStatsChartPanel=chartPanel;
     center.append(portrait,core,toggle,uptime,feedIndicator,statsPanel);
     const right=dashNode('section','zs-panel zs-right');const rightTitle=dashNode('h3','',dcopy().active);rightTitle.id='zs-right-title';right.append(rightTitle);const posSection=dashNode('div','zs-position-section');const posWrap=dashNode('div','zs-positions');posWrap.id='zs-positions-wrap';if(positions){positions.classList.add('zs-positions-inner');posWrap.append(positions);}posSection.append(posWrap);right.append(posSection);
     const launchPanel=dashNode('section','zs-panel zs-launch-panel');const launchTitle=dashNode('h3','',dcopy().launches);launchTitle.id='zs-launch-title';launchPanel.append(launchTitle);const toolbar=dashNode('div','sniper-toolbar zs-feed-toolbar');toolbar.style.cssText='display:grid!important;grid-template-columns:minmax(0,1.15fr) max-content max-content minmax(0,1fr)!important;grid-template-rows:auto auto!important;align-items:center;gap:8px 10px!important;margin:0 0 8px!important;padding:0 0 7px!important;min-height:0!important;height:auto!important;max-height:none!important;overflow:visible!important;flex:0 0 auto!important;width:100%;box-sizing:border-box;';
