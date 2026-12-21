@@ -2457,7 +2457,9 @@
       }
       const statGrid=$('zs-stat-grid');
       if(statGrid){
-        const vals2=[[ru?'ЗАКРЫТЫЕ СДЕЛКИ':'CLOSED TRADES',String(closed.length)],[ru?'ПОДТВЕРЖДЁННЫЕ ИСПОЛНЕНИЯ':'CONFIRMED FILLS',String((data.fills||[]).length)],[ru?'ОРДЕРА':'ORDERS',String((data.orders||[]).length)],[ru?'УЧЁТ':'ACCOUNTING',String((data.orders||[]).filter(o=>o.status==='confirmed'&&!(data.fills||[]).some(f=>String(f.orderId)===String(o.id))).length)+' '+(ru?'ТРЕБУЮТ ПРОВЕРКИ':'NEED REVIEW')]];
+        const profitableTrades=closed.filter(p=>Number(p.netPnlSol)>0).length;
+        const losingTrades=closed.filter(p=>Number(p.netPnlSol)<0).length;
+        const vals2=[[ru?'ЗАКРЫТЫЕ СДЕЛКИ':'CLOSED TRADES',String(closed.length)],[ru?'СДЕЛКИ С ПРИБЫЛЬЮ':'PROFITABLE TRADES',String(profitableTrades)],[ru?'СДЕЛКИ С УБЫТКОМ':'LOSING TRADES',String(losingTrades)],[ru?'УЧЁТ':'ACCOUNTING',String((data.orders||[]).filter(o=>o.status==='confirmed'&&!(data.fills||[]).some(f=>String(f.orderId)===String(o.id))).length)+' '+(ru?'ТРЕБУЮТ ПРОВЕРКИ':'NEED REVIEW')]];
         statGrid.replaceChildren();
         vals2.forEach((v,i)=>{const card=dashNode('div','zs-stat-card');card.append(dashNode('small','',v[0]),dashNode('strong','',v[1]));statGrid.append(card);});
       }
@@ -3188,7 +3190,7 @@ async function switchTradingMode(nextMode){if(!authToken()){window.alert(state.l
     const statsHeading=dashNode('h3','',uiText('statsHeading'));statsHeading.id='zs-stats-heading';
     const statsGrid=dashNode('div','zs-stat-grid');statsGrid.id='zs-stat-grid';statsPanel.append(statsHeading,statsGrid);
     const centerSummary=dashNode('div','zs-center-summary');centerSummary.id='zs-center-summary';const chartPanel=dashNode('div','zs-chart-panel');const chartHead=dashNode('div','zs-chart-head');const chartTitle=dashNode('h3','',uiText('equityCurve'));chartTitle.id='zs-chart-title';chartHead.append(chartTitle,dashNode('span','zs-chart-range',uiText('sinceStart')));chartPanel.append(chartHead,dashNode('small','zs-equity-caption',''));const chart=dashNode('div','zs-chart');chart.id='zs-main-chart';chartPanel.append(chart);
-    center.append(portrait,core,toggle,uptime,feedIndicator,centerSummary,chartPanel,statsPanel);
+    center.append(portrait,core,toggle,uptime,feedIndicator,statsPanel);
     const right=dashNode('section','zs-panel zs-right');const rightTitle=dashNode('h3','',dcopy().active);rightTitle.id='zs-right-title';right.append(rightTitle);const posSection=dashNode('div','zs-position-section');const posWrap=dashNode('div','zs-positions');posWrap.id='zs-positions-wrap';if(positions){positions.classList.add('zs-positions-inner');posWrap.append(positions);}posSection.append(posWrap);right.append(posSection);
     const launchPanel=dashNode('section','zs-panel zs-launch-panel');const launchTitle=dashNode('h3','',dcopy().launches);launchTitle.id='zs-launch-title';launchPanel.append(launchTitle);const toolbar=dashNode('div','sniper-toolbar zs-feed-toolbar');toolbar.style.cssText='display:grid!important;grid-template-columns:minmax(0,1.15fr) max-content max-content minmax(0,1fr)!important;grid-template-rows:auto auto!important;align-items:center;gap:8px 10px!important;margin:0 0 8px!important;padding:0 0 7px!important;min-height:0!important;height:auto!important;max-height:none!important;overflow:visible!important;flex:0 0 auto!important;width:100%;box-sizing:border-box;';
     const sourceSelect=dashNode('select','zs-source-select');sourceSelect.setAttribute('aria-label','Candidate source');
