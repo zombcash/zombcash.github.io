@@ -857,15 +857,18 @@
                 technical=reason;
                 const routeMatch=reason.match(/sell_route_check_inconclusive(?::|_)(.*)/i);
                 if(routeMatch){
-                  const providers=routeMatch[1].split(/[,\s]+/).filter(Boolean).map(x=>x.replace(/[^a-z0-9_-]/gi,'')).filter(Boolean);
+                  const providerLabels={auto:'Auto',pump:'Pump',raydium:'Raydium',jupiter:'Jupiter'};
+                  const errorLabels={liveexecutionerror:ru?'ошибка исполнения':'execution error',timeout:ru?'тайм-аут':'timeout',ratelimit:ru?'лимит запросов':'rate limit',malformedresponse:ru?'неверный ответ':'malformed response'};
+                  const providerPairs=[...routeMatch[1].matchAll(/(auto|pump|raydium|jupiter):([a-z0-9_-]+)/gi)];
+                  const providerSummary=providerPairs.map(match=>(providerLabels[match[1].toLowerCase()]||match[1])+': '+(errorLabels[match[2].toLowerCase()]||match[2])).join('; ');
                   outcome='blocked';
                   dialogTitle=state.lang==='ru'?'Проверка маршрутов не завершена':'Route checks incomplete';
                   dialogMessage=state.lang==='ru'
                     ?'Сервер не смог получить надёжный ответ от провайдеров продажи. Поэтому он остановил BURN в безопасном режиме. Это НЕ означает, что токен нельзя продать, и НЕ означает, что токены сожжены. Никакая транзакция BURN не отправлена.'
                     :'The server could not obtain reliable responses from the sell-route providers, so it safely stopped the BURN. This does NOT prove that the token cannot be sold, and it does NOT mean any tokens were burned. No BURN transaction was sent.';
-                  technical=providers.length
-                    ?(state.lang==='ru'?'Провайдеры / причины: ':'Providers / reasons: ')+providers.join(', ')
-                    :reason;
+                  technical=(providerSummary
+                    ?(state.lang==='ru'?'Провайдеры и причины: ':'Providers and reasons: ')+providerSummary+'\n'
+                    :'')+reason;
                 }else{
                   outcome='error';
                   dialogTitle=state.lang==='ru'?'BURN не выполнен':'BURN not completed';
@@ -901,7 +904,8 @@
                 burn.textContent='BURN';
                 burn.disabled=!burnAvailable||unresolvedSell||unresolvedBurn;
               }
-            }          });
+            }
+          });
           actions.append(burn);
           row.append(details,amount,actions);
           tokenList.append(row);
