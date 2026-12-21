@@ -34,7 +34,12 @@ assert.ok(section.includes("accept.disabled=!acknowledge.checked"));
 assert.ok(section.includes("destructive&&(!acknowledge||!acknowledge.checked)"));
 assert.ok(render.includes("!activeSellRequests.includes(local.requestId)"));
 assert.ok(render.includes("String(p.confirmedTokenBalance.amount)===local.baselineChain"));
-assert.ok(section.includes("tokenSection.append(tokenHeading,summary,toolbar,lastOperation,tokenList,operationsFold)"));
+assert.ok(section.includes("tokenSection.append(tokenHeading,summary,toolbar,usdcSection,lastOperation,tokenList,operationsFold)"));
+assert.ok(section.includes("const usdcSection=dashNode('section','zs-wallet-usdc-section')"));
+assert.ok(source.includes("balanceData.usdcBalance||null"));
+assert.ok(section.includes("usdcValue.textContent=usdcAmount.toLocaleString"));
+assert.ok(section.includes("USDC_MINT"));
+assert.ok(section.includes("excluded from SOL P/L and trading slots"));
 assert.ok(source.includes("balanceData.activeParkedSellRequests"));
 console.log('Parked receipt recovery and explicit uncertain-burn acknowledgement: PASS');
 
