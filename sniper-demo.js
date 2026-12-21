@@ -589,7 +589,7 @@
           const formattedBalance=balanceData.sol.toLocaleString(undefined,{minimumFractionDigits:4,maximumFractionDigits:9})+' SOL';
           balanceValue.textContent=formattedBalance;
           balanceValue.title=walletText('confirmed');
-          renderTokenBalances(balanceData.tokens,balanceData.parkedPositions||[], '', balanceData.burnAvailable===true);
+          renderTokenBalances(balanceData.tokens,balanceData.parkedPositions||[], '', balanceData.burnAvailable===true, String(balanceData.burnUnavailableReason||''));
           state.liveWalletBalanceText=formattedBalance;
           applyLiveBalanceCard(formattedBalance,true);
           if(state.tradingMode==='live')renderStats();
@@ -644,7 +644,7 @@
         window.alert((state.lang==='ru'?'ЗАВЕРШЕНО ПОЗИЦИЙ: ':'POSITIONS COMPLETED: ')+completed+'/'+rows.length+(stopped?'\n'+(state.lang==='ru'?'ОСТАНОВЛЕНО: ':'STOPPED: ')+stopped:''));
         await loadBalance();
       });
-      const renderTokenBalances=(tokens,parkedPositions=[],error='',burnAvailable=false)=>{
+      const renderTokenBalances=(tokens,parkedPositions=[],error='',burnAvailable=false,burnUnavailableReason='')=>{
         tokenList.replaceChildren();
         if(error){
           latestParkedPositions=[];
@@ -766,7 +766,8 @@
           burn.type='button';
           burn.disabled=!burnAvailable||unresolvedSell||unresolvedBurn;
           burn.title=!burnAvailable
-            ?(state.lang==='ru'?'BURN включится после применения миграции и проверки сервера':'BURN will enable after the database migration and server capability check')
+            ?((state.lang==='ru'?'BURN недоступен: ':'BURN unavailable: ')+
+              (burnUnavailableReason|| (state.lang==='ru'?'серверная сверка не завершена':'server reconciliation is not ready')))
             :unresolvedSell
               ?(state.lang==='ru'?'Сначала дождись сверки предыдущей продажи':'Wait for the previous SELL to reconcile')
               :unresolvedBurn
