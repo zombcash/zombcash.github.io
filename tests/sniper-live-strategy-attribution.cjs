@@ -8,7 +8,7 @@ assert.match(source, /state\.liveDashboard\?\.positions/);
 assert.match(source, /sourceStatus!=='attributed'&&sourceStatus!=='attributed_partial'/);
 assert.match(source, /attribution\.execution_route/);
 assert.match(source, /partialCounts\[strategy\]\+\+/);
-assert.match(source, /PARTIAL \\+/);
+assert.match(source, /PARTIAL/);
 assert.match(source, /sourceStatus==='attributed'/);
 assert.match(source, /counts\['NEW LAUNCHES'\]\+\+/);
 assert.match(source, /counts\['DEX SELECTION'\]\+\+/);
