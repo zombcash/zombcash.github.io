@@ -554,7 +554,7 @@
           if(!response.ok||result.ok===false&&!['unknown','failed'].includes(result.status)){
             throw new Error(result.error||('Status check failed (HTTP '+response.status+')'));
           }
-          const signature=result.signature?'\\nSignature: '+result.signature:'';
+          const signature=result.signature?'\nSignature: '+result.signature:'';
           const message=result.status==='idle'
             ?(state.lang==='ru'?'НЕТ НЕЗАВЕРШЁННОГО ВЫВОДА':'NO PENDING WITHDRAWAL')
             :result.status==='confirmed'
@@ -2117,11 +2117,11 @@
             ]).finally(()=>window.clearTimeout(readTimer));
             if(part.done)break;
             buffer+=decoder.decode(part.value,{stream:true});
-            const frames=buffer.split(/\\r?\\n\\r?\\n/);
+            const frames=buffer.split(/\r?\n\r?\n/);
             buffer=frames.pop()||'';
             for(const frame of frames){
               if(frame.startsWith('event: snapshot')){
-                const payload=frame.split(/\\r?\\n/).filter(line=>line.startsWith('data: ')).map(line=>line.slice(6)).join('\\n');
+                const payload=frame.split(/\r?\n/).filter(line=>line.startsWith('data: ')).map(line=>line.slice(6)).join('\n');
                 try{
                   if(authToken()===token&&telegramId()===accountId&&state.tradingMode==='live'&&applyLiveDashboardSnapshot(JSON.parse(payload))){
                     liveDashboardStreamConnected=true;
