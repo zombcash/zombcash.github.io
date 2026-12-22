@@ -2800,6 +2800,8 @@
         '@media(max-width:1100px){#zombie-sniper-demo.zs-mode-live #zs-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}}',
         '@media(max-width:560px){#zombie-sniper-demo.zs-mode-live #zs-kpis{grid-template-columns:minmax(0,1fr)!important}}',
         '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-kpi{display:flex!important}',
+        '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-live-exposure-summary{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-flow:column!important;align-items:center!important;gap:8px!important}',
+        '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-live-exposure-summary>.zs-live-exposure-metric{min-width:0!important;flex:initial!important}',
         '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-kpi-0{min-width:0!important;overflow:hidden!important}',
         '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-kpi-0 strong{white-space:nowrap!important;font-size:clamp(11px,1.05vw,17px)!important;letter-spacing:-.035em!important;line-height:1.15!important;max-width:100%!important}',
 
