@@ -1508,6 +1508,7 @@
       const counts={'NEW LAUNCHES':0,'DEX SELECTION':0,'BOOST / LISTING':0,'TELEGRAM / SOCIAL':0,'UNKNOWN':0};
       const partialCounts={'NEW LAUNCHES':0,'DEX SELECTION':0,'BOOST / LISTING':0,'TELEGRAM / SOCIAL':0,'UNKNOWN':0};
       const positions=Array.isArray(state.liveDashboard?.positions)?state.liveDashboard.positions:[];
+      let unattributedPositions=0;
       positions.forEach(position=>{
         const attribution=position&&(
           position.sourceAttribution&&typeof position.sourceAttribution==='object'
@@ -1516,7 +1517,7 @@
               ?position.source_attribution:{}
         );
         const sourceStatus=String(attribution&&attribution.source_status||'');
-        if(sourceStatus!=='attributed'&&sourceStatus!=='attributed_partial')return;
+        if(sourceStatus!=='attributed'&&sourceStatus!=='attributed_partial'){unattributedPositions++;return;}
         const route=String(attribution.execution_route||'').toLowerCase();
         const keys=(Array.isArray(attribution.source_keys)?attribution.source_keys:[])
           .map(value=>String(value).toLowerCase());
@@ -1569,6 +1570,12 @@
         table.append(cell);
       });
       host.append(table);
+      if(unattributedPositions>0){
+        const notice=make('div','zs-live-attribution-warning',`SOURCE ATTRIBUTION NOT AVAILABLE · ${unattributedPositions} POSITIONS`);
+        Object.assign(notice.style,{marginTop:'8px',padding:'8px 10px',border:'1px solid rgba(214,179,107,.35)',color:'#d6b36b',fontSize:'10px',fontWeight:'700',letterSpacing:'.04em',lineHeight:'1.4'});
+        notice.title='These legacy positions do not contain persisted source attribution. They are excluded rather than assigned to a guessed strategy.';
+        host.append(notice);
+      }
       return;
     }
     const visible = state.candidates.filter(item=>{
