@@ -2677,13 +2677,16 @@
         if(i===2||i===3||(tab==='sniper'&&![0,1,5,7].includes(i)))return;
         const card=dashNode('div','zs-kpi zs-kpi-'+i);
         if(i===1){
-          card.classList.add('zs-live-open-summary');
-          [1,2,3].forEach(j=>{
-            const metric=dashNode('div','zs-live-open-metric');
-            metric.append(dashNode('small','',vals[j][0]),dashNode('strong','zs-counter',vals[j][1]));
-            card.append(metric);
+          card.append(dashNode('small','',vals[1][0]),dashNode('strong','zs-counter',vals[1][1]));
+          host.append(card);
+          const exposure=dashNode('div','zs-kpi zs-live-exposure-summary '+(unrealized>=0?'is-positive':'is-negative'));
+          [[vals[2][0],vals[2][1]],[vals[3][0],vals[3][1]]].forEach(([label,value])=>{
+            const metric=dashNode('div','zs-live-exposure-metric');
+            metric.append(dashNode('small','',label),dashNode('strong','zs-counter',value));
+            exposure.append(metric);
           });
-          host.append(card);return;
+          exposure.title=(ru?'Оценка открытых позиций: ':'Open-position valuation: ')+(unrealized>=0?'+':'')+fmt(unrealized,6)+' SOL · '+(unrealizedPct>=0?'+':'')+fmt(unrealizedPct,2)+'%';
+          host.append(exposure);return;
         }
         if([4,5,6,7].includes(i)){const tone=i===4?unrealized:i===5?cashRealized:i===6?total:lastHourPnl;if(i===5&&!cashClosed.length)card.classList.add('is-unconfirmed');else card.classList.add(tone>=0?'is-positive':'is-negative');}
         if(i===7)card.title=ru?'Реализованный P/L по позициям, закрытым за последние 60 минут. Открытые позиции не учитываются.':'Realised P/L from positions closed in the last rolling 60 minutes. Open positions are excluded.';
@@ -2789,16 +2792,21 @@
         '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-kpi small{font-size:10px!important;line-height:1.25!important;min-height:24px!important;max-width:100%!important}',
         '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-kpi strong{display:block!important;max-width:100%!important;min-width:0!important;overflow:hidden!important;text-overflow:ellipsis!important;line-height:1.2!important;font-size:clamp(14px,1.15vw,19px)!important;font-variant-numeric:tabular-nums!important}',
         '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-kpi-0 strong{white-space:nowrap!important;font-size:clamp(12px,1.0vw,16px)!important;letter-spacing:-.04em!important}',
+        '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-live-exposure-summary{display:grid!important;grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:8px!important;align-items:stretch!important;height:auto!important}',
+        '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-live-exposure-metric{display:flex;flex-direction:column;justify-content:space-between;min-width:0;gap:5px}',
+        '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-live-exposure-metric+.zs-live-exposure-metric{border-left:1px solid #63766555;padding-left:8px}',
+        '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-live-exposure-metric small{min-height:0!important;max-height:none!important;line-height:1.2!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere;font-size:clamp(8px,.72vw,10px)!important}',
+        '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-live-exposure-metric strong{font-size:clamp(11px,.95vw,16px)!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere}',
         '@media(max-width:1100px){#zombie-sniper-demo.zs-mode-live #zs-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}}',
         '@media(max-width:560px){#zombie-sniper-demo.zs-mode-live #zs-kpis{grid-template-columns:minmax(0,1fr)!important}}',
         '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-kpi{display:flex!important}',
         '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-kpi-0{min-width:0!important;overflow:hidden!important}',
         '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-kpi-0 strong{white-space:nowrap!important;font-size:clamp(11px,1.05vw,17px)!important;letter-spacing:-.035em!important;line-height:1.15!important;max-width:100%!important}',
-        '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-live-open-summary{display:grid!important;grid-template-columns:minmax(0,.7fr) repeat(2,minmax(0,1fr))!important;gap:8px!important;align-items:stretch!important;height:auto!important}',
-        '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-live-open-metric{display:flex;flex-direction:column;justify-content:space-between;min-width:0;gap:5px}',
-        '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-live-open-metric+.zs-live-open-metric{border-left:1px solid #63766555;padding-left:8px}',
-        '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-live-open-metric small{min-height:0!important;max-height:none!important;line-height:1.2!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere;font-size:clamp(8px,.72vw,10px)!important}',
-        '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-live-open-metric strong{font-size:clamp(11px,.95vw,16px)!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere}',
+
+
+
+
+
         '@media(min-width:1101px){#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] #zs-kpis{grid-template-columns:minmax(0,1fr) minmax(0,1.65fr) minmax(0,1fr)!important}#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis{grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) minmax(0,1fr) minmax(0,1fr)!important}}',
         '@media(max-width:760px){#zombie-sniper-demo.zs-mode-live #zs-kpis{grid-template-columns:minmax(0,1fr)!important}}',
         '#zombie-sniper-demo.zs-mode-live .zs-center-summary,#zombie-sniper-demo.zs-mode-live .zs-chart-panel{display:block!important}#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-stats-extra{display:block!important}',
