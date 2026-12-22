@@ -1505,8 +1505,8 @@
       // These tiles report attributed Live positions from the already-loaded
       // authoritative dashboard snapshot. They do not count discovery candidates
       // and issue no additional Supabase/API request.
-      const counts={'NEW LAUNCHES':0,'DEX SELECTION':0,'TELEGRAM / SOCIAL':0,'SMART MONEY':0};
-      const partialCounts={'NEW LAUNCHES':0,'DEX SELECTION':0,'TELEGRAM / SOCIAL':0};
+      const counts={'NEW LAUNCHES':0,'DEX SELECTION':0,'TELEGRAM / SOCIAL':0,'UNKNOWN':0};
+      const partialCounts={'NEW LAUNCHES':0,'DEX SELECTION':0,'TELEGRAM / SOCIAL':0,'UNKNOWN':0};
       const positions=Array.isArray(state.liveDashboard?.positions)?state.liveDashboard.positions:[];
       positions.forEach(position=>{
         const attribution=position&&(
@@ -1539,7 +1539,7 @@
         }else if(/pumpportal|new.?launch|launch/.test(labels)){
           strategy='NEW LAUNCHES';
         }
-        if(!strategy)return;
+        if(!strategy)strategy='UNKNOWN';
         if(sourceStatus==='attributed'){
           counts[strategy]++;
         }else{
