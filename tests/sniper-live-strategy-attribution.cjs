@@ -30,6 +30,8 @@ assert.match(refreshBlock, /refreshLiveWalletBalance\(true\)/);
 assert.match(refreshBlock, /renderLiveDashboardViews\(\)/);
 assert.match(refreshBlock, /without reloading the page/);
 assert.doesNotMatch(refreshBlock, /window\.location\.reload/);
+assert.match(source, /data-active-tab="sniper"[^}]*grid-template-columns:minmax\(0,1\.05fr\) minmax\(0,\.62fr\) minmax\(0,1\.5fr\) minmax\(0,1\.25fr\) minmax\(0,1\.2fr\)/);
+
 assert.match(source, /card\.append\(dashNode\('small','',vals\[1\]\[0\]\),dashNode\('strong','zs-counter',vals\[1\]\[1\]\)\)/);
 assert.match(source, /zs-live-exposure-summary '\+\(unrealized>=0\?'is-positive':'is-negative'\)/);
 assert.match(source, /\[\[vals\[2\]\[0\],vals\[2\]\[1\]\],\[vals\[3\]\[0\],vals\[3\]\[1\]\]\]/);
