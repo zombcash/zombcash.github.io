@@ -3743,6 +3743,7 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
     const button=$('zs-refresh-results');
     const ru=state.lang==='ru';
     const idleLabel='↻ '+dcopy().refreshResults;
+    if(button)button.title=state.tradingMode==='live'?(ru?'Обновить Live-позиции, ленту и баланс':'Refresh Live positions, feed and wallet balance'):(ru?'Синхронизировать Paper-позиции с сервером и пересчитать цены и P/L':'Sync Paper positions from server and recalculate prices and P/L');
     if(button){
       button.disabled=true;button.setAttribute('aria-busy','true');button.dataset.refreshState='loading';
       button.textContent='⟳ '+(ru?'ОБНОВЛЯЮ…':'UPDATING…');setRefreshStatus('loading',ru?'ОБНОВЛЯЮ ДАННЫЕ…':'REFRESHING DATA…');
@@ -3803,8 +3804,8 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
           state.renderWalletQuoteReceipts();
       }else{
         const tasks=[];
-        if(authToken())tasks.push(bounded(syncFromServer(),'History sync'));
-        tasks.push(bounded(updatePositions(),'Position refresh'));
+        if(authToken())tasks.push(bounded(syncFromServer(),'Paper positions sync'));
+        tasks.push(bounded(updatePositions(),'Paper price and P/L refresh'));
         results=await Promise.allSettled(tasks);
         renderPositions();
       }
