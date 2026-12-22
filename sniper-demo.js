@@ -3033,6 +3033,7 @@
     const discoverySourceDefs=[
       {branch:'new_launches',label:'NEW LAUNCHES',ru:'НОВЫЕ ЗАПУСКИ'},
       {branch:'new_launches',source:'pumpdev',label:'PumpDev',ru:'PumpDev'},
+      {branch:'new_launches',source:'pumpportal_launches',label:'PumpPortal Launches',ru:'Запуски PumpPortal'},
       {branch:'dex_selection',label:'DEX SELECTION',ru:'ОТБОР DEX'},
       {branch:'dex_selection',source:'dexscreener_active',label:'DexScreener Active',ru:'Активный DexScreener'},
       {branch:'dex_selection',source:'geckoterminal_new_pools',label:'GeckoTerminal New Pools',ru:'Новые пулы GeckoTerminal'},
