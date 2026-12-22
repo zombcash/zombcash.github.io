@@ -1976,7 +1976,7 @@
   }
   async function refreshLiveWalletBalance(force=false){
     const token=authToken();
-    if(!token||state.tradingMode!=='live'||state.liveWalletBalanceLoading)return;
+    if(!token||state.tradingMode!=='live'||state.liveWalletBalanceLoading)return false;
     if(!force&&state.liveWalletBalanceToken===token&&Date.now()-(state.liveWalletBalanceRequestedAt||0)<60000)return;
     state.liveWalletBalanceLoading=true;
     state.liveWalletBalanceToken=token;state.liveWalletBalanceRequestedAt=Date.now();
@@ -1991,9 +1991,11 @@
         throw new Error(data.error||'Wallet balance unavailable');
       const value=data.sol.toLocaleString(undefined,{minimumFractionDigits:6,maximumFractionDigits:9})+' SOL';
       state.liveWalletBalanceText=value;
+      return true;
     }catch(_){
       if(authToken()!==token||state.tradingMode!=='live')return;
       state.liveWalletBalanceText=state.lang==='ru'?'НЕТ ДАННЫХ':'UNAVAILABLE';
+      return false;
     }finally{
       window.clearTimeout(timeout);state.liveWalletBalanceLoading=false;
       if(authToken()===token&&state.tradingMode==='live'){
@@ -2053,7 +2055,7 @@
 
   async function loadLiveDashboard(force=false){
     const token=authToken(),accountId=telegramId();
-    if(!token||!accountId||state.tradingMode!=='live')return;
+    if(!token||!accountId||state.tradingMode!=='live')return false;
     if(!force&&(liveDashboardStreamConnected||Date.now()-(state.liveDashboardRequestedAt||0)<30000))return;
     if(state.liveDashboardLoading){
       if(force)state.liveDashboardRefreshQueued=true;
@@ -2071,6 +2073,7 @@
       if(response.status===401)throw new Error('session');
       if(!response.ok||data.ok!==true)throw new Error(data.error||'Live dashboard unavailable');
       applyLiveDashboardSnapshot(data);
+      return true;
     }catch(error){
       state.liveDashboardError=error&&error.message?error.message:'Live dashboard unavailable';
       if(state.tradingMode==='live'){
@@ -2080,6 +2083,7 @@
           host._liveHistoryKey=null;host.replaceChildren(make('p','sniper-muted',state.lang==='ru'?'Не удалось загрузить журнал Live.':'Could not load the Live ledger.'));
         }
       }
+      return false;
     }finally{
       window.clearTimeout(timeout);
       state.liveDashboardLoading=false;
@@ -2213,8 +2217,8 @@
   }
   async function refreshFeed(force=false){
     const liveMonitoring=state.tradingMode==='live'&&state.liveEnabled;
-    if(!terminal.auto&&!liveMonitoring&&!force)return;
-    if(state.busy)return;
+    if(!terminal.auto&&!liveMonitoring&&!force)return false;
+    if(state.busy)return false;
     state.busy=true;renderCandidates();
     try{
       const candidateSource=state.tradingMode==='live'?'all':state.source;
@@ -2246,9 +2250,11 @@
       $('sniper-feed-status').textContent=uiText('sources')+(visibleSources.join(' · ')||'—')+
         (tradeReady?' · TRADE STREAM READY':state.tradingMode==='live'?' · LIVE FEED — WAITING FOR TRADE STREAM':' · PAPER FEED — WAITING FOR TRADE STREAM');
       renderDashboardState();
+      return true;
     }catch(error){
       state.candidates=[];
       $('sniper-feed-status').textContent=uiText('sourcesUnavailable')+String(error&&error.message||'error').slice(0,70);
+      return false;
     }finally{state.busy=false;renderCandidates();}
   }
   function openPaper(item,automatic){
@@ -3781,8 +3787,8 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
         renderPositions();
       }
       renderDashboardState();
-      const failed=results.filter(result=>result.status==='rejected');
-      if(failed.length===results.length)throw failed[0].reason;
+      const failed=results.filter(result=>result.status==='rejected'||result.value===false);
+      if(failed.length===results.length)throw (failed[0].reason||new Error('One or more refresh sources did not return fresh data'));
       if(button){
         const stamp=new Date().toLocaleTimeString();
         button.dataset.refreshState=failed.length?'partial':'success';
