@@ -1506,6 +1506,7 @@
       // authoritative dashboard snapshot. They do not count discovery candidates
       // and issue no additional Supabase/API request.
       const counts={'NEW LAUNCHES':0,'DEX SELECTION':0,'TELEGRAM / SOCIAL':0,'SMART MONEY':0};
+      const partialCounts={'NEW LAUNCHES':0,'DEX SELECTION':0,'TELEGRAM / SOCIAL':0};
       const positions=Array.isArray(state.liveDashboard?.positions)?state.liveDashboard.positions:[];
       positions.forEach(position=>{
         const attribution=position&&(
@@ -1514,7 +1515,8 @@
             :position.source_attribution&&typeof position.source_attribution==='object'
               ?position.source_attribution:{}
         );
-        if(!attribution||attribution.source_status!=='attributed')return;
+        const sourceStatus=String(attribution&&attribution.source_status||'');
+        if(sourceStatus!=='attributed'&&sourceStatus!=='attributed_partial')return;
         const route=String(attribution.execution_route||'').toLowerCase();
         const keys=(Array.isArray(attribution.source_keys)?attribution.source_keys:[])
           .map(value=>String(value).toLowerCase());
@@ -1522,12 +1524,20 @@
         // Smart Money remains excluded from the Live strategy totals until its
         // separate attribution path is explicitly enabled.
         if(/smart.?money|wallet.?copy|profitable.?wallet/.test(labels))return;
+        let strategy=null;
         if(/telegram|social|twitter|discord|gmgn/.test(labels)){
-          counts['TELEGRAM / SOCIAL']++;
+          strategy='TELEGRAM / SOCIAL';
         }else if(route==='jupiter'||route==='boost_listing'||/dex|boost|listing/.test(labels)){
-          counts['DEX SELECTION']++;
+          strategy='DEX SELECTION';
         }else if(route==='pump'||/pumpportal|new.?launch|launch/.test(labels)){
-          counts['NEW LAUNCHES']++;
+          strategy='NEW LAUNCHES';
+        }
+        if(!strategy)return;
+        if(sourceStatus==='attributed'){
+          counts[strategy]++;
+        }else{
+          // Keep partial provenance visible but separate from fully attributed totals.
+          partialCounts[strategy]++;
         }
       });
       const table=make('div','zs-live-source-counts');
@@ -1540,6 +1550,13 @@
         const value=make('strong','',String(count));
         Object.assign(value.style,{fontSize:'clamp(20px,2vw,26px)',lineHeight:'1',fontVariantNumeric:'tabular-nums',textAlign:'center'});
         cell.append(label,value);
+        const partial=partialCounts[name]||0;
+        if(partial){
+          const partialLabel=make('small','',`PARTIAL +${partial}`);
+          Object.assign(partialLabel.style,{fontSize:'10px',lineHeight:'1.2',fontWeight:'700',letterSpacing:'.03em',color:'#d6b36b',textAlign:'center'});
+          partialLabel.title='Positions with incomplete source attribution; excluded from the main total.';
+          cell.append(partialLabel);
+        }
         table.append(cell);
       });
       host.append(table);
