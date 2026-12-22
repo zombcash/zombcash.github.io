@@ -10,7 +10,7 @@ assert.match(source, /let unattributedPositions=0/);
 assert.match(source, /unattributedPositions\+\+/);
 assert.match(source, /SOURCE ATTRIBUTION NOT AVAILABLE/);
 assert.match(source, /These legacy positions do not contain persisted source attribution/);
-assert.match(source, /data-active-tab=\\\"stats\\\".*zs-stats-extra/);
+assert.ok(source.includes('#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-stats-extra{display:block!important}'));
 assert.match(source, /attribution\.execution_route/);
 assert.match(source, /partialCounts\[strategy\]\+\+/);
 assert.match(source, /PARTIAL/);
