@@ -630,7 +630,7 @@
       const usdcSection=dashNode('section','zs-wallet-usdc-section');
        const usdcTitle=dashNode('strong','zs-wallet-usdc-title',tr('БАЛАНС USDC','USDC BALANCE'));
        const usdcValue=dashNode('strong','zs-wallet-usdc-value','—');
-       const usdcNote=dashNode('small','zs-wallet-usdc-note',tr('Отдельно от SOL и припаркованных токенов. Конвертация отключена.','Separate from SOL and parked tokens. Conversion is not enabled.'));
+       const usdcNote=dashNode('small','zs-wallet-usdc-note',tr('Отдельно от SOL. Ручная конвертация поступлений доступна ниже.','Separate from SOL. Manual receipt conversion is available below.'));
        usdcSection.append(usdcTitle,usdcValue,usdcNote);
        const quoteSection=dashNode('section','zs-wallet-quote-assets');quoteSection.hidden=true;
        const tokenList=dashNode('div','zs-wallet-token-list');
@@ -841,16 +841,57 @@
           if(result!=='confirmed')break;
         }
       });
+      const quoteOperations=state.quoteConversionOperations?.address===address?state.quoteConversionOperations:{address,items:new Map()};
+      state.quoteConversionOperations=quoteOperations;
+      let quoteBusy=false;
+      const quoteSOL=lamports=>{try{const n=BigInt(String(lamports));return (n/1000000000n)+'.'+String(n%1000000000n).padStart(9,'0')+' SOL';}catch(_){return '—';}};
+      const quoteMessage=(result)=>{
+        if(result.status==='confirmed')return tr('Конвертация подтверждена · получено ','Conversion confirmed · received ')+String(result.receivedSol??'—')+' SOL';
+        if(result.status==='pending')return tr('Ожидает сверки блокчейна. Не повторяйте обмен.','Awaiting chain reconciliation. Do not retry the swap.');
+        if(result.status==='failed')return tr('Транзакция не исполнена. Доступна новая проверка.','Transaction failed. A new preview is available.');
+        if(result.status==='none')return tr('Конвертаций ещё нет.','No conversions yet.');
+        return String(result.error||result.note||tr('Операция недоступна','Operation unavailable'));
+      };
+      async function runQuoteConversion(mint,mode){
+        if(quoteBusy||parkedBusy||authToken()!==token||state.tradingMode!=='live')return;
+        quoteBusy=true;
+        let sending=false;
+        const update=result=>{quoteOperations.items.set(mint,result);renderQuoteAssets(cachedParkedArgs?.[0],cachedParkedArgs?.[2]);};
+        update({status:'checking',message:tr('Проверка кошелька и маршрута…','Checking wallet and route…')});
+        try{
+          const preview=await apiAction('quote-conversion',{mint,action:mode},45000);
+          if(mode==='reconcile'||preview.status!=='ready'||preview.ok!==true){
+            update({...preview,message:quoteMessage(preview)});
+            if(preview.status==='confirmed'){await loadBalance();void loadActivity();}
+            return;
+          }
+          const approved=await reviewAction(tr('Конвертация в SOL','Convert to SOL')+' · '+quoteReceiptName(mint),[
+            [tr('Токен / Mint','Token / Mint'),mint],
+            [tr('Конвертируемый остаток','Amount to convert'),preview.amount],
+            [tr('Ожидаемое получение','Estimated proceeds'),quoteSOL(preview.outLamports)],
+            [tr('Минимальное получение','Minimum output'),quoteSOL(preview.minOutLamports)],
+            [tr('Максимальное проскальзывание','Maximum slippage'),(Number(preview.slippageBps)/100)+'%']
+          ],tr('Сетевая комиссия и возможные депозиты учитываются отдельно. Сервер повторно проверит баланс и минимальное получение. Обмен выполняется только после подтверждения.','Network fees and possible account deposits are separate. The server rechecks balance and minimum output. Swap only after confirmation.'));
+          if(!approved){update({status:'cancelled',message:tr('Отменено. Ничего не отправлено.','Cancelled. Nothing sent.')});return;}
+          sending=true;
+          update({status:'pending',message:tr('Отправка и сверка… Не повторяйте.','Submitting and reconciling… Do not repeat.')});
+          const result=await apiAction('quote-conversion',{mint,action:'convert',requestId:preview.requestId,amount:preview.amount,minOutLamports:preview.minOutLamports,confirmation:'CONVERT RECEIPT TO SOL'},120000);
+          update({...result,status:result.httpStatus>=500?'pending':result.status||'blocked',message:quoteMessage(result.httpStatus>=500?{status:'pending'}:result)});
+          await loadBalance();void loadActivity();void loadLiveDashboard(true);
+        }catch(err){
+          update({status:sending?'pending':'blocked',message:sending?tr('Ответ потерян. Нажмите «Проверить статус», не повторяйте обмен.','Response lost. Check status; do not repeat the swap.'):tr('Проверка недоступна. Ничего не отправлено.','Preview unavailable. Nothing sent.')});
+        }finally{quoteBusy=false;renderQuoteAssets(cachedParkedArgs?.[0],cachedParkedArgs?.[2]);}
+      }
       function renderQuoteAssets(tokens,error=''){
         if(state.tradingMode!=='live'||authToken()!==token){quoteSection.hidden=true;return;}
         const receipts=Array.isArray(state.liveDashboard?.quoteReceipts)?state.liveDashboard.quoteReceipts:[];
         const available=Array.isArray(tokens)&&!error;
         const usdcReceipt=receipts.find(q=>q?.mint===USDC_MINT);
-        if(usdcReceipt&&available)usdcNote.textContent=tr('Получено от продаж: ','Received from sales: ')+quoteReceiptAmount(usdcReceipt)+' USDC · '+tr('Текущий остаток указан выше; не включён в SOL P/L.','Current balance above; excluded from SOL P/L.');
-        const others=receipts.filter(q=>q&&q.mint&&q.mint!==USDC_MINT);
+        if(usdcReceipt&&available)usdcNote.textContent=tr('Получено от продаж: ','Received from sales: ')+quoteReceiptAmount(usdcReceipt)+' USDC · '+tr('Конвертация ниже.','Convert below.');
+        const others=receipts.filter(q=>q&&q.mint);
         quoteSection.replaceChildren();quoteSection.hidden=!others.length;
         if(!others.length)return;
-        quoteSection.append(dashNode('h4','zs-wallet-usdc-title',tr('ПОЛУЧЕННЫЕ НЕ-SOL АКТИВЫ','NON-SOL SALE RECEIPTS')));
+        quoteSection.append(dashNode('h4','zs-wallet-usdc-title',tr('ПРИПАРКОВАННЫЕ НЕ-SOL АКТИВЫ','PARKED NON-SOL ASSETS')));
         for(const q of others){
           const mint=String(q.mint),asset=available?tokens.find(t=>t&&String(t.mint)===mint):null;
           const valid=asset?Number.isFinite(Number(asset.amount))&&Number(asset.amount)>=0:false;
@@ -859,9 +900,21 @@
           const label=dashNode('strong','',quoteReceiptName(mint));label.title=mint;
           const link=dashNode('a','zs-park-link','Solscan ↗');link.href='https://solscan.io/token/'+encodeURIComponent(mint);link.target='_blank';link.rel='noopener noreferrer';heading.append(label,link);
           const metrics=dashNode('div','zs-park-values');
-          [[tr('Текущий баланс','Current balance'),current],[tr('Получено от продаж','Received from sales'),quoteReceiptAmount(q)]].forEach(([l,v])=>{const el=dashNode('div','');el.append(dashNode('small','',l),dashNode('strong','',v));metrics.append(el);});
-          const note=dashNode('small','zs-park-muted',tr('Не-SOL поступление. Не считается прибылью в SOL; не участвует в автоматической продаже или сжигании.','Non-SOL receipt. Not counted as SOL profit; excluded from automatic sell and burn.'));
-          card.append(heading,metrics,note);quoteSection.append(card);
+          [[tr('Текущий баланс','Current balance'),current],[tr('Всего получено от продаж','Total received from sales'),quoteReceiptAmount(q)]].forEach(([l,v])=>{const el=dashNode('div','');el.append(dashNode('small','',l),dashNode('strong','',v));metrics.append(el);});
+          const op=quoteOperations.items.get(mint);
+          const note=dashNode('small','zs-park-muted',op?.message||tr('Только ручная конвертация. Торговые слоты не занимает.','Manual conversion only. No trading slot used.'));
+          note.setAttribute('role','status');
+          const actions=dashNode('div','zs-park-actions');
+          const convert=dashNode('button','zs-wallet-token-sell',tr('Конвертировать в SOL','Convert to SOL'));
+          const check=dashNode('button','zs-wallet-refresh',tr('Проверить статус','Check status'));
+          convert.type=check.type='button';
+          convert.disabled=quoteBusy||parkedBusy||!valid||Number(current)<=0||op?.status==='pending';
+          check.disabled=quoteBusy||parkedBusy;
+          convert.addEventListener('click',()=>runQuoteConversion(mint,'preview'));
+          check.addEventListener('click',()=>runQuoteConversion(mint,'reconcile'));
+          actions.append(convert,check);
+          if(op?.signature){const tx=dashNode('a','zs-park-link',tr('Транзакция ↗','Transaction ↗'));tx.href='https://solscan.io/tx/'+encodeURIComponent(op.signature);tx.target='_blank';tx.rel='noopener noreferrer';actions.append(tx);}
+          card.append(heading,metrics,note,actions);quoteSection.append(card);
         }
       }
       state.renderWalletQuoteReceipts=()=>{if(quoteSection.isConnected&&authToken()===token)renderQuoteAssets(cachedParkedArgs?.[0],cachedParkedArgs?.[2]);};
@@ -1898,7 +1951,7 @@
   async function refreshLiveWalletBalance(force=false){
     const token=authToken();
     if(!token||state.tradingMode!=='live'||state.liveWalletBalanceLoading)return;
-    if(!force&&state.liveWalletBalanceToken===token&&Date.now()-(state.liveWalletBalanceRequestedAt||0)<15000)return;
+    if(!force&&state.liveWalletBalanceToken===token&&Date.now()-(state.liveWalletBalanceRequestedAt||0)<60000)return;
     state.liveWalletBalanceLoading=true;
     state.liveWalletBalanceToken=token;state.liveWalletBalanceRequestedAt=Date.now();
     const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),8000);
@@ -1946,25 +1999,9 @@
     list.replaceChildren();livePositionHistory('open',list);
   }
 
-  async function loadLiveDashboard(force=false){
-    const token=authToken(),accountId=telegramId();
-    if(!token||!accountId||state.tradingMode!=='live')return;
-    if(state.liveDashboardLoading){
-      if(force)state.liveDashboardRefreshQueued=true;
-      return;
-    }
-    state.liveDashboardLoading=true;
-    const controller=new AbortController();
-    const timeout=window.setTimeout(()=>controller.abort(),8000);
-    try{
-      const response=await fetch(AUTH_API+'/api/sniper/live-dashboard',{
-        headers:{'Authorization':'Bearer '+token},cache:'no-store',signal:controller.signal
-      });
-      const data=await response.json().catch(()=>({}));
-      if(telegramId()!==accountId||authToken()!==token||state.tradingMode!=='live')return;
-      if(response.status===401)throw new Error('session');
-      if(!response.ok||data.ok!==true)throw new Error(data.error||'Live dashboard unavailable');
-      const snapshot={
+  function applyLiveDashboardSnapshot(data){
+    if(!data||!Array.isArray(data.positions)||!Array.isArray(data.orders))return false;
+    const snapshot={
         positions:Array.isArray(data.positions)?data.positions:[],
         orders:Array.isArray(data.orders)?data.orders:[],
         fills:Array.isArray(data.fills)?data.fills:[],
@@ -1982,6 +2019,29 @@
       // market-data traffic and keeps the UI aligned with the server-side exit engine.
       // Wallet balance is ancillary; fetch it independently.
       void refreshLiveWalletBalance();
+    return true;
+  }
+
+  async function loadLiveDashboard(force=false){
+    const token=authToken(),accountId=telegramId();
+    if(!token||!accountId||state.tradingMode!=='live')return;
+    if(!force&&(liveDashboardStreamConnected||Date.now()-(state.liveDashboardRequestedAt||0)<30000))return;
+    if(state.liveDashboardLoading){
+      if(force)state.liveDashboardRefreshQueued=true;
+      return;
+    }
+    state.liveDashboardLoading=true;state.liveDashboardRequestedAt=Date.now();
+    const controller=new AbortController();
+    const timeout=window.setTimeout(()=>controller.abort(),8000);
+    try{
+      const response=await fetch(AUTH_API+'/api/sniper/live-dashboard',{
+        headers:{'Authorization':'Bearer '+token},cache:'no-store',signal:controller.signal
+      });
+      const data=await response.json().catch(()=>({}));
+      if(telegramId()!==accountId||authToken()!==token||state.tradingMode!=='live')return;
+      if(response.status===401)throw new Error('session');
+      if(!response.ok||data.ok!==true)throw new Error(data.error||'Live dashboard unavailable');
+      applyLiveDashboardSnapshot(data);
     }catch(error){
       state.liveDashboardError=error&&error.message?error.message:'Live dashboard unavailable';
       if(state.tradingMode==='live'){
@@ -2019,6 +2079,7 @@
     liveDashboardStreamController=controller;
     liveDashboardStreamAccount=accountKey;
     (async()=>{
+      let retryDelay=30000;
       while(!controller.signal.aborted&&authToken()===token&&telegramId()===accountId&&state.tradingMode==='live'){
         try{
           const response=await fetch(AUTH_API+'/api/sniper/live-dashboard/events',{
@@ -2027,7 +2088,6 @@
           });
           if(response.status===401)throw new Error('session');
           if(!response.ok||!response.body)throw new Error('Live event stream unavailable');
-          liveDashboardStreamConnected=true;
           const reader=response.body.getReader();
           const decoder=new TextDecoder();
           let buffer='';
@@ -2038,8 +2098,12 @@
             const frames=buffer.split(/\r?\n\r?\n/);
             buffer=frames.pop()||'';
             for(const frame of frames){
-              if(frame.startsWith('event: snapshot'))void loadLiveDashboard();
-              if(frame.startsWith('event: degraded'))liveDashboardStreamConnected=false;
+              if(frame.startsWith('event: snapshot')){
+                const payload=frame.split(/\r?\n/).filter(line=>line.startsWith('data: ')).map(line=>line.slice(6)).join('\n');
+                try{if(authToken()===token&&telegramId()===accountId&&state.tradingMode==='live'&&applyLiveDashboardSnapshot(JSON.parse(payload))){liveDashboardStreamConnected=true;retryDelay=30000;}}catch(_){}
+              }
+              if(frame.startsWith('event: degraded')){liveDashboardStreamConnected=false;state.liveDashboardError='Live dashboard temporarily unavailable';updateLiveLedgerIndicator();}
+              if(frame.startsWith(': keep-alive')&&liveDashboardStreamConnected){state.liveDashboardReceivedAt=Date.now();updateLiveLedgerIndicator();}
             }
           }
         }catch(error){
@@ -2048,7 +2112,9 @@
           if(error&&error.message==='session')break;
         }
         if(!controller.signal.aborted){
-          await new Promise(resolve=>window.setTimeout(resolve,2000));
+          liveDashboardStreamConnected=false;
+          await new Promise(resolve=>{const finish=()=>{window.clearTimeout(timer);controller.signal.removeEventListener('abort',finish);resolve();};const timer=window.setTimeout(finish,retryDelay);controller.signal.addEventListener('abort',finish,{once:true});});
+          retryDelay=Math.min(120000,retryDelay*2);
         }
       }
       if(liveDashboardStreamController===controller){
