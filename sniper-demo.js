@@ -1502,13 +1502,33 @@
     const liveMode=state.tradingMode==='live';
     host.replaceChildren();
     if(liveMode){
+      // These tiles report attributed Live positions from the already-loaded
+      // authoritative dashboard snapshot. They do not count discovery candidates
+      // and issue no additional Supabase/API request.
       const counts={'NEW LAUNCHES':0,'DEX SELECTION':0,'TELEGRAM / SOCIAL':0,'SMART MONEY':0};
-      state.candidates.forEach(item=>{
-        const labels=[...(Array.isArray(item.sources)?item.sources:[]),item.source||'',...(Array.isArray(item.discoverySources)?item.discoverySources:[])].map(x=>String(x).toLowerCase());
-        if(labels.some(x=>x.includes('pumpportal')||x.includes('launch')))counts['NEW LAUNCHES']++;
-        if(labels.some(x=>x.includes('boost')||x.includes('dex')))counts['DEX SELECTION']++;
-        if(labels.some(x=>x.includes('telegram')||x.includes('social')||x.includes('twitter')||x.includes('discord')))counts['TELEGRAM / SOCIAL']++;
-        if(labels.some(x=>x.includes('smart')||x.includes('wallet')||x.includes('copy')||x.includes('profitable')))counts['SMART MONEY']++;
+      const positions=Array.isArray(state.liveDashboard?.positions)?state.liveDashboard.positions:[];
+      positions.forEach(position=>{
+        const attribution=position&&(
+          position.sourceAttribution&&typeof position.sourceAttribution==='object'
+            ?position.sourceAttribution
+            :position.source_attribution&&typeof position.source_attribution==='object'
+              ?position.source_attribution:{}
+        );
+        if(!attribution||attribution.source_status!=='attributed')return;
+        const route=String(attribution.execution_route||'').toLowerCase();
+        const keys=(Array.isArray(attribution.source_keys)?attribution.source_keys:[])
+          .map(value=>String(value).toLowerCase());
+        const labels=keys.join(' ');
+        // Smart Money remains excluded from the Live strategy totals until its
+        // separate attribution path is explicitly enabled.
+        if(/smart.?money|wallet.?copy|profitable.?wallet/.test(labels))return;
+        if(/telegram|social|twitter|discord|gmgn/.test(labels)){
+          counts['TELEGRAM / SOCIAL']++;
+        }else if(route==='jupiter'||route==='boost_listing'||/dex|boost|listing/.test(labels)){
+          counts['DEX SELECTION']++;
+        }else if(route==='pump'||/pumpportal|new.?launch|launch/.test(labels)){
+          counts['NEW LAUNCHES']++;
+        }
       });
       const table=make('div','zs-live-source-counts');
       Object.assign(table.style,{display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:'8px',width:'100%',alignItems:'stretch',overflow:'hidden'});
@@ -3336,16 +3356,14 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
       if(walletActive){refreshWalletInfo();if(state.tradingMode==='live'&&typeof state.renderWalletQuoteReceipts==='function')state.renderWalletQuoteReceipts();}
       layout.classList.toggle('zs-tab-hidden',tab==='help');
       
+      statsPanel.classList.toggle('zs-tab-hidden',tab!=='stats');
       if(tab==='stats'){
         renderStats();
-        // Stats is a chart-only view. The Simulation Performance cards duplicate
-        // the summary already shown on the Sniper tab, so keep them out here.
-        statsPanel.classList.add('zs-tab-hidden');
         portrait.classList.add('zs-tab-hidden');core.classList.add('zs-tab-hidden');toggle.classList.add('zs-tab-hidden');uptime.classList.add('zs-tab-hidden');
         centerTitle.classList.add('zs-tab-hidden');feedIndicator.classList.add('zs-tab-hidden');centerSummary.classList.add('zs-tab-hidden');
         chartPanel.classList.remove('zs-tab-hidden');
       }else{
-        statsPanel.classList.add('zs-tab-hidden');portrait.classList.remove('zs-tab-hidden');core.classList.remove('zs-tab-hidden');toggle.classList.remove('zs-tab-hidden');uptime.classList.remove('zs-tab-hidden');centerTitle.classList.remove('zs-tab-hidden');feedIndicator.classList.remove('zs-tab-hidden');centerSummary.classList.remove('zs-tab-hidden');chartPanel.classList.toggle('zs-tab-hidden',tab==='sniper');
+        portrait.classList.remove('zs-tab-hidden');core.classList.remove('zs-tab-hidden');toggle.classList.remove('zs-tab-hidden');uptime.classList.remove('zs-tab-hidden');centerTitle.classList.remove('zs-tab-hidden');feedIndicator.classList.remove('zs-tab-hidden');centerSummary.classList.remove('zs-tab-hidden');chartPanel.classList.toggle('zs-tab-hidden',tab==='sniper');
       }
     }
     dcopy().nav.forEach((label,i)=>{if(i===5)label=walletText('nav');const b=dashNode('button','',label);b.dataset.zsNav=String(i);b.type='button';b.setAttribute('role','tab');b.addEventListener('click',()=>selectTab(tabTargets[i]||'sniper'));nav.append(b);});
