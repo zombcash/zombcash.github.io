@@ -2055,7 +2055,7 @@
     const token=authToken(),accountId=telegramId();
     if(!token||!accountId||state.tradingMode!=='live')return false;
     // SSE is primary. REST is used only while the stream is unavailable.
-    if(!force&&liveDashboardStreamConnected)return false;
+    if(liveDashboardStreamConnected)return false;
     // One simple in-flight guard; no refresh queue or chained retries.
     if(state.liveDashboardLoading)return false;
     state.liveDashboardLoading=true;
