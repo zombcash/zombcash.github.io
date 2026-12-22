@@ -1525,11 +1525,18 @@
         // separate attribution path is explicitly enabled.
         if(/smart.?money|wallet.?copy|profitable.?wallet/.test(labels))return;
         let strategy=null;
-        if(/telegram|social|twitter|discord|gmgn/.test(labels)){
-          strategy='TELEGRAM / SOCIAL';
-        }else if(route==='jupiter'||route==='boost_listing'||/dex|boost|listing/.test(labels)){
+        // The mux execution route identifies the selected strategy lane.
+        // Source keys may contain additional provenance (for example GMGN)
+        // and must not override the lane that actually produced the candidate.
+        if(route==='pump'){
+          strategy='NEW LAUNCHES';
+        }else if(route==='jupiter'||route==='boost_listing'){
           strategy='DEX SELECTION';
-        }else if(route==='pump'||/pumpportal|new.?launch|launch/.test(labels)){
+        }else if(/telegram|social|twitter|discord|gmgn/.test(labels)){
+          strategy='TELEGRAM / SOCIAL';
+        }else if(/dex|boost|listing/.test(labels)){
+          strategy='DEX SELECTION';
+        }else if(/pumpportal|new.?launch|launch/.test(labels)){
           strategy='NEW LAUNCHES';
         }
         if(!strategy)return;
