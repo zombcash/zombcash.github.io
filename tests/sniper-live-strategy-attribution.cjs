@@ -16,7 +16,7 @@ assert.match(source, /Object\.entries\(counts\)/);
 assert.match(source, /Smart Money remains excluded/);
 assert.match(source, /'UNKNOWN':0/);
 assert.match(source, /if\(!strategy\)strategy='UNKNOWN'/);
-assert.match(source, /partialCounts=\{'NEW LAUNCHES':0,'DEX SELECTION':0,'TELEGRAM \/ SOCIAL':0,'UNKNOWN':0\}/);
+assert.match(source, /partialCounts=\{'NEW LAUNCHES':0,'DEX SELECTION':0,'BOOST \/ LISTING':0,'TELEGRAM \/ SOCIAL':0,'UNKNOWN':0\}/);
 assert.match(source, /statsPanel\.classList\.toggle\('zs-tab-hidden',tab!=='stats'\)/);
 assert.match(source, /Strategy tiles consume this same ledger snapshot/);
 
@@ -26,5 +26,6 @@ assert.ok(routePriority.indexOf("route==='pump'") < routePriority.indexOf("/tele
 assert.ok(routePriority.indexOf("route==='jupiter'||route==='boost_listing'") < routePriority.indexOf("/telegram|social|twitter|discord|gmgn/"));
 assert.match(routePriority, /route==='pump'[\s\S]*?strategy='NEW LAUNCHES'/);
 assert.match(routePriority, /route==='jupiter'\|\|route==='boost_listing'[\s\S]*?strategy='DEX SELECTION'/);
+assert.match(routePriority, /route==='boost_listing'[\s\S]*?strategy='BOOST \/ LISTING'/);
 
 console.log('PASS: strategy counters separate full and partial Live attribution, show unclassified deals as UNKNOWN, exclude Smart Money, and performance panel is moved to Stats.');
