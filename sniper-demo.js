@@ -3014,13 +3014,13 @@
       try{
         const response=await fetch(AUTH_API+'/api/sniper/smart-money-source',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
         const data=await response.json().catch(()=>({}));
-        if(response.status===403){strategyPanel.remove();return;}
+        if(response.status===403){strategyHint.textContent=state.lang==='ru'?'НЕТ ПРАВ АДМИНИСТРАТОРА · ВОЙДИТЕ В НУЖНЫЙ TELEGRAM-АККАУНТ':'ADMIN ACCESS REQUIRED · SIGN IN WITH THE ADMIN TELEGRAM ACCOUNT';Object.values(strategyButtons).forEach(b=>{b.textContent='LOCKED';b.disabled=true;});return;}
         if(!response.ok||data.ok!==true)throw new Error(data.error||'Settings unavailable');
         const values=data.strategies||{smart_money:data.enabled===true,pump_alert:true,fdv_surge:true,kol_buy:true};
         strategyDefs.forEach(([key])=>{strategyState[key]=values[key]!==false;paintStrategy(key);});
       }catch(error){Object.values(strategyButtons).forEach(b=>{b.textContent=state.lang==='ru'?'НЕДОСТУПНО':'UNAVAILABLE';b.disabled=true;});strategyHint.textContent=(state.lang==='ru'?'Не удалось загрузить настройки: ':'Could not load settings: ')+(error.message||'');}
     }
-    if(candidates&&candidates.parentNode)candidates.parentNode.insertBefore(strategyPanel,candidates);
+    // Mounted in the Live Settings tab below.
     loadStrategySettings();
 
     const discoverySourcePanel=make('section','zs-discovery-source-panel');
@@ -3116,7 +3116,7 @@
       try{
         const response=await fetch(AUTH_API+'/api/sniper/discovery-sources',{headers:{'Authorization':'Bearer '+authToken()},cache:'no-store'});
         const data=await response.json().catch(()=>({}));
-        if(response.status===403){discoverySourcePanel.remove();return;}
+        if(response.status===403){discoverySourceHint.textContent=state.lang==='ru'?'НЕТ ПРАВ АДМИНИСТРАТОРА · ПАНЕЛЬ ОСТАВЛЕНА, НО ПЕРЕКЛЮЧАТЕЛИ ЗАБЛОКИРОВАНЫ':'ADMIN ACCESS REQUIRED · CONTROLS ARE VISIBLE BUT LOCKED';discoverySourceButtons.forEach(({button})=>{button.disabled=true;button.textContent='LOCKED';});return;}
         if(!response.ok||data.ok!==true)throw new Error(data.error||'Settings unavailable');
         discoverySourceState=data.branches||{};
         discoverySourceHint.textContent=state.lang==='ru'?'Настройки загружены из базы данных.':'Settings loaded from the database.';
@@ -3126,7 +3126,7 @@
         discoverySourceButtons.forEach(({button})=>{button.disabled=true;button.textContent='UNAVAILABLE';});
       }
     }
-    if(strategyPanel.parentNode)strategyPanel.parentNode.insertBefore(discoverySourcePanel,strategyPanel.nextSibling);
+    // Mounted in the Live Settings tab below.
     loadDiscoverySourceSettings();
 
     const style=dashNode('style','');style.textContent=`.sniper-demo{position:relative;overflow:hidden;border:1px solid #68736d!important;border-radius:8px!important;padding:clamp(12px,1.5vw,20px)!important;background:linear-gradient(145deg,#171c1b,#0b1010 58%,#151a18)!important;box-shadow:0 12px 40px #0008,inset 0 0 0 1px #ffffff08!important;color:#e5e9e4;font-family:Inter,system-ui,sans-serif}
@@ -3375,7 +3375,7 @@
     @media(max-width:760px){.sniper-demo.zs-fullscreen.zs-history-mode{display:block!important;overflow:auto!important}.sniper-demo.zs-fullscreen.zs-history-mode #zs-journal-panel{min-height:180px!important}.sniper-demo.zs-fullscreen.zs-history-mode #zs-log{max-height:135px!important}}
     `;
     const header=dashNode('div','zs-head');const brand=dashNode('span','zs-brand','☣ ZOMBCASH');const title=dashNode('strong','zs-title','ZOMBIE SNIPER');const headActions=dashNode('div','zs-head-actions');const modeSwitch=dashNode('div','zs-mode-switch');modeSwitch.setAttribute('role','group');modeSwitch.setAttribute('aria-label','Trading mode');const demoModeBtn=dashNode('button','zs-mode-btn is-active','PAPER DEMO');demoModeBtn.type='button';demoModeBtn.setAttribute('aria-pressed','true');demoModeBtn.title='Switch to Paper Demo. No real transactions are sent.';const realModeBtn=dashNode('button','zs-mode-btn','LIVE MODE');realModeBtn.type='button';realModeBtn.setAttribute('aria-pressed','false');realModeBtn.title='Switch to Live wallet monitoring. This does not arm real orders.';function showModeConfirm(){return new Promise(resolve=>{const ru=state.lang==='ru';const overlay=dashNode('div','zs-mode-confirm-overlay');overlay.style.cssText='position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(3,8,6,.82);backdrop-filter:blur(5px);';const dialog=dashNode('section','zs-mode-confirm-dialog');dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-labelledby','zs-mode-confirm-title');dialog.style.cssText='width:min(460px,100%);box-sizing:border-box;padding:24px;background:linear-gradient(145deg,#17221b,#0b100d);border:1px solid #8da982;border-radius:12px;box-shadow:0 24px 80px rgba(0,0,0,.65);color:#eaf1e8;font:14px/1.5 system-ui,sans-serif;';const title=dashNode('h2','',ru?'Переключение в LIVE':'Switch to LIVE mode');title.id='zs-mode-confirm-title';title.style.cssText='margin:0 0 12px;font-size:20px;line-height:1.25;color:#eff8eb;';const message=dashNode('p','',ru?'Кошелёк и реальный баланс будут показаны в терминале. Реальные сделки останутся ВЫКЛЮЧЕНЫ. Для торговли потребуется отдельное включение Live-исполнения.':'Your wallet and real balance will appear in the terminal. Real orders will remain OFF. Live execution requires a separate explicit activation.');message.style.cssText='margin:0 0 22px;color:#c3d0c3;font-size:14px;';const actions=dashNode('div','');actions.style.cssText='display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;';const cancel=dashNode('button','',ru?'Отмена':'Cancel');cancel.type='button';cancel.style.cssText='padding:10px 18px;border:1px solid #58665b;border-radius:6px;background:#202a23;color:#e3eae2;font-weight:700;cursor:pointer;';const confirm=dashNode('button','',ru?'Переключить в LIVE':'Switch to LIVE');confirm.type='button';confirm.style.cssText='padding:10px 18px;border:1px solid #a9c69d;border-radius:6px;background:#9dbb8e;color:#101910;font-weight:800;cursor:pointer;';actions.append(cancel,confirm);dialog.append(title,message,actions);overlay.append(dialog);document.body.append(overlay);const finish=value=>{overlay.remove();document.removeEventListener('keydown',onKey);resolve(value);};const onKey=e=>{if(e.key==='Escape')finish(false);};cancel.addEventListener('click',()=>finish(false));confirm.addEventListener('click',()=>finish(true));overlay.addEventListener('click',e=>{if(e.target===overlay)finish(false);});document.addEventListener('keydown',onKey);confirm.focus();});}
-async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMode==='live')return;if(!authToken()){window.alert(state.lang==='ru'?'Войди через Telegram, чтобы переключить режим.':'Sign in with Telegram to switch modes.');return;}if(nextMode==='live'&&!await showModeConfirm())return;demoModeBtn.disabled=true;realModeBtn.disabled=true;try{const response=await fetch(AUTH_API+'/api/sniper/settings',{method:'POST',headers:{'Authorization':'Bearer '+authToken(),'Content-Type':'application/json'},body:JSON.stringify({enabled:false,mode:nextMode}),cache:'no-store'});let result={};try{result=await response.json();}catch(_){}if(!response.ok)throw new Error(result.error||('HTTP '+response.status));window.location.reload();}catch(error){window.alert(error.message||'Could not switch trading mode.');demoModeBtn.disabled=false;realModeBtn.disabled=false;}}demoModeBtn.addEventListener('click',()=>switchTradingMode('paper'));realModeBtn.addEventListener('click',()=>switchTradingMode('live'));modeSwitch.append(demoModeBtn,realModeBtn);headActions.append(modeSwitch);const expand=dashNode('button','zs-expand','⛶ '+dcopy().fullScreen);expand.type='button';expand.title='Open terminal full screen';const refreshResultsBtn=dashNode('button','zs-refresh-results','↻ '+dcopy().refreshResults);refreshResultsBtn.type='button';refreshResultsBtn.title='Synchronize paper positions and refresh P/L';function syncFullscreenButton(){const on=root.classList.contains('zs-fullscreen');document.body.classList.toggle('zs-lock',on);expand.textContent=on?'✕ '+dcopy().exitFullScreen:'⛶ '+dcopy().fullScreen;}
+async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMode==='live')return;if(!authToken()){window.alert(state.lang==='ru'?'Войди через Telegram, чтобы переключить режим.':'Sign in with Telegram to switch modes.');return;}if(nextMode==='live'&&!await showModeConfirm())return;demoModeBtn.disabled=true;realModeBtn.disabled=true;try{const response=await fetch(AUTH_API+'/api/sniper/settings',{method:'POST',headers:{'Authorization':'Bearer '+authToken(),'Content-Type':'application/json'},body:JSON.stringify({enabled:false,mode:nextMode}),cache:'no-store'});let result={};try{result=await response.json();}catch(_){}if(!response.ok)throw new Error(result.error||('HTTP '+response.status));window.location.reload();}catch(error){window.alert(error.message||'Could not switch trading mode.');demoModeBtn.disabled=false;realModeBtn.disabled=false;}}demoModeBtn.addEventListener('click',()=>switchTradingMode('paper'));realModeBtn.addEventListener('click',()=>switchTradingMode('live'));modeSwitch.append(demoModeBtn,realModeBtn);headActions.append(modeSwitch);const expand=dashNode('button','zs-expand','⛶ '+dcopy().fullScreen);expand.type='button';expand.title='Open terminal full screen';const refreshResultsBtn=dashNode('button','zs-refresh-results','↻ '+dcopy().refreshResults);refreshResultsBtn.type='button';refreshResultsBtn.title='Synchronize paper positions and refresh P/L';const refreshStatus=dashNode('span','zs-refresh-status',state.lang==='ru'?'ОЖИДАЕТ ОБНОВЛЕНИЯ':'READY');refreshStatus.setAttribute('role','status');refreshStatus.setAttribute('aria-live','polite');Object.assign(refreshStatus.style,{display:'inline-flex',alignItems:'center',minHeight:'28px',padding:'5px 9px',border:'1px solid #718078',borderRadius:'4px',background:'#18221c',color:'#b8c9b5',font:'800 10px system-ui',letterSpacing:'.04em',whiteSpace:'nowrap'});function setRefreshStatus(kind,message){refreshStatus.textContent=message;refreshStatus.dataset.state=kind;const colors={loading:['#d8bd70','#342d19','#f1d98c'],success:['#70b887','#172c20','#9be0ad'],partial:['#c69c53','#302719','#e9c47c'],error:['#c87575','#321d1d','#efa0a0'],ready:['#718078','#18221c','#b8c9b5']};const c=colors[kind]||colors.ready;refreshStatus.style.borderColor=c[0];refreshStatus.style.background=c[1];refreshStatus.style.color=c[2];}function syncFullscreenButton(){const on=root.classList.contains('zs-fullscreen');document.body.classList.toggle('zs-lock',on);expand.textContent=on?'✕ '+dcopy().exitFullScreen:'⛶ '+dcopy().fullScreen;}
     function enterDashboardFullscreen(){
       // Use the browser content viewport; keep Chrome's browser chrome visible.
       mountDashboardOverlay();
@@ -3438,7 +3438,7 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
       if(root.classList.contains('zs-fullscreen'))exitDashboardFullscreen();
       else enterDashboardFullscreen();
     });
-    headActions.append(refreshResultsBtn,expand);header.append(brand,title,headActions);
+    headActions.append(refreshResultsBtn,refreshStatus,expand);header.append(brand,title,headActions);
     const nav=dashNode('nav','zs-nav');nav.setAttribute('aria-label','Zombie Sniper navigation');
     const tabTargets=['sniper','stats','history','settings','help','wallet','boost','live-positions'];
     function selectTab(tab){
@@ -3565,7 +3565,7 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
     liveSocialsCheck.addEventListener('change',()=>{state.requireSocials=liveSocialsCheck.checked;const feed=document.querySelector('.zs-socials-filter');if(feed)feed.checked=state.requireSocials;renderCandidates();scheduleLiveStrategySave();});
     liveMayhemCheck.addEventListener('change',()=>{state.excludeMayhem=liveMayhemCheck.checked;const feed=document.querySelector('.zs-mayhem-filter');if(feed)feed.checked=state.excludeMayhem;renderCandidates();scheduleLiveStrategySave();});
     const strategySaveStatus=dashNode('small','zs-foot','');strategySaveStatus.id='zs-strategy-save-status';
-    left.append(fieldHost,presetPanel,filterPanel,settingsHint,strategySaveStatus);
+    left.append(fieldHost,presetPanel,filterPanel,strategyPanel,discoverySourcePanel,settingsHint,strategySaveStatus);
     const walletView=dashNode('section','zs-panel zs-wallet-view zs-tab-hidden');walletView.id='zs-wallet-view';
     const livePositionsView=dashNode('section','zs-panel zs-live-positions-view zs-tab-hidden');livePositionsView.id='zs-live-positions-view';livePositionsView.hidden=true;
     const livePositionsHeader=dashNode('div','zs-live-positions-header');
@@ -3736,7 +3736,7 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
     const idleLabel='↻ '+dcopy().refreshResults;
     if(button){
       button.disabled=true;button.setAttribute('aria-busy','true');button.dataset.refreshState='loading';
-      button.textContent='⟳ '+(ru?'ОБНОВЛЯЮ…':'UPDATING…');
+      button.textContent='⟳ '+(ru?'ОБНОВЛЯЮ…':'UPDATING…');setRefreshStatus('loading',ru?'ОБНОВЛЯЮ ДАННЫЕ…':'REFRESHING DATA…');
       button.title=ru?'Обновляю данные открытой вкладки без перезагрузки страницы':'Refreshing the open tab without reloading the page';
       button.style.cursor='wait';button.style.opacity='.72';
     }
@@ -3789,13 +3789,13 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
           :'✓ '+(ru?'ОБНОВЛЕНО':'UPDATED')+' · '+stamp;
         button.title=failed.length
           ?(ru?'Не все источники обновились: ':'Some sources did not refresh: ')+failed.map(x=>x.reason?.message||'error').join('; ')
-          :(ru?'Данные открытой вкладки обновлены без перезагрузки':'Open tab data refreshed without page reload');
+           :(ru?'Данные открытой вкладки обновлены без перезагрузки':'Open tab data refreshed without page reload');setRefreshStatus(failed.length?'partial':'success',failed.length?(ru?'ЧАСТИЧНО · ':'PARTIAL · ')+stamp:(ru?'ОБНОВЛЕНО · ':'UPDATED · ')+stamp);
       }
     }catch(error){
       if(button){
         button.dataset.refreshState='error';
         button.textContent='⚠ '+(ru?'ОШИБКА ОБНОВЛЕНИЯ':'UPDATE FAILED');
-        button.title=(error&&error.message)||'Refresh failed';
+        button.title=(error&&error.message)||'Refresh failed';setRefreshStatus('error',(ru?'ОШИБКА · ':'ERROR · ')+((error&&error.message)||'Refresh failed').slice(0,90));
       }
     }finally{
       state.resultsRefreshing=false;
