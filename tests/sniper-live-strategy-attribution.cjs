@@ -14,4 +14,4 @@ assert.match(source, /Smart Money remains excluded/);
 assert.match(source, /statsPanel\.classList\.toggle\('zs-tab-hidden',tab!=='stats'\)/);
 assert.match(source, /Strategy tiles consume this same ledger snapshot/);
 
-console.log('PASS: strategy counters use attributed Live positions, exclude Smart Money, and performance panel is moved to Stats.');
+console.log('PASS: strategy counters separate full and partial Live attribution, exclude Smart Money, and performance panel is moved to Stats.');
