@@ -3022,6 +3022,112 @@
     }
     if(candidates&&candidates.parentNode)candidates.parentNode.insertBefore(strategyPanel,candidates);
     loadStrategySettings();
+
+    const discoverySourcePanel=make('section','zs-discovery-source-panel');
+    Object.assign(discoverySourcePanel.style,{display:'grid',gap:'8px',margin:'12px 0',padding:'13px 14px',border:'1px solid rgba(145,170,145,.35)',borderRadius:'6px',background:'rgba(12,20,16,.82)'});
+    const discoverySourceHeading=make('strong','',state.lang==='ru'?'LIVE TERMINAL · УПРАВЛЕНИЕ ВЕТКАМИ И ИСТОЧНИКАМИ':'LIVE TERMINAL · BRANCH & SOURCE CONTROLS');
+    Object.assign(discoverySourceHeading.style,{fontSize:'12px',letterSpacing:'.07em',color:'#dce8dc'});
+    const discoverySourceHint=make('small','',state.lang==='ru'?'Переключатели сохраняются на сервере и применяются сборщиками без перезапуска.':'Switches are saved on the server and applied by collectors without a restart.');
+    Object.assign(discoverySourceHint.style,{color:'#9eaaa0',fontSize:'11px',lineHeight:'1.45'});
+    discoverySourcePanel.append(discoverySourceHeading,discoverySourceHint);
+    const discoverySourceDefs=[
+      {branch:'new_launches',label:'NEW LAUNCHES',ru:'НОВЫЕ ЗАПУСКИ'},
+      {branch:'new_launches',source:'pumpdev',label:'PumpDev',ru:'PumpDev'},
+      {branch:'dex_selection',label:'DEX SELECTION',ru:'ОТБОР DEX'},
+      {branch:'dex_selection',source:'dexscreener_active',label:'DexScreener Active',ru:'Активный DexScreener'},
+      {branch:'dex_selection',source:'geckoterminal_new_pools',label:'GeckoTerminal New Pools',ru:'Новые пулы GeckoTerminal'},
+      {branch:'boost_listing',label:'BOOST / LISTING',ru:'БУСТЫ / ЛИСТИНГИ'},
+      {branch:'boost_listing',source:'dex_latest_boost',label:'Latest Boost',ru:'Последние Boost'},
+      {branch:'boost_listing',source:'dex_top_boost',label:'Top Boost',ru:'Топ Boost'},
+      {branch:'boost_listing',source:'dex_latest_ads',label:'Latest Ads',ru:'Последние Ads'},
+      {branch:'telegram_social',label:'TELEGRAM / SOCIAL',ru:'TELEGRAM / СОЦСЕТИ'},
+      {branch:'telegram_social',source:'telegram_public',label:'Public Telegram',ru:'Публичные Telegram-каналы'},
+      {branch:'telegram_social',source:'telegram_channel:solanatokensnew',label:'@solanatokensnew',ru:'@solanatokensnew'},
+      {branch:'telegram_social',source:'telegram_channel:pumpfunnewpools',label:'@pumpfunnewpools',ru:'@pumpfunnewpools'},
+      {branch:'telegram_social',source:'telegram_channel:solanadexscreeneralerts',label:'@solanadexscreeneralerts',ru:'@solanadexscreeneralerts'},
+      {branch:'telegram_social',source:'telegram_channel:solana_whales_tracker',label:'@solana_whales_tracker',ru:'@solana_whales_tracker'},
+      {branch:'telegram_social',source:'gmgn_telegram',label:'GMGN Telegram',ru:'GMGN Telegram'}
+    ];
+    let discoverySourceState={};let discoverySourceSaving=false;
+    const discoverySourceButtons=[];
+    function discoverySourceValue(def){
+      const branch=discoverySourceState[def.branch]||{};
+      if(!def.source)return branch.enabled!==false;
+      const sources=branch.sources||{};
+      if(def.source.startsWith('telegram_channel:')){
+        const channel=def.source.slice('telegram_channel:'.length);
+        return (sources.telegram_channels||{})[channel]!==false;
+      }
+      return sources[def.source]!==false;
+    }
+    function paintDiscoverySourceControls(){
+      discoverySourceButtons.forEach(({def,button})=>{
+        const enabled=discoverySourceValue(def);
+        button.textContent=(state.lang==='ru'?(enabled?'ВКЛ':'ВЫКЛ'):(enabled?'ON':'OFF'));
+        button.setAttribute('aria-pressed',String(enabled));
+        button.style.borderColor=enabled?'#8eae80':'#a66d6d';
+        button.style.background=enabled?'#263d2d':'#3b2424';
+        button.disabled=discoverySourceSaving;
+      });
+    }
+    async function saveDiscoverySource(def){
+      if(discoverySourceSaving||typeof discoverySourceValue(def)!=='boolean')return;
+      discoverySourceSaving=true;paintDiscoverySourceControls();
+      discoverySourceHint.textContent=state.lang==='ru'?'СОХРАНЕНИЕ НА СЕРВЕРЕ…':'SAVING TO SERVER…';
+      try{
+        const body={branch:def.branch,enabled:!discoverySourceValue(def)};
+        if(def.source){
+          body.source=def.source.startsWith('telegram_channel:')?'telegram_channel:'+def.source.slice('telegram_channel:'.length):def.source;
+        }
+        const response=await fetch(AUTH_API+'/api/sniper/discovery-sources',{
+          method:'POST',
+          headers:{'Authorization':'Bearer '+authToken(),'Content-Type':'application/json'},
+          body:JSON.stringify(body),cache:'no-store'
+        });
+        const data=await response.json().catch(()=>({}));
+        if(!response.ok||data.ok!==true)throw new Error(data.error||'Save failed');
+        discoverySourceState=data.branches||discoverySourceState;
+        discoverySourceHint.textContent=state.lang==='ru'?'СОХРАНЕНО · СБОРЩИКИ ПОЛУЧАТ НАСТРОЙКИ':'SAVED · COLLECTORS WILL PICK UP THE CHANGE';
+      }catch(error){
+        discoverySourceHint.textContent=(state.lang==='ru'?'ОШИБКА СОХРАНЕНИЯ: ':'SAVE FAILED: ')+(error.message||'');
+        await loadDiscoverySourceSettings();
+      }finally{
+        discoverySourceSaving=false;paintDiscoverySourceControls();
+      }
+    }
+    discoverySourceDefs.forEach(def=>{
+      const row=make('div','zs-discovery-source-row');
+      Object.assign(row.style,{display:'flex',alignItems:'center',justifyContent:'space-between',gap:'12px',padding:def.source?'6px 0 6px 12px':'9px 0 5px',borderTop:'1px solid rgba(145,170,145,.16)'});
+      const label=make('strong','',state.lang==='ru'?def.ru:def.label);
+      Object.assign(label.style,{fontSize:def.source?'10px':'11px',letterSpacing:def.source?'.02em':'.06em',color:def.source?'#b9c5ba':'#e0e9df',fontWeight:def.source?'600':'800'});
+      const button=make('button','zs-mode-btn',state.lang==='ru'?'ЗАГРУЗКА…':'LOADING…');
+      button.type='button';button.disabled=true;button.setAttribute('aria-label',(state.lang==='ru'?def.ru:def.label)+' toggle');
+      button.addEventListener('click',()=>saveDiscoverySource(def));
+      row.append(label,button);discoverySourcePanel.append(row);
+      discoverySourceButtons.push({def,button});
+    });
+    async function loadDiscoverySourceSettings(){
+      if(!authToken()){
+        discoverySourceHint.textContent=state.lang==='ru'?'ВОЙДИТЕ ЧЕРЕЗ TELEGRAM · ТРЕБУЕТСЯ ДОСТУП АДМИНИСТРАТОРА':'SIGN IN WITH TELEGRAM · ADMIN ACCESS REQUIRED';
+        discoverySourceButtons.forEach(({button})=>{button.disabled=true;button.textContent='LOCKED';});
+        return;
+      }
+      try{
+        const response=await fetch(AUTH_API+'/api/sniper/discovery-sources',{headers:{'Authorization':'Bearer '+authToken()},cache:'no-store'});
+        const data=await response.json().catch(()=>({}));
+        if(response.status===403){discoverySourcePanel.remove();return;}
+        if(!response.ok||data.ok!==true)throw new Error(data.error||'Settings unavailable');
+        discoverySourceState=data.branches||{};
+        discoverySourceHint.textContent=state.lang==='ru'?'Настройки загружены из базы данных.':'Settings loaded from the database.';
+        paintDiscoverySourceControls();
+      }catch(error){
+        discoverySourceHint.textContent=(state.lang==='ru'?'НАСТРОЙКИ НЕДОСТУПНЫ: ':'SETTINGS UNAVAILABLE: ')+(error.message||'');
+        discoverySourceButtons.forEach(({button})=>{button.disabled=true;button.textContent='UNAVAILABLE';});
+      }
+    }
+    if(strategyPanel.parentNode)strategyPanel.parentNode.insertBefore(discoverySourcePanel,strategyPanel.nextSibling);
+    loadDiscoverySourceSettings();
+
     const style=dashNode('style','');style.textContent=`.sniper-demo{position:relative;overflow:hidden;border:1px solid #68736d!important;border-radius:8px!important;padding:clamp(12px,1.5vw,20px)!important;background:linear-gradient(145deg,#171c1b,#0b1010 58%,#151a18)!important;box-shadow:0 12px 40px #0008,inset 0 0 0 1px #ffffff08!important;color:#e5e9e4;font-family:Inter,system-ui,sans-serif}
     .zs-head{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:38px;padding:0 0 8px;border-bottom:1px solid #65706855}.zs-brand{font:900 clamp(17px,2vw,25px)/1 system-ui;color:#c3d0c2;letter-spacing:.08em}.zs-title{font:800 clamp(19px,2.5vw,30px)/1 system-ui;color:#e8ece8;letter-spacing:.07em}.zs-demo{border:1px solid #78857b;border-radius:3px;padding:6px 10px;color:#d0d8d0;font:700 10px system-ui;letter-spacing:.08em;background:#202724}
     .zs-head-actions{display:flex;align-items:center;gap:8px}.zs-mode-switch{display:flex;align-items:center;gap:4px;padding:3px;border:1px solid #536257;border-radius:4px;background:#101713}.zs-mode-btn{border:1px solid #68786b;border-radius:3px;padding:7px 10px;background:#252e29;color:#c5cec5;font:800 10px system-ui;letter-spacing:.06em;white-space:nowrap;cursor:pointer}.zs-mode-btn.is-active{background:#35513d;border-color:#a6c39b;color:#efffea;box-shadow:inset 0 0 0 1px #8eae80}.zs-mode-btn.is-locked,.zs-mode-btn:disabled{background:#171c19;border-color:#424b45;color:#778078;cursor:not-allowed;opacity:.72}.zs-expand{border:1px solid #718078;border-radius:3px;background:#29312d;color:#eef1ec;padding:8px 12px;font:700 11px system-ui;cursor:pointer}.zs-expand:hover{background:#39443d}
