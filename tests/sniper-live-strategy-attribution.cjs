@@ -12,16 +12,12 @@ assert.match(source, /SOURCE ATTRIBUTION NOT AVAILABLE/);
 assert.match(source, /These legacy positions do not contain persisted source attribution/);
 assert.ok(source.includes('#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-stats-extra{display:block!important}'));
 assert.match(source, /attribution\.execution_route/);
-assert.match(source, /if\(sourceStatus==='attributed_partial'\)partialCounts\[strategy\]\+\+/);
-assert.match(source, /DETAILS PARTIAL/);
 assert.match(source, /counts\[strategy\]\+\+;/);
 assert.match(source, /counts\[strategy\]\+\+/);
-assert.match(source, /if\(sourceStatus==='attributed_partial'\)partialCounts\[strategy\]\+\+/);
 assert.match(source, /Object\.entries\(counts\)/);
 assert.match(source, /Smart Money remains excluded/);
 assert.match(source, /'UNKNOWN':0/);
 assert.match(source, /if\(!strategy\)strategy='UNKNOWN'/);
-assert.match(source, /partialCounts=\{'NEW LAUNCHES':0,'DEX SELECTION':0,'BOOST \/ LISTING':0,'TELEGRAM \/ SOCIAL':0,'UNKNOWN':0\}/);
 assert.match(source, /statsPanel\.classList\.toggle\('zs-tab-hidden',tab!=='stats'\)/);
 assert.match(source, /Strategy tiles consume this same ledger snapshot/);
 
@@ -33,4 +29,7 @@ assert.ok(routePriority.indexOf("route==='boost_listing'") < routePriority.index
 assert.match(routePriority, /route==='jupiter'[\s\S]*?strategy='DEX SELECTION'/);
 assert.match(routePriority, /route==='boost_listing'[\s\S]*?strategy='BOOST \/ LISTING'/);
 
-console.log('PASS: strategy counters include known partial Live lanes with a detail warning, show unclassified deals as UNKNOWN, exclude Smart Money, and performance panel is moved to Stats.');
+assert.doesNotMatch(source, /DETAILS PARTIAL|partialCounts/);
+assert.doesNotMatch(source, /zs-wallet-usdc-section|usdcSection|usdcValue|usdcNote/);
+assert.match(source, /PARKED NON-SOL ASSETS/);
+console.log('PASS: Live strategy counters are single totals without duplicate partial labels; USDC is shown only in the parked non-SOL asset list; Smart Money remains excluded.');
