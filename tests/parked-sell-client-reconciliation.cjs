@@ -39,7 +39,7 @@ assert.ok(!section.includes("zs-wallet-usdc-section"));
 assert.ok(!source.includes("balanceData.usdcBalance||null"));
 assert.ok(section.includes("PARKED NON-SOL ASSETS"));
 const quoteRender=section.slice(section.indexOf('function renderQuoteAssets('),section.indexOf('const renderTokenBalances='));
-assert.ok(quoteRender.includes('Received from sales'));
+assert.ok(quoteRender.includes('Total received from sales'));
 assert.ok(quoteRender.includes('Current balance'));
 assert.ok(!quoteRender.includes('runParkedAction('));
 assert.ok(!quoteRender.includes('apiAction('));
