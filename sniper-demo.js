@@ -848,7 +848,7 @@
         const usdcReceipt=receipts.find(q=>q?.mint===USDC_MINT);
         if(usdcReceipt&&available)usdcNote.textContent=tr('Получено от продаж: ','Received from sales: ')+quoteReceiptAmount(usdcReceipt)+' USDC · '+tr('Текущий остаток указан выше; не включён в SOL P/L.','Current balance above; excluded from SOL P/L.');
         const others=receipts.filter(q=>q&&q.mint&&q.mint!==USDC_MINT);
-        quoteSection.replaceChildren();quoteSection.hidden=!others.length;
+        quoteSection.replaceChildren();quoteSection.hidden=true;
         if(!others.length)return;
         quoteSection.append(dashNode('h4','zs-wallet-usdc-title',tr('ПОЛУЧЕННЫЕ НЕ-SOL АКТИВЫ','NON-SOL SALE RECEIPTS')));
         for(const q of others){
@@ -901,8 +901,12 @@
         }
         const present=latestParkedPositions.filter(p=>p.confirmedTokenBalance).length;
         const pending=latestParkedPositions.filter(p=>pendingFor(p)||receipts.items.get(String(p.position_id))?.status==='pending').length;
-        tokenCount.textContent=String(latestParkedPositions.length);
-        summary.textContent=present+' '+tr('с балансом','with balance')+' · '+pending+' '+tr('ждут сверки','pending')+' · '+(latestParkedPositions.length-present)+' '+tr('без подтверждённого остатка','without confirmed balance');
+        const parkedMints=new Set(latestParkedPositions.map(p=>String(p.mint)));
+        const nonSolReceiptAssets=(Array.isArray(state.liveDashboard?.quoteReceipts)?state.liveDashboard.quoteReceipts:[])
+          .filter(q=>q&&typeof q.mint==='string'&&q.mint&&q.mint!=='So11111111111111111111111111111111111111112'&&!parkedMints.has(q.mint))
+          .filter((q,i,all)=>all.findIndex(x=>x&&x.mint===q.mint)===i);
+        tokenCount.textContent=String(latestParkedPositions.length+nonSolReceiptAssets.length);
+        summary.textContent=present+' '+tr('с балансом','with balance')+' · '+pending+' '+tr('ждут сверки','pending')+' · '+(latestParkedPositions.length-present)+' '+tr('без подтверждённого остатка','without confirmed balance')+' · '+nonSolReceiptAssets.length+' '+tr('не-SOL активов','non-SOL assets');
         if(!parkedPreviewReady)summary.textContent+=' · '+tr('Сервер новой проверки ещё недоступен','New preview API not available yet');
         sellAllParked.disabled=parkedBusy||!parkedPreviewReady||!latestParkedPositions.some(p=>p.confirmedTokenBalance&&!pendingFor(p)&&receipts.items.get(String(p.position_id))?.status!=='pending');
         if(!latestParkedPositions.length)tokenList.append(dashNode('small','zs-wallet-token-empty',tr('Припаркованных позиций нет.','No parked positions.')));
@@ -944,6 +948,24 @@
           if(local){const info=dashNode('div','zs-park-inline-result is-'+local.status);info.append(dashNode('strong','',actionNames[local.action]+' · '+(receiptLabels[local.status]||local.status)),dashNode('small','',local.message||''));if(local.detail){const detail=dashNode('details','zs-park-technical');detail.append(dashNode('summary','',tr('Технические детали','Technical details')),dashNode('code','',local.detail));info.append(detail);}addLinks(info,local.signatures);note.append(info);}
           if(local?.status==='pending'&&!lock)note.append(dashNode('small','zs-park-muted',tr('Ответ операции неизвестен. Сверь сеть и историю перед новой попыткой.','Operation outcome unknown. Check chain and history before another attempt.')));
           row.append(head,mintLine,values,note,actions);tokenList.append(row);
+        });
+        nonSolReceiptAssets.forEach(q=>{
+          const mint=String(q.mint),walletAsset=byMint.get(mint)||null;
+          const card=dashNode('article','zs-wallet-token-row zs-park-card zs-park-quote-asset');
+          const head=dashNode('div','zs-park-card-head');
+          const name=dashNode('strong','',quoteReceiptName(mint));name.title=mint;
+          head.append(name,dashNode('span','zs-park-badge is-ready',tr('NON-SOL · ПРИПАРКОВАН','NON-SOL · PARKED')));
+          const mintLine=dashNode('div','zs-park-mintline');
+          const mintNode=dashNode('code','zs-wallet-token-mint',mint.slice(0,9)+'…'+mint.slice(-7));mintNode.title=mint;
+          const copyMint=dashNode('button','zs-wallet-token-copy',tr('Копировать','Copy'));copyMint.type='button';
+          copyMint.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(mint);copyMint.textContent=tr('Скопировано','Copied');}catch(_){copyMint.textContent=walletText('failed');}});
+          const tokenLink=dashNode('a','zs-park-link','Solscan ↗');tokenLink.href='https://solscan.io/token/'+encodeURIComponent(mint);tokenLink.target='_blank';tokenLink.rel='noopener noreferrer';
+          mintLine.append(mintNode,copyMint,tokenLink);
+          const values=dashNode('div','zs-park-values');
+          const current=walletAsset?String(walletAsset.amount):Array.isArray(tokens)?'0':'—';
+          [[tr('Текущий остаток','Current balance'),current],[tr('Получено от продаж','Received from sales'),quoteReceiptAmount(q)],[tr('Decimals','Decimals'),String(q.decimals??'—')]].forEach(([label,value])=>{const v=dashNode('div','');v.append(dashNode('small','',label),dashNode('strong','',value));values.append(v);});
+          const note=dashNode('small','zs-park-muted',tr('Non-SOL поступление. Отображается как отдельный актив; не входит в SOL P/L и не запускает автоматические SELL/BURN.','Non-SOL receipt. Tracked as a separate asset; excluded from SOL P/L and does not trigger automatic SELL/BURN.'));
+          card.append(head,mintLine,values,note);tokenList.append(card);
         });
         renderReceipts();
       };
