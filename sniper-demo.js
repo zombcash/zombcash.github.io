@@ -3726,7 +3726,9 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
     window.__zombcashSetLivePositionsTab(state.tradingMode==='live');
   }
 
-  function setRefreshStatus(kind,message){const el=$('zs-refresh-status');if(!el)return;el.textContent=message;el.dataset.state=kind;const colors={loading:['#d8bd70','#342d19','#f1d98c'],success:['#70b887','#172c20','#9be0ad'],partial:['#c69c53','#302719','#e9c47c'],error:['#c87575','#321d1d','#efa0a0'],ready:['#718078','#18221c','#b8c9b5']};const c=colors[kind]||colors.ready;el.style.borderColor=c[0];el.style.background=c[1];el.style.color=c[2];}\n\n  async function refreshResultsNow(){
+  function setRefreshStatus(kind,message){const el=$('zs-refresh-status');if(!el)return;el.textContent=message;el.dataset.state=kind;const colors={loading:['#d8bd70','#342d19','#f1d98c'],success:['#70b887','#172c20','#9be0ad'],partial:['#c69c53','#302719','#e9c47c'],error:['#c87575','#321d1d','#efa0a0'],ready:['#718078','#18221c','#b8c9b5']};const c=colors[kind]||colors.ready;el.style.borderColor=c[0];el.style.background=c[1];el.style.color=c[2];}
+
+  async function refreshResultsNow(){
     // One in-flight refresh at a time; repeated clicks are ignored until all
     // requested sources finish and the currently open tab has been repainted.
     if(state.resultsRefreshing)return;
