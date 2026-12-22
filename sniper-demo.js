@@ -1505,8 +1505,8 @@
       // These tiles report attributed Live positions from the already-loaded
       // authoritative dashboard snapshot. They do not count discovery candidates
       // and issue no additional Supabase/API request.
-      const counts={'NEW LAUNCHES':0,'DEX SELECTION':0,'TELEGRAM / SOCIAL':0,'UNKNOWN':0};
-      const partialCounts={'NEW LAUNCHES':0,'DEX SELECTION':0,'TELEGRAM / SOCIAL':0,'UNKNOWN':0};
+      const counts={'NEW LAUNCHES':0,'DEX SELECTION':0,'BOOST / LISTING':0,'TELEGRAM / SOCIAL':0,'UNKNOWN':0};
+      const partialCounts={'NEW LAUNCHES':0,'DEX SELECTION':0,'BOOST / LISTING':0,'TELEGRAM / SOCIAL':0,'UNKNOWN':0};
       const positions=Array.isArray(state.liveDashboard?.positions)?state.liveDashboard.positions:[];
       positions.forEach(position=>{
         const attribution=position&&(
@@ -1530,8 +1530,10 @@
         // and must not override the lane that actually produced the candidate.
         if(route==='pump'){
           strategy='NEW LAUNCHES';
-        }else if(route==='jupiter'||route==='boost_listing'){
+        }else if(route==='jupiter'){
           strategy='DEX SELECTION';
+        }else if(route==='boost_listing'){
+          strategy='BOOST / LISTING';
         }else if(/telegram|social|twitter|discord|gmgn/.test(labels)){
           strategy='TELEGRAM / SOCIAL';
         }else if(/dex|boost|listing/.test(labels)){
@@ -1548,7 +1550,7 @@
         }
       });
       const table=make('div','zs-live-source-counts');
-      Object.assign(table.style,{display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:'8px',width:'100%',alignItems:'stretch',overflow:'hidden'});
+      Object.assign(table.style,{display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',gap:'8px',width:'100%',alignItems:'stretch',overflow:'hidden'});
       Object.entries(counts).forEach(([name,count])=>{
         const cell=make('div','');
         Object.assign(cell.style,{display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:'7px',minWidth:'0',padding:'12px 4px',borderRight:'1px solid rgba(140,160,145,.18)'});
