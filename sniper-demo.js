@@ -2042,6 +2042,7 @@
       state.liveDashboardError=null;
       if(!changed){updateLiveLedgerIndicator();return true;}
       state.liveDashboard=snapshot;
+      // Strategy tiles consume this same ledger snapshot; no candidate-list request or separate statistics query is needed for their counts.
       // Repaint only when the server snapshot actually changes.
       if(activeLiveTab()==='sniper')renderCandidates();
       renderLiveDashboardViews();updateLiveLedgerIndicator();
@@ -3880,12 +3881,16 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
     updateRuntimeIndicator();window.setInterval(updateRuntimeIndicator,1000);
     state.timer=window.setInterval(()=>{checkAccountChange();if((state.tradingMode==='live'?state.liveEnabled:terminal.auto)&&!document.hidden)refreshFeed();},15000);
     // Live dashboard: SSE first, REST fallback every 3 seconds only while SSE is down.
+    let lastPaperRefreshAt=0;
     state.positionTimer=window.setInterval(()=>{
       if(document.hidden)return;
       if(state.tradingMode==='live'){
         startLiveDashboardStream();
         if(!liveDashboardStreamConnected)loadLiveDashboard();
-      }else if(terminal.auto)refreshResultsNow();
+      }else if(terminal.auto&&Date.now()-lastPaperRefreshAt>=15000){
+        lastPaperRefreshAt=Date.now();
+        refreshResultsNow();
+      }
     },3000);
     document.addEventListener('visibilitychange',()=>{
       if((state.tradingMode==='live'?state.liveEnabled:terminal.auto)&&!document.hidden){
