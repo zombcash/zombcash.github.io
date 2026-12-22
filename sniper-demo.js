@@ -909,7 +909,7 @@
         summary.textContent=present+' '+tr('с балансом','with balance')+' · '+pending+' '+tr('ждут сверки','pending')+' · '+(latestParkedPositions.length-present)+' '+tr('без подтверждённого остатка','without confirmed balance')+' · '+nonSolReceiptAssets.length+' '+tr('не-SOL активов','non-SOL assets');
         if(!parkedPreviewReady)summary.textContent+=' · '+tr('Сервер новой проверки ещё недоступен','New preview API not available yet');
         sellAllParked.disabled=parkedBusy||!parkedPreviewReady||!latestParkedPositions.some(p=>p.confirmedTokenBalance&&!pendingFor(p)&&receipts.items.get(String(p.position_id))?.status!=='pending');
-        if(!latestParkedPositions.length)tokenList.append(dashNode('small','zs-wallet-token-empty',tr('Припаркованных позиций нет.','No parked positions.')));
+        if(!latestParkedPositions.length&&!nonSolReceiptAssets.length)tokenList.append(dashNode('small','zs-wallet-token-empty',tr('Припаркованных позиций нет.','No parked positions.')));
         latestParkedPositions.forEach(p=>{
           const item=p.confirmedTokenBalance,mint=String(p.mint),lock=pendingFor(p);
           const local=receipts.items.get(String(p.position_id));
