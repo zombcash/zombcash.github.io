@@ -2031,6 +2031,9 @@
       };
       state.liveDashboard=snapshot;
       state.liveDashboardError=null;state.liveDashboardReceivedAt=Date.now();
+      // Strategy tiles consume this same ledger snapshot; no candidate-list
+      // request or separate statistics query is needed for their counts.
+      if(activeLiveTab()==='sniper')renderCandidates();
       // Only the current tab needs DOM updates. The complete ledger stays in memory.
       renderLiveDashboardViews();updateLiveLedgerIndicator();
       if(activeLiveTab()==='wallet'&&typeof state.renderWalletQuoteReceipts==='function')state.renderWalletQuoteReceipts();
