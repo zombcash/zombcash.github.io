@@ -43,7 +43,7 @@ assert.ok(quoteRender.includes('Total received from sales'));
 assert.ok(quoteRender.includes('Current balance'));
 assert.ok(!quoteRender.includes('runParkedAction('));
 assert.ok(!quoteRender.includes('apiAction('));
-assert.ok(section.includes("USDC_MINT"));
+assert.ok(source.includes("USDC_MINT"));
 assert.ok(source.includes("balanceData.activeParkedSellRequests"));
 console.log('Parked receipt recovery and explicit uncertain-burn acknowledgement: PASS');
 
