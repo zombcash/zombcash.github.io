@@ -13,7 +13,10 @@ assert.match(source, /sourceStatus==='attributed'/);
 assert.match(source, /counts\['NEW LAUNCHES'\]\+\+/);
 assert.match(source, /counts\['DEX SELECTION'\]\+\+/);
 assert.match(source, /counts\['TELEGRAM \/ SOCIAL'\]\+\+/);
-assert.match(source, /Smart Money remains excluded/);\nassert.match(source, /'UNKNOWN':0/);\nassert.match(source, /if\(!strategy\)strategy='UNKNOWN'/);\nassert.match(source, /partialCounts\['UNKNOWN'\]/);
+assert.match(source, /Smart Money remains excluded/);
+assert.match(source, /'UNKNOWN':0/);
+assert.match(source, /if\(!strategy\)strategy='UNKNOWN'/);
+assert.match(source, /partialCounts\['UNKNOWN'\]/);
 assert.match(source, /statsPanel\.classList\.toggle\('zs-tab-hidden',tab!=='stats'\)/);
 assert.match(source, /Strategy tiles consume this same ledger snapshot/);
 
