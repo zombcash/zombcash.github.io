@@ -554,7 +554,7 @@
           if(!response.ok||result.ok===false&&!['unknown','failed'].includes(result.status)){
             throw new Error(result.error||('Status check failed (HTTP '+response.status+')'));
           }
-          const signature=result.signature?'\nSignature: '+result.signature:'';
+          const signature=result.signature?'\\nSignature: '+result.signature:'';
           const message=result.status==='idle'
             ?(state.lang==='ru'?'НЕТ НЕЗАВЕРШЁННОГО ВЫВОДА':'NO PENDING WITHDRAWAL')
             :result.status==='confirmed'
