@@ -13,7 +13,7 @@ assert.match(source, /sourceStatus==='attributed'/);
 assert.match(source, /counts\['NEW LAUNCHES'\]\+\+/);
 assert.match(source, /counts\['DEX SELECTION'\]\+\+/);
 assert.match(source, /counts\['TELEGRAM \/ SOCIAL'\]\+\+/);
-assert.match(source, /Smart Money remains excluded/);
+assert.match(source, /Smart Money remains excluded/);\nassert.match(source, /'UNKNOWN':0/);\nassert.match(source, /if\(!strategy\)strategy='UNKNOWN'/);\nassert.match(source, /partialCounts\['UNKNOWN'\]/);
 assert.match(source, /statsPanel\.classList\.toggle\('zs-tab-hidden',tab!=='stats'\)/);
 assert.match(source, /Strategy tiles consume this same ledger snapshot/);
 
@@ -24,4 +24,4 @@ assert.ok(routePriority.indexOf("route==='jupiter'||route==='boost_listing'") < 
 assert.match(routePriority, /route==='pump'[\\s\\S]*?strategy='NEW LAUNCHES'/);
 assert.match(routePriority, /route==='jupiter'\\|\\|route==='boost_listing'[\\s\\S]*?strategy='DEX SELECTION'/);
 
-console.log('PASS: strategy counters separate full and partial Live attribution, exclude Smart Money, and performance panel is moved to Stats.');
+console.log('PASS: strategy counters separate full and partial Live attribution, show unclassified deals as UNKNOWN, exclude Smart Money, and performance panel is moved to Stats.');
