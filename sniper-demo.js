@@ -1403,14 +1403,14 @@
   }
 
   async function syncFromServer(){
-    const token=authToken(),accountId=telegramId(),revision=state.historyRevision;if(!token||!accountId){updateSyncStatus('loginToSync');refreshWalletInfo();return;}
+    const token=authToken(),accountId=telegramId(),revision=state.historyRevision;if(!token||!accountId){updateSyncStatus('loginToSync');refreshWalletInfo();return false;}
     try{
       const response=await fetch(AUTH_API+'/api/sniper/paper',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
-      if(revision!==state.historyRevision||telegramId()!==accountId||authToken()!==token)return;
-      if(response.status===401){updateSyncStatus('loginAgain');return;}
-      if(!response.ok){updateSyncStatus('syncError');return;}
+      if(revision!==state.historyRevision||telegramId()!==accountId||authToken()!==token)return false;
+      if(response.status===401){updateSyncStatus('loginAgain');return false;}
+      if(!response.ok){updateSyncStatus('syncError');return false;}
       const data=await response.json();
-      if(revision!==state.historyRevision||telegramId()!==accountId||authToken()!==token)return;
+      if(revision!==state.historyRevision||telegramId()!==accountId||authToken()!==token)return false;
       // The authenticated server list is authoritative. Never re-upload local-only
       // rows here: they may have been deliberately deleted by the Clear History action.
       const remote=Array.isArray(data.positions)?data.positions.map(mapServerPosition):[];
@@ -1418,7 +1418,8 @@
       saveStore();renderPositions();
       updateSyncStatus('synced');
       refreshWalletInfo();
-    }catch(_){if(telegramId()===accountId&&authToken()===token)updateSyncStatus('syncError');}
+      return true;
+    }catch(_){if(telegramId()===accountId&&authToken()===token)updateSyncStatus('syncError');return false;}
   }
   function checkAccountChange(){
     const next=storageKey();
