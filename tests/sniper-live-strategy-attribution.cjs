@@ -16,7 +16,7 @@ assert.match(source, /Object\.entries\(counts\)/);
 assert.match(source, /Smart Money remains excluded/);
 assert.match(source, /'UNKNOWN':0/);
 assert.match(source, /if\(!strategy\)strategy='UNKNOWN'/);
-assert.match(source, /partialCounts\['NEW LAUNCHES','DEX SELECTION','TELEGRAM \/ SOCIAL','UNKNOWN'\]/);
+assert.match(source, /partialCounts=\{'NEW LAUNCHES':0,'DEX SELECTION':0,'TELEGRAM \/ SOCIAL':0,'UNKNOWN':0\}/);
 assert.match(source, /statsPanel\.classList\.toggle\('zs-tab-hidden',tab!=='stats'\)/);
 assert.match(source, /Strategy tiles consume this same ledger snapshot/);
 
