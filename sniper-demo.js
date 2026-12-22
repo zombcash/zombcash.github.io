@@ -1681,6 +1681,32 @@
   function hasConfirmedWalletCash(position){
     return position&&position.walletCashReconciled===true&&position.walletPnlSol!=null&&Number.isFinite(Number(position.walletPnlSol));
   }
+  function appendQuoteAssetDetails(parent, assets, pending){
+    const rows=Array.isArray(assets)?assets.filter(asset=>asset&&typeof asset==='object'):[];
+    if(!rows.length&&!pending)return;
+    const ru=state.lang==='ru';
+    const section=make('div','zs-position-quote-assets');
+    section.append(make('strong','zs-position-quote-heading',ru?'АКТИВЫ КОТИРОВКИ':'QUOTE ASSETS'));
+    rows.forEach(asset=>{
+      const symbol=String(asset.symbol||'UNKNOWN').trim()||'UNKNOWN';
+      const mint=String(asset.mint||'');
+      const amount=asset.amount==null?'—':String(asset.amount);
+      const decimals=asset.decimals==null?'—':String(asset.decimals);
+      const line=make('div','zs-position-quote-asset');
+      line.append(make('span','zs-position-quote-symbol',symbol));
+      line.append(make('span','zs-position-quote-amount',amount+' · '+(ru?'десятичных знаков: ':'decimals: ')+decimals));
+      if(mint){
+        const address=make('code','zs-position-quote-mint',mint);
+        address.title=mint;
+        line.append(address);
+      }
+      section.append(line);
+    });
+    if(pending){
+      section.append(make('small','zs-position-quote-pending',ru?'ОЦЕНКА В SOL ОЖИДАЕТ':'SOL VALUATION PENDING'));
+    }
+    parent.append(section);
+  }
   function livePositionHistory(mode, host){
     const data=state.liveDashboard||{};
     const historyMode=mode==='history';
@@ -1751,7 +1777,7 @@
         host.append(row);
       });
     }
-    if(!visible.length&&!unmatched.length&&!failedOrders.length){
+    if(!visible.length&&!unmatched.length&&!failedOrders.length&&(!historyMode||!fills.length)){
       host.append(make('p','sniper-muted',historyMode
         ?(state.lang==='ru'?'Закрытых Live-позиций пока нет.':'No closed Live positions yet.')
         :(state.lang==='ru'?'Открытых Live-позиций пока нет.':'No open Live positions yet.')));
@@ -1834,6 +1860,7 @@
       const address=make('code','zs-position-address',mint?mint.slice(0,8)+'…'+mint.slice(-7):'—');
       address.title=mint;
       contract.append(address);
+      appendQuoteAssetDetails(contract,p.quoteAssets,p.quoteValuationPending===true);
       const copyBtn=make('button','zs-copy-address',walletText('copy'));
       copyBtn.type='button';copyBtn.disabled=!mint;
       copyBtn.addEventListener('click',async()=>{
@@ -1906,6 +1933,38 @@
       }else row.append(head,detail,contract);
       host.append(row);
     });
+    if(historyMode&&fills.length){
+      const section=make('section','zs-live-fill-history');
+      section.append(make('h3','zs-position-section-title',(state.lang==='ru'?'ИСТОРИЯ ИСПОЛНЕНИЙ':'FILL HISTORY')+' · '+fills.length));
+      fills.forEach(fill=>{
+        const item=make('article','zs-position-card zs-live-fill-row');
+        const side=String(fill.side||'').toUpperCase()||'FILL';
+        const title=String(fill.tokenSymbol||fill.symbol||fill.mint||'TOKEN');
+        const top=make('div','zs-position-topline');
+        top.append(make('strong','zs-position-symbol',title),make('strong','zs-position-fill-side',side));
+        item.append(top);
+        const tokenAmount=fill.tokenAmount==null?'—':String(fill.tokenAmount);
+        item.append(make('small','zs-position-reason',(state.lang==='ru'?'Количество токена: ':'Token amount: ')+tokenAmount));
+        if(fill.quoteMint){
+          appendQuoteAssetDetails(item,[{
+            symbol:fill.quoteSymbol||'UNKNOWN',
+            mint:fill.quoteMint,
+            amount:fill.quoteAmount,
+            decimals:fill.quoteDecimals
+          }],false);
+          item.append(make('small','zs-position-quote-pending',state.lang==='ru'?'ОЦЕНКА В SOL ОЖИДАЕТ':'SOL VALUATION PENDING'));
+        }else if(fill.solAmount!=null){
+          item.append(make('small','zs-position-reason',(state.lang==='ru'?'Получено/списано: ':'SOL amount: ')+String(fill.solAmount)+' SOL'));
+        }
+        if(fill.signature){
+          const tx=make('a','sniper-link','SOLSCAN ↗');
+          tx.href='https://solscan.io/tx/'+encodeURIComponent(String(fill.signature));
+          tx.target='_blank';tx.rel='noopener noreferrer';item.append(tx);
+        }
+        section.append(item);
+      });
+      host.append(section);
+    }
     if(historyMode&&visible.length>limit){
       const more=make('button','zs-live-history-more',state.lang==='ru'?'ПОКАЗАТЬ ЕЩЁ 30':'SHOW 30 MORE');more.type='button';
       more.addEventListener('click',()=>{state.liveHistoryLimit=limit+30;renderPositions('history');});host.append(more);
