@@ -2114,13 +2114,16 @@
             let readTimer;
             const part=await Promise.race([
               reader.read(),
-              new Promise((_,reject)=>{readTimer=window.setTimeout(()=>{reader.cancel().catch(()=>{});reject(new Error('Live event stream heartbeat timeout'));},15000);})
+              new Promise((_,reject)=>{readTimer=window.setTimeout(()=>{reader.cancel().catch(()=>{});reject(new Error('Live event stream heartbeat timeout'));},22000);})
             ]).finally(()=>window.clearTimeout(readTimer));
             if(part.done)break;
             buffer+=decoder.decode(part.value,{stream:true});
             const frames=buffer.split(/\r?\n\r?\n/);
             buffer=frames.pop()||'';
-            for(const frame of frames){
+            for(const rawFrame of frames){
+              // The API currently escapes event delimiters in snapshot/degraded payloads.
+              // Normalize those frames while retaining standard SSE framing support.
+              const frame=rawFrame.includes('\\\\n')?rawFrame.replace(/\\\\n/g,'\n'):rawFrame;
               if(frame.startsWith('event: snapshot')){
                 const payload=frame.split(/\r?\n/).filter(line=>line.startsWith('data: ')).map(line=>line.slice(6)).join('\n');
                 try{
