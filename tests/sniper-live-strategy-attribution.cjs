@@ -20,6 +20,11 @@ assert.match(source, /'UNKNOWN':0/);
 assert.match(source, /if\(!strategy\)strategy='UNKNOWN'/);
 assert.match(source, /statsPanel\.classList\.toggle\('zs-tab-hidden',tab!=='stats'\)/);
 assert.match(source, /Strategy tiles consume this same ledger snapshot/);
+assert.match(source, /card\.append\(dashNode\('small','',vals\[1\]\[0\]\),dashNode\('strong','zs-counter',vals\[1\]\[1\]\)\)/);
+assert.match(source, /zs-live-exposure-summary '\+\(unrealized>=0\?'is-positive':'is-negative'\)/);
+assert.match(source, /\[\[vals\[2\]\[0\],vals\[2\]\[1\]\],\[vals\[3\]\[0\],vals\[3\]\[1\]\]\]/);
+assert.match(source, /zs-live-exposure-metric/);
+assert.doesNotMatch(source, /zs-live-open-summary|zs-live-open-metric/);
 
 
 const routePriority = source.slice(source.indexOf("let strategy=null;"), source.indexOf("if(!strategy)return;"));
