@@ -81,3 +81,15 @@ async function exerciseBurn(preview,approve){
  assert.equal(x.calls.length,1);assert.equal(x.reviews.length,0);
  console.log('Direct burn review, cancellation, explicit risk, and failed simulation: PASS');
 })().catch(err=>{console.error(err);process.exitCode=1});
+
+assert.ok(source.includes('const sourceAttribution=item=>'));
+assert.ok(source.includes("route==='jupiter'||route==='dex'"));
+assert.ok(source.includes("route==='pump'"));
+assert.ok(source.includes("route==='boost_listing'"));
+assert.ok(source.includes("'TELEGRAM · GMGN'"));
+assert.ok(source.includes("'GECKOTERMINAL'"));
+assert.ok(source.includes("'DEXSCREENER'"));
+assert.ok(source.includes('markSourceAttribution(identity,p);'));
+assert.ok(source.includes('markSourceAttribution(identity,o);'));
+assert.ok(!source.includes('markDexEntry('));
+console.log('Live position strategy and discovery-source labels: PASS');

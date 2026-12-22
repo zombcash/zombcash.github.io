@@ -1691,8 +1691,45 @@
     const filledIds=new Set(fills.map(f=>String(f.orderId)));
     const unmatched=historyMode?[]:orders.filter(o=>o.status==='confirmed'&&!filledIds.has(String(o.id)));
     const failedOrders=historyMode?orders.filter(o=>String(o.status||'').toLowerCase()==='failed'):[];
-    const isDexEntry=item=>String(item&&item.entryStrategy||'').toLowerCase()==='dex';
-    const markDexEntry=(parent,item)=>{if(isDexEntry(item))parent.append(make('span','zs-position-token-name','DEX'));};
+    const sourceAttribution=item=>{
+      const value=item&&((item.sourceAttribution&&typeof item.sourceAttribution==='object'&&item.sourceAttribution)||
+        (item.source_attribution&&typeof item.source_attribution==='object'&&item.source_attribution));
+      return value||{};
+    };
+    const sourceStrategyLabel=item=>{
+      const attribution=sourceAttribution(item);
+      const route=String(attribution.execution_route||item&&item.entryStrategy||'').toLowerCase();
+      if(route==='jupiter'||route==='dex')return 'DEX';
+      if(route==='pump')return 'PUMP';
+      if(route==='boost_listing')return 'BOOST / LISTING';
+      return '';
+    };
+    const sourceOriginLabels=item=>{
+      const keys=Array.isArray(sourceAttribution(item).source_keys)?sourceAttribution(item).source_keys:[];
+      const labels=[];
+      for(const raw of keys){
+        const key=String(raw||'').toLowerCase();
+        let label='';
+        if(key.startsWith('telegram:')){
+          const channel=key.slice('telegram:'.length);
+          label=channel==='gmgn'?'TELEGRAM · GMGN':'TELEGRAM · '+channel;
+        }else if(key.includes('gmgn'))label='GMGN';
+        else if(key.includes('geckoterminal'))label='GECKOTERMINAL';
+        else if(key.includes('dexscreener')||key.startsWith('dex_'))label='DEXSCREENER';
+        else if(key.startsWith('trade:'))label=key.slice(6).toUpperCase();
+        else if(key.startsWith('launch:'))label=key.slice(7).toUpperCase();
+        if(label&&!labels.includes(label))labels.push(label);
+      }
+      return labels.slice(0,4);
+    };
+    const markSourceAttribution=(parent,item)=>{
+      const strategy=sourceStrategyLabel(item);
+      const origins=sourceOriginLabels(item);
+      if(strategy)parent.append(make('span','zs-position-token-name',strategy));
+      if(origins.length)parent.append(make('span','zs-position-token-name',(state.lang==='ru'?'ИСТОЧНИК: ':'SOURCE: ')+origins.join(' · ')));
+      else if(strategy)parent.append(make('span','zs-position-token-name',state.lang==='ru'?'ИСТОЧНИК НЕ ПОДТВЕРЖДЁН':'SOURCE UNVERIFIED'));
+    };
+    const isDexEntry=item=>sourceStrategyLabel(item)==='DEX';
     const marketLink=(item,mint)=>isDexEntry(item)?'https://gmgn.ai/sol/token/'+encodeURIComponent(mint):'https://pump.fun/coin/'+encodeURIComponent(mint);
     if(!historyMode){
       unmatched.forEach(o=>{
@@ -1701,7 +1738,7 @@
         const identity=make('div','zs-position-identity');
         const orderLabel=String(o.tokenSymbol||o.symbol||o.tokenName||o.name||'').trim()||String(o.mint||'TOKEN').slice(0,7)+'…'+String(o.mint||'').slice(-5);
         identity.append(make('strong','zs-position-symbol',orderLabel));
-        markDexEntry(identity,o);
+        markSourceAttribution(identity,o);
         identity.append(make('span','zs-position-status is-closed',state.lang==='ru'?'ПОДТВЕРЖДЕНО · УЧЁТ НЕ ЗАВЕРШЁН':'CONFIRMED · FILL NOT RECONCILED'));
         head.append(identity,make('strong','zs-position-pnl',Number(o.amount||0).toFixed(5)+' SOL'));
         const note=make('p','sniper-muted',state.lang==='ru'
@@ -1771,7 +1808,7 @@
       const head=make('div','zs-position-topline');
       const identity=make('div','zs-position-identity');
       identity.append(make('strong','zs-position-symbol',tokenName||symbol));
-      markDexEntry(identity,p);
+      markSourceAttribution(identity,p);
       if(tokenName&&tokenName.toUpperCase()!==symbol)identity.append(make('span','zs-position-token-name',symbol));
       identity.append(make('span','zs-position-status '+(p.status==='open'?'is-open':'is-closed'),p.status.toUpperCase()));
       const detail=make('div','zs-position-metrics');
@@ -1926,7 +1963,7 @@
         const identity=make('div','zs-position-identity');
         identity.append(make('strong','zs-position-symbol',symbol));
         identity.append(make('span','zs-position-status is-closed',state.lang==='ru'?'ОТКЛОНЁН':'FAILED'));
-        markDexEntry(identity,o);
+        markSourceAttribution(identity,o);
         head.append(identity,make('strong','zs-position-pnl',side+' · '+(Number.isFinite(amount)?amount.toLocaleString(undefined,{maximumFractionDigits:8}):'—')+' '+unit));
         row.append(head);
         if(stamp){
