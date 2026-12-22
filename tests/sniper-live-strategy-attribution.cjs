@@ -1,0 +1,31 @@
+const fs = require('node:fs');
+const assert = require('node:assert/strict');
+
+const source = fs.readFileSync('sniper-demo.js', 'utf8');
+
+assert.match(source, /authoritative dashboard snapshot/);
+assert.match(source, /state\.liveDashboard\?\.positions/);
+assert.match(source, /sourceStatus!=='attributed'&&sourceStatus!=='attributed_partial'/);
+assert.match(source, /attribution\.execution_route/);
+assert.match(source, /partialCounts\[strategy\]\+\+/);
+assert.match(source, /PARTIAL/);
+assert.match(source, /sourceStatus==='attributed'/);
+assert.match(source, /counts\[strategy\]\+\+/);
+assert.match(source, /partialCounts\[strategy\]\+\+/);
+assert.match(source, /Object\.entries\(counts\)/);
+assert.match(source, /Smart Money remains excluded/);
+assert.match(source, /'UNKNOWN':0/);
+assert.match(source, /if\(!strategy\)strategy='UNKNOWN'/);
+assert.match(source, /partialCounts=\{'NEW LAUNCHES':0,'DEX SELECTION':0,'BOOST \/ LISTING':0,'TELEGRAM \/ SOCIAL':0,'UNKNOWN':0\}/);
+assert.match(source, /statsPanel\.classList\.toggle\('zs-tab-hidden',tab!=='stats'\)/);
+assert.match(source, /Strategy tiles consume this same ledger snapshot/);
+
+
+const routePriority = source.slice(source.indexOf("let strategy=null;"), source.indexOf("if(!strategy)return;"));
+assert.ok(routePriority.indexOf("route==='pump'") < routePriority.indexOf("/telegram|social|twitter|discord|gmgn/"));
+assert.ok(routePriority.indexOf("route==='jupiter'") < routePriority.indexOf("/telegram|social|twitter|discord|gmgn/"));
+assert.ok(routePriority.indexOf("route==='boost_listing'") < routePriority.indexOf("/telegram|social|twitter|discord|gmgn/"));
+assert.match(routePriority, /route==='jupiter'[\s\S]*?strategy='DEX SELECTION'/);
+assert.match(routePriority, /route==='boost_listing'[\s\S]*?strategy='BOOST \/ LISTING'/);
+
+console.log('PASS: strategy counters separate full and partial Live attribution, show unclassified deals as UNKNOWN, exclude Smart Money, and performance panel is moved to Stats.');

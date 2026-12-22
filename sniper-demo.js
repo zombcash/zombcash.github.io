@@ -1502,16 +1502,55 @@
     const liveMode=state.tradingMode==='live';
     host.replaceChildren();
     if(liveMode){
-      const counts={'NEW LAUNCHES':0,'DEX SELECTION':0,'TELEGRAM / SOCIAL':0,'SMART MONEY':0};
-      state.candidates.forEach(item=>{
-        const labels=[...(Array.isArray(item.sources)?item.sources:[]),item.source||'',...(Array.isArray(item.discoverySources)?item.discoverySources:[])].map(x=>String(x).toLowerCase());
-        if(labels.some(x=>x.includes('pumpportal')||x.includes('launch')))counts['NEW LAUNCHES']++;
-        if(labels.some(x=>x.includes('boost')||x.includes('dex')))counts['DEX SELECTION']++;
-        if(labels.some(x=>x.includes('telegram')||x.includes('social')||x.includes('twitter')||x.includes('discord')))counts['TELEGRAM / SOCIAL']++;
-        if(labels.some(x=>x.includes('smart')||x.includes('wallet')||x.includes('copy')||x.includes('profitable')))counts['SMART MONEY']++;
+      // These tiles report attributed Live positions from the already-loaded
+      // authoritative dashboard snapshot. They do not count discovery candidates
+      // and issue no additional Supabase/API request.
+      const counts={'NEW LAUNCHES':0,'DEX SELECTION':0,'BOOST / LISTING':0,'TELEGRAM / SOCIAL':0,'UNKNOWN':0};
+      const partialCounts={'NEW LAUNCHES':0,'DEX SELECTION':0,'BOOST / LISTING':0,'TELEGRAM / SOCIAL':0,'UNKNOWN':0};
+      const positions=Array.isArray(state.liveDashboard?.positions)?state.liveDashboard.positions:[];
+      positions.forEach(position=>{
+        const attribution=position&&(
+          position.sourceAttribution&&typeof position.sourceAttribution==='object'
+            ?position.sourceAttribution
+            :position.source_attribution&&typeof position.source_attribution==='object'
+              ?position.source_attribution:{}
+        );
+        const sourceStatus=String(attribution&&attribution.source_status||'');
+        if(sourceStatus!=='attributed'&&sourceStatus!=='attributed_partial')return;
+        const route=String(attribution.execution_route||'').toLowerCase();
+        const keys=(Array.isArray(attribution.source_keys)?attribution.source_keys:[])
+          .map(value=>String(value).toLowerCase());
+        const labels=keys.join(' ');
+        // Smart Money remains excluded from the Live strategy totals until its
+        // separate attribution path is explicitly enabled.
+        if(/smart.?money|wallet.?copy|profitable.?wallet/.test(labels))return;
+        let strategy=null;
+        // The mux execution route identifies the selected strategy lane.
+        // Source keys may contain additional provenance (for example GMGN)
+        // and must not override the lane that actually produced the candidate.
+        if(route==='pump'){
+          strategy='NEW LAUNCHES';
+        }else if(route==='jupiter'){
+          strategy='DEX SELECTION';
+        }else if(route==='boost_listing'){
+          strategy='BOOST / LISTING';
+        }else if(/telegram|social|twitter|discord|gmgn/.test(labels)){
+          strategy='TELEGRAM / SOCIAL';
+        }else if(/dex|boost|listing/.test(labels)){
+          strategy='DEX SELECTION';
+        }else if(/pumpportal|new.?launch|launch/.test(labels)){
+          strategy='NEW LAUNCHES';
+        }
+        if(!strategy)strategy='UNKNOWN';
+        if(sourceStatus==='attributed'){
+          counts[strategy]++;
+        }else{
+          // Keep partial provenance visible but separate from fully attributed totals.
+          partialCounts[strategy]++;
+        }
       });
       const table=make('div','zs-live-source-counts');
-      Object.assign(table.style,{display:'grid',gridTemplateColumns:'repeat(4,minmax(0,1fr))',gap:'8px',width:'100%',alignItems:'stretch',overflow:'hidden'});
+      Object.assign(table.style,{display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',gap:'8px',width:'100%',alignItems:'stretch',overflow:'hidden'});
       Object.entries(counts).forEach(([name,count])=>{
         const cell=make('div','');
         Object.assign(cell.style,{display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:'7px',minWidth:'0',padding:'12px 4px',borderRight:'1px solid rgba(140,160,145,.18)'});
@@ -1520,6 +1559,13 @@
         const value=make('strong','',String(count));
         Object.assign(value.style,{fontSize:'clamp(20px,2vw,26px)',lineHeight:'1',fontVariantNumeric:'tabular-nums',textAlign:'center'});
         cell.append(label,value);
+        const partial=partialCounts[name]||0;
+        if(partial){
+          const partialLabel=make('small','',`PARTIAL +${partial}`);
+          Object.assign(partialLabel.style,{fontSize:'10px',lineHeight:'1.2',fontWeight:'700',letterSpacing:'.03em',color:'#d6b36b',textAlign:'center'});
+          partialLabel.title='Positions with incomplete source attribution; excluded from the main total.';
+          cell.append(partialLabel);
+        }
         table.append(cell);
       });
       host.append(table);
@@ -2011,6 +2057,9 @@
       };
       state.liveDashboard=snapshot;
       state.liveDashboardError=null;state.liveDashboardReceivedAt=Date.now();
+      // Strategy tiles consume this same ledger snapshot; no candidate-list
+      // request or separate statistics query is needed for their counts.
+      if(activeLiveTab()==='sniper')renderCandidates();
       // Only the current tab needs DOM updates. The complete ledger stays in memory.
       renderLiveDashboardViews();updateLiveLedgerIndicator();
       if(activeLiveTab()==='wallet'&&typeof state.renderWalletQuoteReceipts==='function')state.renderWalletQuoteReceipts();
@@ -3336,16 +3385,14 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
       if(walletActive){refreshWalletInfo();if(state.tradingMode==='live'&&typeof state.renderWalletQuoteReceipts==='function')state.renderWalletQuoteReceipts();}
       layout.classList.toggle('zs-tab-hidden',tab==='help');
       
+      statsPanel.classList.toggle('zs-tab-hidden',tab!=='stats');
       if(tab==='stats'){
         renderStats();
-        // Stats is a chart-only view. The Simulation Performance cards duplicate
-        // the summary already shown on the Sniper tab, so keep them out here.
-        statsPanel.classList.add('zs-tab-hidden');
         portrait.classList.add('zs-tab-hidden');core.classList.add('zs-tab-hidden');toggle.classList.add('zs-tab-hidden');uptime.classList.add('zs-tab-hidden');
         centerTitle.classList.add('zs-tab-hidden');feedIndicator.classList.add('zs-tab-hidden');centerSummary.classList.add('zs-tab-hidden');
         chartPanel.classList.remove('zs-tab-hidden');
       }else{
-        statsPanel.classList.add('zs-tab-hidden');portrait.classList.remove('zs-tab-hidden');core.classList.remove('zs-tab-hidden');toggle.classList.remove('zs-tab-hidden');uptime.classList.remove('zs-tab-hidden');centerTitle.classList.remove('zs-tab-hidden');feedIndicator.classList.remove('zs-tab-hidden');centerSummary.classList.remove('zs-tab-hidden');chartPanel.classList.toggle('zs-tab-hidden',tab==='sniper');
+        portrait.classList.remove('zs-tab-hidden');core.classList.remove('zs-tab-hidden');toggle.classList.remove('zs-tab-hidden');uptime.classList.remove('zs-tab-hidden');centerTitle.classList.remove('zs-tab-hidden');feedIndicator.classList.remove('zs-tab-hidden');centerSummary.classList.remove('zs-tab-hidden');chartPanel.classList.toggle('zs-tab-hidden',tab==='sniper');
       }
     }
     dcopy().nav.forEach((label,i)=>{if(i===5)label=walletText('nav');const b=dashNode('button','',label);b.dataset.zsNav=String(i);b.type='button';b.setAttribute('role','tab');b.addEventListener('click',()=>selectTab(tabTargets[i]||'sniper'));nav.append(b);});
