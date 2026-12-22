@@ -12,11 +12,11 @@ assert.match(source, /SOURCE ATTRIBUTION NOT AVAILABLE/);
 assert.match(source, /These legacy positions do not contain persisted source attribution/);
 assert.ok(source.includes('#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-stats-extra{display:block!important}'));
 assert.match(source, /attribution\.execution_route/);
-assert.match(source, /partialCounts\[strategy\]\+\+/);
-assert.match(source, /PARTIAL/);
-assert.match(source, /sourceStatus==='attributed'/);
+assert.match(source, /if\(sourceStatus==='attributed_partial'\)partialCounts\[strategy\]\+\+/);
+assert.match(source, /DETAILS PARTIAL/);
+assert.match(source, /counts\[strategy\]\+\+;/);
 assert.match(source, /counts\[strategy\]\+\+/);
-assert.match(source, /partialCounts\[strategy\]\+\+/);
+assert.match(source, /if\(sourceStatus==='attributed_partial'\)partialCounts\[strategy\]\+\+/);
 assert.match(source, /Object\.entries\(counts\)/);
 assert.match(source, /Smart Money remains excluded/);
 assert.match(source, /'UNKNOWN':0/);
@@ -33,4 +33,4 @@ assert.ok(routePriority.indexOf("route==='boost_listing'") < routePriority.index
 assert.match(routePriority, /route==='jupiter'[\s\S]*?strategy='DEX SELECTION'/);
 assert.match(routePriority, /route==='boost_listing'[\s\S]*?strategy='BOOST \/ LISTING'/);
 
-console.log('PASS: strategy counters separate full and partial Live attribution, show unclassified deals as UNKNOWN, exclude Smart Money, and performance panel is moved to Stats.');
+console.log('PASS: strategy counters include known partial Live lanes with a detail warning, show unclassified deals as UNKNOWN, exclude Smart Money, and performance panel is moved to Stats.');
