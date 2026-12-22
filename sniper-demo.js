@@ -2807,7 +2807,7 @@
 
 
 
-        '@media(min-width:1101px){#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] #zs-kpis{grid-template-columns:minmax(0,1fr) minmax(0,1.65fr) minmax(0,1fr)!important}#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis{grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) minmax(0,1fr) minmax(0,1fr)!important}}',
+        '@media(min-width:1101px){#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] #zs-kpis{grid-template-columns:minmax(0,1fr) minmax(0,1.65fr) minmax(0,1fr)!important}#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis{grid-template-columns:minmax(0,1.05fr) minmax(0,.62fr) minmax(0,1.5fr) minmax(0,1.25fr) minmax(0,1.2fr)!important}}',
         '@media(max-width:760px){#zombie-sniper-demo.zs-mode-live #zs-kpis{grid-template-columns:minmax(0,1fr)!important}}',
         '#zombie-sniper-demo.zs-mode-live .zs-center-summary,#zombie-sniper-demo.zs-mode-live .zs-chart-panel{display:block!important}#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-stats-extra{display:block!important}',
         '#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-layout{display:grid!important;grid-template-columns:minmax(0,1fr)!important;width:100%!important;max-width:none!important;min-width:0!important;gap:0!important}',
@@ -3618,20 +3618,38 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
   }
 
   async function refreshResultsNow(){
+    // One in-flight refresh at a time; repeated clicks are ignored until all
+    // requested sources finish and the currently open tab has been repainted.
     if(state.resultsRefreshing)return;
     state.resultsRefreshing=true;
     const button=$('zs-refresh-results');
-    if(button){button.disabled=true;button.textContent='UPDATING…';}
+    const ru=state.lang==='ru';
+    const idleLabel='↻ '+dcopy().refreshResults;
+    if(button){
+      button.disabled=true;button.setAttribute('aria-busy','true');button.dataset.refreshState='loading';
+      button.textContent='⟳ '+(ru?'ОБНОВЛЯЮ…':'UPDATING…');
+      button.title=ru?'Обновляю данные открытой вкладки без перезагрузки страницы':'Refreshing the open tab without reloading the page';
+      button.style.cursor='wait';button.style.opacity='.72';
+    }
     try{
-      // Live refresh reads the authoritative order/fill/position ledger directly.
-      // It is read-only: it never arms execution or submits a trade.
-      const bounded=(promise,label,ms=8500)=>Promise.race([
+      // Wait for background polling already in progress instead of silently
+      // treating its early-return as a successful manual refresh.
+      const waitForIdle=async()=>{
+        const started=Date.now();
+        while((state.busy||state.liveDashboardLoading||state.liveWalletBalanceLoading)&&Date.now()-started<8500)
+          await new Promise(resolve=>window.setTimeout(resolve,60));
+        if(state.busy||state.liveDashboardLoading||state.liveWalletBalanceLoading)
+          throw new Error('An existing refresh did not finish in time');
+      };
+      const bounded=(promise,label,ms=9000)=>Promise.race([
         Promise.resolve(promise),
         new Promise((_,reject)=>window.setTimeout(()=>reject(new Error(label+' timed out')),ms))
       ]);
+      await waitForIdle();
+      let results=[];
       if(state.tradingMode==='live'){
-        // Run independent refreshes concurrently so a slow token feed cannot
-        // hold up the authoritative order/fill snapshot or wallet activity.
+        // Read-only refresh: feed, authoritative ledger, and wallet balance.
+        // No trade, order, mode, or page-navigation action is triggered.
         const tasks=[
           bounded(refreshFeed(true),'Token feed refresh'),
           bounded(loadLiveDashboard(true),'Live ledger refresh'),
@@ -3639,29 +3657,44 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
         ];
         const activityRefresh=document.getElementById('zs-wallet-activity-refresh');
         if(activityRefresh&&activeLiveTab()==='wallet')activityRefresh.click();
-        const results=await Promise.allSettled(tasks);
-        const failed=results.filter(result=>result.status==='rejected');
-        if(failed.length===results.length)throw failed[0].reason;
+        results=await Promise.allSettled(tasks);
+        // Repaint only the active view from the newly received in-memory snapshot.
+        renderLiveDashboardViews();
+        if(activeLiveTab()==='wallet'&&typeof state.renderWalletQuoteReceipts==='function')
+          state.renderWalletQuoteReceipts();
       }else{
         const tasks=[];
         if(authToken())tasks.push(bounded(syncFromServer(),'History sync'));
         tasks.push(bounded(updatePositions(),'Position refresh'));
-        await Promise.allSettled(tasks);
+        results=await Promise.allSettled(tasks);
+        renderPositions();
       }
       renderDashboardState();
-      if(state.tradingMode!=='live')renderPositions();
+      const failed=results.filter(result=>result.status==='rejected');
+      if(failed.length===results.length)throw failed[0].reason;
       if(button){
-        button.textContent='UPDATED '+new Date().toLocaleTimeString();
-        button.title=state.lang==='ru'?'Результаты и журнал обновлены':'Results and ledger refreshed';
+        const stamp=new Date().toLocaleTimeString();
+        button.dataset.refreshState=failed.length?'partial':'success';
+        button.textContent=failed.length
+          ?'⚠ '+(ru?'ЧАСТИЧНО':'PARTIAL')+' · '+stamp
+          :'✓ '+(ru?'ОБНОВЛЕНО':'UPDATED')+' · '+stamp;
+        button.title=failed.length
+          ?(ru?'Не все источники обновились: ':'Some sources did not refresh: ')+failed.map(x=>x.reason?.message||'error').join('; ')
+          :(ru?'Данные открытой вкладки обновлены без перезагрузки':'Open tab data refreshed without page reload');
       }
     }catch(error){
       if(button){
-        button.textContent='UPDATE FAILED';
+        button.dataset.refreshState='error';
+        button.textContent='⚠ '+(ru?'ОШИБКА ОБНОВЛЕНИЯ':'UPDATE FAILED');
         button.title=(error&&error.message)||'Refresh failed';
       }
     }finally{
       state.resultsRefreshing=false;
-      if(button)button.disabled=false;
+      if(button){
+        button.disabled=false;button.removeAttribute('aria-busy');
+        button.style.cursor='';button.style.opacity='';
+        if(!button.dataset.refreshState)button.textContent=idleLabel;
+      }
     }
   }
 
