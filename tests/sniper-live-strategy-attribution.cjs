@@ -36,6 +36,7 @@ assert.match(source, /card\.append\(dashNode\('small','',vals\[1\]\[0\]\),dashNo
 assert.match(source, /zs-live-exposure-summary '\+\(unrealized>=0\?'is-positive':'is-negative'\)/);
 assert.match(source, /\[\[vals\[2\]\[0\],vals\[2\]\[1\]\],\[vals\[3\]\[0\],vals\[3\]\[1\]\]\]/);
 assert.match(source, /zs-live-exposure-metric/);
+assert.match(source, /#zs-kpis \.zs-live-exposure-summary\{display:grid!important;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)!important;grid-auto-flow:column!important/);
 assert.doesNotMatch(source, /zs-live-open-summary|zs-live-open-metric/);
 
 
