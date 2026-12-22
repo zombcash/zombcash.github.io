@@ -1543,12 +1543,11 @@
           strategy='NEW LAUNCHES';
         }
         if(!strategy)strategy='UNKNOWN';
-        if(sourceStatus==='attributed'){
-          counts[strategy]++;
-        }else{
-          // Keep partial provenance visible but separate from fully attributed totals.
-          partialCounts[strategy]++;
-        }
+        // attributed_partial retains complete source_keys and the selected execution_route;
+        // only oversized source_details were truncated. Count the known lane, but mark
+        // the affected subset so the main total is useful without hiding reduced detail.
+        counts[strategy]++;
+        if(sourceStatus==='attributed_partial')partialCounts[strategy]++;
       });
       const table=make('div','zs-live-source-counts');
       Object.assign(table.style,{display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',gap:'8px',width:'100%',alignItems:'stretch',overflow:'hidden'});
@@ -1562,9 +1561,9 @@
         cell.append(label,value);
         const partial=partialCounts[name]||0;
         if(partial){
-          const partialLabel=make('small','',`PARTIAL +${partial}`);
+          const partialLabel=make('small','',`DETAILS PARTIAL +${partial}`);
           Object.assign(partialLabel.style,{fontSize:'10px',lineHeight:'1.2',fontWeight:'700',letterSpacing:'.03em',color:'#d6b36b',textAlign:'center'});
-          partialLabel.title='Positions with incomplete source attribution; excluded from the main total.';
+          partialLabel.title='Included in the strategy total because source keys and execution route are present; some source detail metadata was truncated.';
           cell.append(partialLabel);
         }
         table.append(cell);
