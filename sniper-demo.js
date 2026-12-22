@@ -1508,6 +1508,7 @@
       const counts={'NEW LAUNCHES':0,'DEX SELECTION':0,'BOOST / LISTING':0,'TELEGRAM / SOCIAL':0,'UNKNOWN':0};
       const partialCounts={'NEW LAUNCHES':0,'DEX SELECTION':0,'BOOST / LISTING':0,'TELEGRAM / SOCIAL':0,'UNKNOWN':0};
       const positions=Array.isArray(state.liveDashboard?.positions)?state.liveDashboard.positions:[];
+      let unattributedPositions=0;
       positions.forEach(position=>{
         const attribution=position&&(
           position.sourceAttribution&&typeof position.sourceAttribution==='object'
@@ -1516,7 +1517,7 @@
               ?position.source_attribution:{}
         );
         const sourceStatus=String(attribution&&attribution.source_status||'');
-        if(sourceStatus!=='attributed'&&sourceStatus!=='attributed_partial')return;
+        if(sourceStatus!=='attributed'&&sourceStatus!=='attributed_partial'){unattributedPositions++;return;}
         const route=String(attribution.execution_route||'').toLowerCase();
         const keys=(Array.isArray(attribution.source_keys)?attribution.source_keys:[])
           .map(value=>String(value).toLowerCase());
@@ -1569,6 +1570,12 @@
         table.append(cell);
       });
       host.append(table);
+      if(unattributedPositions>0){
+        const notice=make('div','zs-live-attribution-warning',`SOURCE ATTRIBUTION NOT AVAILABLE · ${unattributedPositions} POSITIONS`);
+        Object.assign(notice.style,{marginTop:'8px',padding:'8px 10px',border:'1px solid rgba(214,179,107,.35)',color:'#d6b36b',fontSize:'10px',fontWeight:'700',letterSpacing:'.04em',lineHeight:'1.4'});
+        notice.title='These legacy positions do not contain persisted source attribution. They are excluded rather than assigned to a guessed strategy.';
+        host.append(notice);
+      }
       return;
     }
     const visible = state.candidates.filter(item=>{
@@ -2821,7 +2828,7 @@
         '#zombie-sniper-demo.zs-mode-live #zs-kpis .zs-live-open-metric strong{font-size:clamp(11px,.95vw,16px)!important;white-space:normal!important;overflow:visible!important;text-overflow:clip!important;overflow-wrap:anywhere}',
         '@media(min-width:1101px){#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] #zs-kpis{grid-template-columns:minmax(0,1fr) minmax(0,1.65fr) minmax(0,1fr)!important}#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis{grid-template-columns:minmax(0,1fr) minmax(0,1.7fr) minmax(0,1fr) minmax(0,1fr)!important}}',
         '@media(max-width:760px){#zombie-sniper-demo.zs-mode-live #zs-kpis{grid-template-columns:minmax(0,1fr)!important}}',
-        '#zombie-sniper-demo.zs-mode-live .zs-center-summary,#zombie-sniper-demo.zs-mode-live .zs-chart-panel,#zombie-sniper-demo.zs-mode-live .zs-stats-extra{display:block!important}',
+        '#zombie-sniper-demo.zs-mode-live .zs-center-summary,#zombie-sniper-demo.zs-mode-live .zs-chart-panel{display:block!important}#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-stats-extra{display:block!important}',
         '#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-layout{display:grid!important;grid-template-columns:minmax(0,1fr)!important;width:100%!important;max-width:none!important;min-width:0!important;gap:0!important}',
         '#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-center{display:flex!important;flex-direction:column!important;grid-column:1/-1!important;width:100%!important;max-width:none!important;min-width:0!important;min-height:clamp(360px,calc(100vh - 430px),760px)!important;gap:10px!important;padding:0!important}',
         '#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-chart-panel{display:flex!important;width:100%!important;max-width:none!important;min-width:0!important;min-height:clamp(360px,calc(100vh - 430px),760px)!important;flex:1 1 auto!important;box-sizing:border-box!important}',
