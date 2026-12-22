@@ -24,7 +24,7 @@ assert.match(source, /Strategy tiles consume this same ledger snapshot/);
 const routePriority = source.slice(source.indexOf("let strategy=null;"), source.indexOf("if(!strategy)return;"));
 assert.ok(routePriority.indexOf("route==='pump'") < routePriority.indexOf("/telegram|social|twitter|discord|gmgn/"));
 assert.ok(routePriority.indexOf("route==='jupiter'||route==='boost_listing'") < routePriority.indexOf("/telegram|social|twitter|discord|gmgn/"));
-assert.match(routePriority, /route==='pump'[\\s\\S]*?strategy='NEW LAUNCHES'/);
-assert.match(routePriority, /route==='jupiter'\\|\\|route==='boost_listing'[\\s\\S]*?strategy='DEX SELECTION'/);
+assert.match(routePriority, /route==='pump'[\s\S]*?strategy='NEW LAUNCHES'/);
+assert.match(routePriority, /route==='jupiter'\|\|route==='boost_listing'[\s\S]*?strategy='DEX SELECTION'/);
 
 console.log('PASS: strategy counters separate full and partial Live attribution, show unclassified deals as UNKNOWN, exclude Smart Money, and performance panel is moved to Stats.');
