@@ -2123,7 +2123,7 @@
             for(const rawFrame of frames){
               // The API currently escapes event delimiters in snapshot/degraded payloads.
               // Normalize those frames while retaining standard SSE framing support.
-              const frame=rawFrame.includes('\\\\n')?rawFrame.replace(/\\\\n/g,'\n'):rawFrame;
+              const frame=rawFrame.includes('\\n')?rawFrame.replace(/\\n/g,'\n'):rawFrame;
               if(frame.startsWith('event: snapshot')){
                 const payload=frame.split(/\r?\n/).filter(line=>line.startsWith('data: ')).map(line=>line.slice(6)).join('\n');
                 try{
