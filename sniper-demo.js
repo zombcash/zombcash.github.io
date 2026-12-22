@@ -2113,7 +2113,7 @@
             let readTimer;
             const part=await Promise.race([
               reader.read(),
-              new Promise((_,reject)=>{readTimer=window.setTimeout(()=>reject(new Error('Live event stream heartbeat timeout')),15000);})
+              new Promise((_,reject)=>{readTimer=window.setTimeout(()=>{reader.cancel().catch(()=>{});reject(new Error('Live event stream heartbeat timeout'));},15000);})
             ]).finally(()=>window.clearTimeout(readTimer));
             if(part.done)break;
             buffer+=decoder.decode(part.value,{stream:true});
