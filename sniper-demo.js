@@ -2037,18 +2037,16 @@
         quoteReceipts:Array.isArray(data.quoteReceipts)?data.quoteReceipts:[],
         history:data.history||null
       };
+      const changed=JSON.stringify(snapshot)!==JSON.stringify(state.liveDashboard);
+      state.liveDashboardReceivedAt=Date.now();
+      state.liveDashboardError=null;
+      if(!changed){updateLiveLedgerIndicator();return true;}
       state.liveDashboard=snapshot;
-      state.liveDashboardError=null;state.liveDashboardReceivedAt=Date.now();
-      // Strategy tiles consume this same ledger snapshot; no candidate-list
-      // request or separate statistics query is needed for their counts.
+      // Repaint only when the server snapshot actually changes.
       if(activeLiveTab()==='sniper')renderCandidates();
-      // Only the current tab needs DOM updates. The complete ledger stays in memory.
       renderLiveDashboardViews();updateLiveLedgerIndicator();
       if(activeLiveTab()==='wallet'&&typeof state.renderWalletQuoteReceipts==='function')state.renderWalletQuoteReceipts();
-      // Live prices come exclusively from the backend/Supabase dashboard snapshot.
-      // Do not fetch or overwrite marks from the browser: this avoids duplicate
-      // market-data traffic and keeps the UI aligned with the server-side exit engine.
-      // Wallet balance is ancillary; fetch it independently.
+      // Wallet balance is ancillary and never gates trading operations.
       void refreshLiveWalletBalance();
     return true;
   }
@@ -2056,12 +2054,11 @@
   async function loadLiveDashboard(force=false){
     const token=authToken(),accountId=telegramId();
     if(!token||!accountId||state.tradingMode!=='live')return false;
-    if(!force&&(liveDashboardStreamConnected||Date.now()-(state.liveDashboardRequestedAt||0)<30000))return;
-    if(state.liveDashboardLoading){
-      if(force)state.liveDashboardRefreshQueued=true;
-      return;
-    }
-    state.liveDashboardLoading=true;state.liveDashboardRequestedAt=Date.now();
+    // SSE is primary. REST is used only while the stream is unavailable.
+    if(!force&&liveDashboardStreamConnected)return false;
+    // One simple in-flight guard; no refresh queue or chained retries.
+    if(state.liveDashboardLoading)return false;
+    state.liveDashboardLoading=true;
     const controller=new AbortController();
     const timeout=window.setTimeout(()=>controller.abort(),8000);
     try{
@@ -2069,28 +2066,17 @@
         headers:{'Authorization':'Bearer '+token},cache:'no-store',signal:controller.signal
       });
       const data=await response.json().catch(()=>({}));
-      if(telegramId()!==accountId||authToken()!==token||state.tradingMode!=='live')return;
+      if(telegramId()!==accountId||authToken()!==token||state.tradingMode!=='live')return false;
       if(response.status===401)throw new Error('session');
       if(!response.ok||data.ok!==true)throw new Error(data.error||'Live dashboard unavailable');
-      applyLiveDashboardSnapshot(data);
-      return true;
+      return applyLiveDashboardSnapshot(data);
     }catch(error){
       state.liveDashboardError=error&&error.message?error.message:'Live dashboard unavailable';
-      if(state.tradingMode==='live'){
-        updateLiveLedgerIndicator();
-        const host=$('sniper-positions');
-        if((activeLiveTab()==='sniper'||activeLiveTab()==='history')&&host&&!state.liveDashboard.positions.length&&!state.liveDashboard.orders.length){
-          host._liveHistoryKey=null;host.replaceChildren(make('p','sniper-muted',state.lang==='ru'?'Не удалось загрузить журнал Live.':'Could not load the Live ledger.'));
-        }
-      }
+      if(state.tradingMode==='live')updateLiveLedgerIndicator();
       return false;
     }finally{
       window.clearTimeout(timeout);
       state.liveDashboardLoading=false;
-      if(state.liveDashboardRefreshQueued){
-        state.liveDashboardRefreshQueued=false;
-        window.setTimeout(()=>loadLiveDashboard(true),0);
-      }
     }
   }
   let liveDashboardStreamController=null;
@@ -2112,7 +2098,6 @@
     liveDashboardStreamController=controller;
     liveDashboardStreamAccount=accountKey;
     (async()=>{
-      let retryDelay=30000;
       while(!controller.signal.aborted&&authToken()===token&&telegramId()===accountId&&state.tradingMode==='live'){
         try{
           const response=await fetch(AUTH_API+'/api/sniper/live-dashboard/events',{
@@ -2125,18 +2110,32 @@
           const decoder=new TextDecoder();
           let buffer='';
           while(!controller.signal.aborted){
-            const part=await reader.read();
+            let readTimer;
+            const part=await Promise.race([
+              reader.read(),
+              new Promise((_,reject)=>{readTimer=window.setTimeout(()=>reject(new Error('Live event stream heartbeat timeout')),15000);})
+            ]).finally(()=>window.clearTimeout(readTimer));
             if(part.done)break;
             buffer+=decoder.decode(part.value,{stream:true});
-            const frames=buffer.split(/\r?\n\r?\n/);
+            const frames=buffer.split(/\\r?\\n\\r?\\n/);
             buffer=frames.pop()||'';
             for(const frame of frames){
               if(frame.startsWith('event: snapshot')){
-                const payload=frame.split(/\r?\n/).filter(line=>line.startsWith('data: ')).map(line=>line.slice(6)).join('\n');
-                try{if(authToken()===token&&telegramId()===accountId&&state.tradingMode==='live'&&applyLiveDashboardSnapshot(JSON.parse(payload))){liveDashboardStreamConnected=true;retryDelay=30000;}}catch(_){}
+                const payload=frame.split(/\\r?\\n/).filter(line=>line.startsWith('data: ')).map(line=>line.slice(6)).join('\\n');
+                try{
+                  if(authToken()===token&&telegramId()===accountId&&state.tradingMode==='live'&&applyLiveDashboardSnapshot(JSON.parse(payload))){
+                    liveDashboardStreamConnected=true;
+                  }
+                }catch(_){}
+              }else if(frame.startsWith('event: degraded')){
+                liveDashboardStreamConnected=false;
+                state.liveDashboardError='Live dashboard temporarily unavailable';
+                updateLiveLedgerIndicator();
+              }else if(frame.startsWith(': keep-alive')){
+                liveDashboardStreamConnected=true;
+                state.liveDashboardReceivedAt=Date.now();
+                updateLiveLedgerIndicator();
               }
-              if(frame.startsWith('event: degraded')){liveDashboardStreamConnected=false;state.liveDashboardError='Live dashboard temporarily unavailable';updateLiveLedgerIndicator();}
-              if(frame.startsWith(': keep-alive')&&liveDashboardStreamConnected){state.liveDashboardReceivedAt=Date.now();updateLiveLedgerIndicator();}
             }
           }
         }catch(error){
@@ -2146,14 +2145,20 @@
         }
         if(!controller.signal.aborted){
           liveDashboardStreamConnected=false;
-          await new Promise(resolve=>{const finish=()=>{window.clearTimeout(timer);controller.signal.removeEventListener('abort',finish);resolve();};const timer=window.setTimeout(finish,retryDelay);controller.signal.addEventListener('abort',finish,{once:true});});
-          retryDelay=Math.min(120000,retryDelay*2);
+          updateLiveLedgerIndicator();
+          // Short, fixed reconnect delay. REST polling remains active meanwhile.
+          await new Promise(resolve=>{
+            const finish=()=>{window.clearTimeout(timer);controller.signal.removeEventListener('abort',finish);resolve();};
+            const timer=window.setTimeout(finish,3000);
+            controller.signal.addEventListener('abort',finish,{once:true});
+          });
         }
       }
       if(liveDashboardStreamController===controller){
         liveDashboardStreamController=null;
         liveDashboardStreamAccount='';
         liveDashboardStreamConnected=false;
+        updateLiveLedgerIndicator();
       }
     })();
   }
@@ -3874,8 +3879,21 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
     if(terminal.auto&&!Number(terminal.startedAt)){terminal.startedAt=Date.now();saveTerminal();}const updateRuntimeIndicator=()=>{const node=$('zs-runtime-indicator');if(!node)return;const running=state.tradingMode==='live'?!!state.liveEnabled:!!terminal.auto;const elapsed=running?Math.max(0,Math.floor((Date.now()-(Number(terminal.startedAt)||Date.now()))/1000)):0;const hh=String(Math.floor(elapsed/3600)).padStart(2,'0');const mm=String(Math.floor((elapsed%3600)/60)).padStart(2,'0');const ss=String(elapsed%60).padStart(2,'0');node.classList.toggle('is-running',running);node.classList.toggle('is-offline',!running);node.textContent=(running?uiText('runtimeRunning'):uiText('runtimeStopped'))+'  '+hh+':'+mm+':'+ss;};
     updateRuntimeIndicator();window.setInterval(updateRuntimeIndicator,1000);
     state.timer=window.setInterval(()=>{checkAccountChange();if((state.tradingMode==='live'?state.liveEnabled:terminal.auto)&&!document.hidden)refreshFeed();},15000);
-    state.positionTimer=window.setInterval(()=>{if(document.hidden)return;if(state.tradingMode==='live'){startLiveDashboardStream();loadLiveDashboard();}else if(terminal.auto)refreshResultsNow();},15000);
-    document.addEventListener('visibilitychange',()=>{if((state.tradingMode==='live'?state.liveEnabled:terminal.auto)&&!document.hidden){refreshFeed();refreshResultsNow();if(state.tradingMode==='live')startLiveDashboardStream();}else if(document.hidden)stopLiveDashboardStream();});
+    // Live dashboard: SSE first, REST fallback every 3 seconds only while SSE is down.
+    state.positionTimer=window.setInterval(()=>{
+      if(document.hidden)return;
+      if(state.tradingMode==='live'){
+        startLiveDashboardStream();
+        if(!liveDashboardStreamConnected)loadLiveDashboard();
+      }else if(terminal.auto)refreshResultsNow();
+    },3000);
+    document.addEventListener('visibilitychange',()=>{
+      if((state.tradingMode==='live'?state.liveEnabled:terminal.auto)&&!document.hidden){
+        refreshFeed();
+        if(state.tradingMode==='live'){startLiveDashboardStream();if(!liveDashboardStreamConnected)loadLiveDashboard();}
+        else refreshResultsNow();
+      }else if(document.hidden)stopLiveDashboardStream();
+    });
 
     document.addEventListener('zombcash:languagechange',()=>{detectLang();translate();if($('zs-kpis'))renderDashboardState();if($('zs-kpis'))renderHelpPanel();});
     document.addEventListener('zombcash:survivorlogin',()=>{if(!checkAccountChange())syncFromServer();});
