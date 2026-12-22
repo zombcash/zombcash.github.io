@@ -3767,14 +3767,35 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
       if(state.tradingMode==='live'){
         // Read-only refresh: feed, authoritative ledger, and wallet balance.
         // No trade, order, mode, or page-navigation action is triggered.
-        const tasks=[
-          bounded(refreshFeed(true),'Token feed refresh'),
-          bounded(loadLiveDashboard(true),'Live ledger refresh'),
-          bounded(refreshLiveWalletBalance(true),'Wallet balance refresh')
-        ];
+        // Keep this sequence intentional: applying a fresh Live dashboard
+        // snapshot starts its own ancillary wallet-balance request. Starting a
+        // second balance request in parallel makes it return false because the
+        // first one has already set liveWalletBalanceLoading=true.
+        const feedResult=await Promise.allSettled([
+          bounded(refreshFeed(true),'Token feed refresh')
+        ]);
+        const ledgerResult=await Promise.allSettled([
+          bounded(loadLiveDashboard(true),'Live ledger refresh')
+        ]);
+        // applyLiveDashboardSnapshot() may already have launched the balance
+        // request. Wait for that request to finish; only start a forced request
+        // ourselves when no request is in flight.
+        const walletWaitStarted=Date.now();
+        while(state.liveWalletBalanceLoading&&Date.now()-walletWaitStarted<8500)
+          await new Promise(resolve=>window.setTimeout(resolve,60));
+        let walletResult;
+        if(state.liveWalletBalanceLoading){
+          walletResult={status:'rejected',reason:new Error('Wallet balance refresh timed out')};
+        }else if(state.liveWalletBalanceText==='UNAVAILABLE'||state.liveWalletBalanceText==='НЕТ ДАННЫХ'){
+          walletResult={status:'rejected',reason:new Error('Wallet balance unavailable')};
+        }else{
+          walletResult=await Promise.allSettled([
+            bounded(refreshLiveWalletBalance(true),'Wallet balance refresh')
+          ]).then(items=>items[0]);
+        }
+        results=[...feedResult,...ledgerResult,walletResult];
         const activityRefresh=document.getElementById('zs-wallet-activity-refresh');
         if(activityRefresh&&activeLiveTab()==='wallet')activityRefresh.click();
-        results=await Promise.allSettled(tasks);
         // Repaint only the active view from the newly received in-memory snapshot.
         renderLiveDashboardViews();
         if(activeLiveTab()==='wallet'&&typeof state.renderWalletQuoteReceipts==='function')
