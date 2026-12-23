@@ -1589,10 +1589,7 @@
   }
   async function submitManualLiveClose(positionId, button){
     const ru=state.lang==='ru';
-    const promptText=ru
-      ?'Это отправит РЕАЛЬНУЮ рыночную продажу всего оставшегося количества токенов. Продолжить?'
-      :'This submits a REAL market sell for the entire remaining token quantity. Continue?';
-    if(!window.confirm(promptText))return;
+    // One-click SELL; server-side readiness, ownership and duplicate-order safeguards remain authoritative.
     const original=button.textContent;
     button.disabled=true;
     button.textContent=ru?'ПРОВЕРКА SELL / ОТПРАВКА…':'CHECKING SELL / SUBMITTING…';
@@ -1605,7 +1602,7 @@
         response=await fetch(AUTH_API+'/api/sniper/live-position/close',{
           method:'POST',
           headers:{'Authorization':'Bearer '+authToken(),'Content-Type':'application/json'},
-          body:JSON.stringify({positionId,confirmation:'CLOSE LIVE POSITION'}),
+          body:JSON.stringify({positionId}),
           cache:'no-store',signal:controller.signal
         });
       }finally{window.clearTimeout(timeout);}
@@ -1648,6 +1645,31 @@
   function quoteReceiptAmount(receipt){const amount=Number(receipt?.amount),decimals=Number(receipt?.decimals);return receipt?.amount!=null&&receipt?.decimals!=null&&Number.isFinite(amount)&&amount>=0&&Number.isInteger(decimals)&&decimals>=0&&decimals<=18?amount.toLocaleString(undefined,{maximumFractionDigits:decimals}):'—';}
   function hasConfirmedWalletCash(position){
     return position&&position.walletCashReconciled===true&&position.walletPnlSol!=null&&Number.isFinite(Number(position.walletPnlSol));
+  }
+  let activePositionCaps={},activePositionCapsAt=0,activePositionCapsPromise=null;
+  async function loadActivePositionCaps(positions){
+    if(activePositionCapsPromise)return activePositionCapsPromise;
+    if(Date.now()-activePositionCapsAt<15000)return null;
+    const mints=[...new Set((positions||[]).map(p=>String(p&&p.mint||'')).filter(Boolean))].slice(0,90);
+    if(!mints.length)return null;
+    activePositionCapsAt=Date.now();
+    activePositionCapsPromise=(async()=>{
+      for(let i=0;i<mints.length;i+=30){
+        const batch=mints.slice(i,i+30);
+        try{
+          const response=await fetch(API+'/tokens/v1/solana/'+batch.map(encodeURIComponent).join(','),{cache:'no-store'});
+          if(!response.ok)continue;
+          const pairs=await response.json();
+          (Array.isArray(pairs)?pairs:[]).forEach(pair=>{
+            const mint=String(pair&&pair.baseToken&&pair.baseToken.address||'');
+            const cap=Number(pair&&(pair.marketCap||pair.fdv)||0);
+            if(batch.includes(mint)&&cap>0)activePositionCaps[mint]=cap;
+          });
+        }catch(_){}
+      }
+      return true;
+    })().finally(()=>{activePositionCapsPromise=null;});
+    return activePositionCapsPromise;
   }
   function livePositionHistory(mode, host){
     const data=state.liveDashboard||{};
@@ -1730,6 +1752,67 @@
         }
         host.append(row);
       });
+    }
+    if(!historyMode){
+      const table=make('table','zs-active-positions-table');
+      table.style.cssText='width:100%;min-width:790px;border-collapse:collapse;table-layout:auto';
+      const head=make('thead',''),headRow=make('tr','');
+      const labels=state.lang==='ru'?['ТОКЕН','P/L','КАПИТАЛИЗАЦИЯ','ДОЛЯ','БАЛАНС','ЦЕНА','SELL']:['TOKEN','P/L','MARKET CAP','SHARE','BALANCE','PRICE','SELL'];
+      labels.forEach((label,index)=>{
+        const th=make('th','',label);
+        th.style.cssText='padding:11px 9px;text-align:'+(index===6?'right':'left')+';color:#9298a2;font-size:11px;border-bottom:1px solid #30343b;white-space:nowrap';
+        headRow.append(th);
+      });
+      head.append(headRow);table.append(head);
+      const body=make('tbody','');
+      const tokenSnapshot=data.walletTokenBalances&&Array.isArray(data.walletTokenBalances.tokens)?data.walletTokenBalances:null;
+      const tokenSnapshotAvailable=!!(tokenSnapshot&&['fresh','stale'].includes(String(tokenSnapshot.freshness||'')));
+      const chainBalances=new Map((tokenSnapshot&&tokenSnapshot.tokens||[]).map(item=>[String(item.mint||''),item]));
+      const positionQuantity=p=>{
+        const mint=String(p&&p.mint||'');
+        if(tokenSnapshotAvailable&&mint){
+          const token=chainBalances.get(mint);
+          return token?Math.max(0,Number(token.amount)||0):0;
+        }
+        return Math.max(0,Number(p&&p.quantity)||0);
+      };
+      const totalValue=visible.reduce((sum,p)=>{const m=livePositionMark(p);return sum+(m.fresh?positionQuantity(p)*m.price:0);},0);
+      visible.forEach(p=>{
+        const mint=String(p.mint||''),mark=livePositionMark(p),quantity=positionQuantity(p);
+        const value=mark.fresh?quantity*mark.price:null;
+        const invested=Math.max(0,Number(p.initialInvestedSol)||Number(p.investedSol)||0);
+        const pnl=mark.fresh?(Number(p.realizedProceedsSol)||0)+(value||0)-invested-(Number(p.totalFeesSol)||0):null;
+        const pnlText=pnl==null?'—':(pnl>=0?'+':'')+fmt(pnl,6)+' SOL';
+        const cap=Number(activePositionCaps[mint]||p.marketCapUsd||p.market_cap_usd||p.fdvUsd||p.fdv_usd||0);
+        const share=value!=null&&totalValue>0?(value/totalValue*100).toFixed(1)+'%':'—';
+        const values=[
+          String(p.tokenName||p.token_name||p.symbol||p.tokenSymbol||mint.slice(0,7)+'…'),
+          pnlText,
+          cap>0?'$'+cap.toLocaleString(undefined,{maximumFractionDigits:0}):'—',
+          share,
+          quantity>0?fmt(quantity,4):'—',
+          mark.fresh?fmt(mark.price,9)+' SOL':'—'
+        ];
+        const row=make('tr','');row.style.borderBottom='1px solid #252a31';
+        values.forEach((value,index)=>{
+          const td=make('td','',value);
+          if(index===4&&tokenSnapshotAvailable)td.title=tokenSnapshot.freshness==='stale'?'Confirmed Solana SPL balance (cached stale snapshot)':'Confirmed Solana SPL balance';
+          td.style.cssText='padding:12px 9px;font-size:13px;white-space:nowrap;color:'+(index===1&&pnl!=null?(pnl>=0?'#36c98f':'#ef6262'):'#d5d9df')+';font-weight:'+(index===1?'700':'400');
+          row.append(td);
+        });
+        const action=make('td','');action.style.cssText='padding:8px 9px;text-align:right';
+        const pending=orders.some(o=>String(o.mint||'')===mint&&o.side==='sell'&&(['prepared','broadcasting','submitted','unknown'].includes(String(o.status||''))||(o.status==='confirmed'&&!filledIds.has(String(o.id)))));
+        const sell=make('button','sniper-action','SELL');
+        sell.type='button';sell.disabled=pending||p.status==='sell_pending'||!p.id;
+        sell.title=pending?(state.lang==='ru'?'Продажа уже ожидает сверки':'Sell is awaiting reconciliation'):'';
+        sell.addEventListener('click',()=>{void submitManualLiveClose(String(p.id||''),sell);});
+        action.append(sell);row.append(action);body.append(row);
+      });
+      table.append(body);
+      const wrapper=make('div','');wrapper.style.cssText='width:100%;overflow-x:auto';
+      wrapper.append(table);host.append(wrapper);
+      void loadActivePositionCaps(visible).then(changed=>{if(changed)renderLiveDashboardViews();});
+      return;
     }
     if(historyMode&&state.liveHistoryLoading&&!visible.length){host.append(make('p','sniper-muted',state.lang==='ru'?'Загружаем историю сделок…':'Loading trade history…'));return;}
     if(historyMode&&state.liveHistoryError&&!visible.length){const note=make('p','sniper-muted',state.liveHistoryError);host.append(note);const retry=make('button','zs-live-history-more',state.lang==='ru'?'ПОВТОРИТЬ':'RETRY');retry.type='button';retry.addEventListener('click',()=>{void loadLiveDashboardHistory(true);});host.append(retry);return;}
