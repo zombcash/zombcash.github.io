@@ -1757,7 +1757,19 @@
         const pnl=mark.fresh?(Number(p.realizedProceedsSol)||0)+(value||0)-invested-(Number(p.totalFeesSol)||0):null;
         const cap=Number((state.liveMarketCaps&&state.liveMarketCaps[mint]&&state.liveMarketCaps[mint].marketCapUsd)||p.marketCapUsd||p.market_cap_usd||p.fdvUsd||p.fdv_usd||p.marketCap||0);
         const share=value!=null&&totalValue>0?value/totalValue*100:null;
-        const values=[name,mark.fresh?fmt(mark.price,10)+' SOL':'—',cap>0?'
+        const values=[name,mark.fresh?fmt(mark.price,10)+' SOL':'—',cap>0?'$'+cap.toLocaleString(undefined,{maximumFractionDigits:0}):'—',fmt(qty,4),pnl==null?(state.lang==='ru'?'НЕТ КОТИРОВКИ':'NO QUOTE'):(pnl>=0?'+':'')+fmt(pnl,6)+' SOL',share==null?'—':fmt(share,2)+'%'];
+        values.forEach((value,index)=>{const td=make('td','',value);td.style.cssText='padding:14px 10px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:'+(index===4?(pnl==null?'#9298a2':pnl>=0?'#22c58b':'#f0445e'):'#e6e8eb')+';';if(index===0){td.style.fontWeight='700';td.title=mint;}if(index===4)td.style.fontWeight='700';tr.append(td);});
+        const action=make('td','');action.style.cssText='padding:10px;text-align:right;';
+        const sell=make('button','sniper-action sniper-close zs-position-close','SELL');sell.type='button';sell.style.cssText='min-width:68px;padding:8px 12px;font-size:11px;';
+        const pending=(Array.isArray(data.orders)?data.orders:[]).some(o=>String(o.mint||'')===mint&&o.side==='sell'&&['prepared','broadcasting','submitted','unknown'].includes(String(o.status||'').toLowerCase()));
+        sell.disabled=pending||p.status==='sell_pending';sell.title=sell.disabled?(state.lang==='ru'?'SELL ожидает сверки':'SELL awaiting reconciliation'):'';
+        sell.addEventListener('click',()=>submitManualLiveClose(String(p.id||''),sell));action.append(sell);tr.append(action);tbody.append(tr);
+      });
+      table.append(tbody);host.append(table);
+      if(!visible.length)host.append(make('p','sniper-muted',state.lang==='ru'?'Открытых Live-позиций пока нет.':'No open Live positions yet.'));
+      if(visible.length){void refreshLivePositionMarketCaps(visible).then(ok=>{if(ok&&activeLiveTab()==='live-positions')renderLiveDashboardViews();});}
+      return;
+    }
       const mintLabel=String(p.mint||'');
       const tokenName=String(p.tokenName||p.token_name||(p.metadata&&p.metadata.name)||p.name||'').trim();
       const symbol=String(p.symbol||p.ticker||tokenName||((mintLabel.length>13)?mintLabel.slice(0,7)+'…'+mintLabel.slice(-5):mintLabel)||'TOKEN').toUpperCase();
