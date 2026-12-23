@@ -2002,7 +2002,7 @@
     const snapshot={
         positions:Array.isArray(data.positions)?data.positions:[],
         closedStats:data.closedStats&&typeof data.closedStats==='object'?data.closedStats:{},
-        orders:Array.isArray(data.orders)?data.orders:[]
+        orders:Array.isArray(data.orders)?data.orders:[],
         fills:Array.isArray(data.fills)?data.fills:[],
         balanceHistory:Array.isArray(data.balanceHistory)?data.balanceHistory:[],
         quoteReceipts:Array.isArray(data.quoteReceipts)?data.quoteReceipts:[],
