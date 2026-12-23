@@ -1752,7 +1752,7 @@
       visible.forEach(p=>{
         const tr=make('tr','');tr.style.borderBottom='1px solid #252a31';
         const mint=String(p.mint||''),name=String(p.tokenName||p.token_name||p.symbol||p.tokenSymbol||'TOKEN');
-        const mark=livePositionMark(p),qty=Number(p.quantity)||0,value=mark.fresh?qty*mark.price:null;
+        const mark=livePositionMark(p),chainBalance=state.liveChainBalances&&state.liveChainBalances[mint],qty=chainBalance?Number(chainBalance.amount):Number(p.quantity)||0,value=mark.fresh?qty*mark.price:null;
         const invested=Math.max(0,Number(p.initialInvestedSol)||Number(p.investedSol)||0);
         const pnl=mark.fresh?(Number(p.realizedProceedsSol)||0)+(value||0)-invested-(Number(p.totalFeesSol)||0):null;
         const cap=Number((state.liveMarketCaps&&state.liveMarketCaps[mint]&&state.liveMarketCaps[mint].marketCapUsd)||p.marketCapUsd||p.market_cap_usd||p.fdvUsd||p.fdv_usd||p.marketCap||0);
@@ -1767,7 +1767,7 @@
       });
       table.append(tbody);host.append(table);
       if(!visible.length)host.append(make('p','sniper-muted',state.lang==='ru'?'Открытых Live-позиций пока нет.':'No open Live positions yet.'));
-      if(visible.length){void refreshLivePositionMarketCaps(visible).then(ok=>{if(ok&&activeLiveTab()==='live-positions')renderLiveDashboardViews();});}
+      if(visible.length){void Promise.all([refreshLivePositionMarketCaps(visible),refreshLivePositionChainBalances()]).then(results=>{if(results.some(Boolean)&&activeLiveTab()==='live-positions')renderLiveDashboardViews();});}
       return;
     }
       const mintLabel=String(p.mint||'');
@@ -2058,6 +2058,40 @@
       return true;
     })().finally(()=>{liveMarketCapRefreshPromise=null;});
     return liveMarketCapRefreshPromise;
+  }
+  let liveChainBalanceRefreshAt=0,liveChainBalancePromise=null;
+  async function refreshLivePositionChainBalances(){
+    const snapshot=state.liveDashboard&&state.liveDashboard.walletBalance||{};
+    const owner=String(snapshot.publicKey||'');
+    if(!owner)return false;
+    const now=Date.now();
+    if(liveChainBalancePromise||now-liveChainBalanceRefreshAt<12000)return liveChainBalancePromise;
+    liveChainBalanceRefreshAt=now;
+    liveChainBalancePromise=(async()=>{
+      const rpc='https://api.mainnet-beta.solana.com';
+      const programs=['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA','TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'];
+      const responses=await Promise.all(programs.map(async(program,id)=>{
+        const response=await fetch(rpc,{method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',body:JSON.stringify({jsonrpc:'2.0',id:id+1,method:'getTokenAccountsByOwner',params:[owner,{programId:program},{encoding:'jsonParsed',commitment:'confirmed'}]})});
+        if(!response.ok)throw new Error('Solana RPC HTTP '+response.status);
+        const body=await response.json();if(body.error)throw new Error('Solana RPC token balance error');
+        return body.result&&Array.isArray(body.result.value)?body.result.value:[];
+      }));
+      const totals={};
+      responses.flat().forEach(account=>{
+        const info=account&&account.account&&account.account.data&&account.account.data.parsed&&account.account.data.parsed.info||{};
+        const amount=info.tokenAmount||{},mint=String(info.mint||''),raw=String(amount.amount||'');
+        const decimals=Number(amount.decimals);
+        if(!mint||!/^\d+$/.test(raw)||!Number.isInteger(decimals)||decimals<0||decimals>18)return;
+        const old=totals[mint]||{raw:0n,decimals};
+        if(old.decimals!==decimals)return;
+        old.raw+=BigInt(raw);totals[mint]=old;
+      });
+      const balances={};
+      Object.entries(totals).forEach(([mint,item])=>{balances[mint]={amount:Number(item.raw)/Math.pow(10,item.decimals),rawAmount:item.raw.toString(),decimals:item.decimals,updatedAt:Date.now(),commitment:'confirmed'};});
+      state.liveChainBalances=balances;state.liveChainBalancesAt=Date.now();state.liveChainBalancesError=null;
+      return true;
+    })().catch(error=>{state.liveChainBalancesError=String(error&&error.message||'Solana RPC unavailable');return false;}).finally(()=>{liveChainBalancePromise=null;});
+    return liveChainBalancePromise;
   }
   function renderLivePositionsPanel(){
     const view=$('zs-live-positions-view');if(!view||state.tradingMode!=='live'||activeLiveTab()!=='live-positions')return;
