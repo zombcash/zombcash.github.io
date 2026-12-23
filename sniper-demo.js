@@ -1755,7 +1755,7 @@
         const mark=livePositionMark(p),qty=Number(p.quantity)||0,value=mark.fresh?qty*mark.price:null;
         const invested=Math.max(0,Number(p.initialInvestedSol)||Number(p.investedSol)||0);
         const pnl=mark.fresh?(Number(p.realizedProceedsSol)||0)+(value||0)-invested-(Number(p.totalFeesSol)||0):null;
-        const cap=Number(p.marketCapUsd||p.market_cap_usd||p.fdvUsd||p.fdv_usd||p.marketCap||0);
+        const cap=Number((state.liveMarketCaps&&state.liveMarketCaps[mint]&&state.liveMarketCaps[mint].marketCapUsd)||p.marketCapUsd||p.market_cap_usd||p.fdvUsd||p.fdv_usd||p.marketCap||0);
         const share=value!=null&&totalValue>0?value/totalValue*100:null;
         const values=[name,mark.fresh?fmt(mark.price,10)+' SOL':'—',cap>0?'
       const mintLabel=String(p.mint||'');
@@ -2016,6 +2016,36 @@
     const at=liveMarkTimestamp(position&&(position.lastMarkAt||position.liveMarkAt));
     const ageSeconds=at==null?null:Math.max(0,Math.floor((now-at)/1000));
     return {price:Number.isFinite(price)&&price>0?price:null,at,ageSeconds,fresh:Number.isFinite(price)&&price>0&&at!=null&&ageSeconds<=90};
+  }
+  let liveMarketCapRefreshAt=0,liveMarketCapRefreshPromise=null;
+  async function refreshLivePositionMarketCaps(positions){
+    const now=Date.now();
+    if(liveMarketCapRefreshPromise||now-liveMarketCapRefreshAt<15000)return liveMarketCapRefreshPromise;
+    const mints=[...new Set((positions||[]).map(p=>String(p&&p.mint||'')).filter(Boolean))].slice(0,90);
+    if(!mints.length)return null;
+    liveMarketCapRefreshAt=now;
+    liveMarketCapRefreshPromise=(async()=>{
+      const next={...(state.liveMarketCaps||{})};
+      for(let offset=0;offset<mints.length;offset+=30){
+        const batch=mints.slice(offset,offset+30);
+        try{
+          const response=await fetch(API+'/tokens/v1/solana/'+batch.map(encodeURIComponent).join(','),{cache:'no-store'});
+          if(!response.ok)continue;
+          const pairs=await response.json();
+          for(const pair of Array.isArray(pairs)?pairs:[]){
+            const mint=String(pair&&pair.baseToken&&pair.baseToken.address||'');
+            if(!batch.includes(mint))continue;
+            const candidate=Number(pair.marketCap||pair.fdv||0);
+            if(candidate>0&&(!next[mint]||candidate>Number(next[mint].marketCapUsd||0))){
+              next[mint]={marketCapUsd:candidate,priceUsd:Number(pair.priceUsd)||null,liquidityUsd:Number(pair.liquidity&&pair.liquidity.usd)||null,updatedAt:Date.now()};
+            }
+          }
+        }catch(_){}
+      }
+      state.liveMarketCaps=next;
+      return true;
+    })().finally(()=>{liveMarketCapRefreshPromise=null;});
+    return liveMarketCapRefreshPromise;
   }
   function renderLivePositionsPanel(){
     const view=$('zs-live-positions-view');if(!view||state.tradingMode!=='live'||activeLiveTab()!=='live-positions')return;
@@ -4026,6 +4056,7 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
       });
       table.append(tbody);host.append(table);
       if(!visible.length)host.append(make('p','sniper-muted',state.lang==='ru'?'Открытых Live-позиций пока нет.':'No open Live positions yet.'));
+      if(visible.length){void refreshLivePositionMarketCaps(visible).then(ok=>{if(ok&&activeLiveTab()==='live-positions')renderLiveDashboardViews();});}
       return;
     }
     visible.forEach(p=>{
