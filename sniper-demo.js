@@ -338,6 +338,7 @@
       const withdrawalEnabled=withdrawalConfig.enabled===true&&typeof withdrawalConfig.destination==='string';
       const withdrawalDestination=withdrawalConfig.destination||'';
       state.tradingMode=String(liveTrading.mode||'paper').toLowerCase();
+      const refreshButton=document.getElementById('zs-refresh-results');if(refreshButton)refreshButton.title=state.tradingMode==='live'?(state.lang==='ru'?'Обновить Live-позиции, ленту и баланс':'Refresh Live positions, feed and wallet balance'):(state.lang==='ru'?'Синхронизировать Paper-позиции с сервером и пересчитать цены и P/L':'Sync Paper positions from server and recalculate prices and P/L');
       if(state.tradingMode==='live')applyLiveStrategySettings(liveTrading);
       if(window.__zombcashSetLivePositionsTab)window.__zombcashSetLivePositionsTab(state.tradingMode==='live');
       if(state.tradingMode==='live')loadLiveDashboard();
@@ -1403,14 +1404,14 @@
   }
 
   async function syncFromServer(){
-    const token=authToken(),accountId=telegramId(),revision=state.historyRevision;if(!token||!accountId){updateSyncStatus('loginToSync');refreshWalletInfo();return;}
+    const token=authToken(),accountId=telegramId(),revision=state.historyRevision;if(!token||!accountId){updateSyncStatus('loginToSync');refreshWalletInfo();return false;}
     try{
       const response=await fetch(AUTH_API+'/api/sniper/paper',{headers:{'Authorization':'Bearer '+token},cache:'no-store'});
-      if(revision!==state.historyRevision||telegramId()!==accountId||authToken()!==token)return;
-      if(response.status===401){updateSyncStatus('loginAgain');return;}
-      if(!response.ok){updateSyncStatus('syncError');return;}
+      if(revision!==state.historyRevision||telegramId()!==accountId||authToken()!==token)return false;
+      if(response.status===401){updateSyncStatus('loginAgain');return false;}
+      if(!response.ok){updateSyncStatus('syncError');return false;}
       const data=await response.json();
-      if(revision!==state.historyRevision||telegramId()!==accountId||authToken()!==token)return;
+      if(revision!==state.historyRevision||telegramId()!==accountId||authToken()!==token)return false;
       // The authenticated server list is authoritative. Never re-upload local-only
       // rows here: they may have been deliberately deleted by the Clear History action.
       const remote=Array.isArray(data.positions)?data.positions.map(mapServerPosition):[];
@@ -1418,7 +1419,8 @@
       saveStore();renderPositions();
       updateSyncStatus('synced');
       refreshWalletInfo();
-    }catch(_){if(telegramId()===accountId&&authToken()===token)updateSyncStatus('syncError');}
+      return true;
+    }catch(_){if(telegramId()===accountId&&authToken()===token)updateSyncStatus('syncError');return false;}
   }
   function checkAccountChange(){
     const next=storageKey();
@@ -3424,7 +3426,7 @@
     @media(max-width:760px){.sniper-demo.zs-fullscreen.zs-history-mode{display:block!important;overflow:auto!important}.sniper-demo.zs-fullscreen.zs-history-mode #zs-journal-panel{min-height:180px!important}.sniper-demo.zs-fullscreen.zs-history-mode #zs-log{max-height:135px!important}}
     `;
     const header=dashNode('div','zs-head');const brand=dashNode('span','zs-brand','☣ ZOMBCASH');const title=dashNode('strong','zs-title','ZOMBIE SNIPER');const headActions=dashNode('div','zs-head-actions');const modeSwitch=dashNode('div','zs-mode-switch');modeSwitch.setAttribute('role','group');modeSwitch.setAttribute('aria-label','Trading mode');const demoModeBtn=dashNode('button','zs-mode-btn is-active','PAPER DEMO');demoModeBtn.type='button';demoModeBtn.setAttribute('aria-pressed','true');demoModeBtn.title='Switch to Paper Demo. No real transactions are sent.';const realModeBtn=dashNode('button','zs-mode-btn','LIVE MODE');realModeBtn.type='button';realModeBtn.setAttribute('aria-pressed','false');realModeBtn.title='Switch to Live wallet monitoring. This does not arm real orders.';function showModeConfirm(){return new Promise(resolve=>{const ru=state.lang==='ru';const overlay=dashNode('div','zs-mode-confirm-overlay');overlay.style.cssText='position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:20px;background:rgba(3,8,6,.82);backdrop-filter:blur(5px);';const dialog=dashNode('section','zs-mode-confirm-dialog');dialog.setAttribute('role','dialog');dialog.setAttribute('aria-modal','true');dialog.setAttribute('aria-labelledby','zs-mode-confirm-title');dialog.style.cssText='width:min(460px,100%);box-sizing:border-box;padding:24px;background:linear-gradient(145deg,#17221b,#0b100d);border:1px solid #8da982;border-radius:12px;box-shadow:0 24px 80px rgba(0,0,0,.65);color:#eaf1e8;font:14px/1.5 system-ui,sans-serif;';const title=dashNode('h2','',ru?'Переключение в LIVE':'Switch to LIVE mode');title.id='zs-mode-confirm-title';title.style.cssText='margin:0 0 12px;font-size:20px;line-height:1.25;color:#eff8eb;';const message=dashNode('p','',ru?'Кошелёк и реальный баланс будут показаны в терминале. Реальные сделки останутся ВЫКЛЮЧЕНЫ. Для торговли потребуется отдельное включение Live-исполнения.':'Your wallet and real balance will appear in the terminal. Real orders will remain OFF. Live execution requires a separate explicit activation.');message.style.cssText='margin:0 0 22px;color:#c3d0c3;font-size:14px;';const actions=dashNode('div','');actions.style.cssText='display:flex;justify-content:flex-end;gap:10px;flex-wrap:wrap;';const cancel=dashNode('button','',ru?'Отмена':'Cancel');cancel.type='button';cancel.style.cssText='padding:10px 18px;border:1px solid #58665b;border-radius:6px;background:#202a23;color:#e3eae2;font-weight:700;cursor:pointer;';const confirm=dashNode('button','',ru?'Переключить в LIVE':'Switch to LIVE');confirm.type='button';confirm.style.cssText='padding:10px 18px;border:1px solid #a9c69d;border-radius:6px;background:#9dbb8e;color:#101910;font-weight:800;cursor:pointer;';actions.append(cancel,confirm);dialog.append(title,message,actions);overlay.append(dialog);document.body.append(overlay);const finish=value=>{overlay.remove();document.removeEventListener('keydown',onKey);resolve(value);};const onKey=e=>{if(e.key==='Escape')finish(false);};cancel.addEventListener('click',()=>finish(false));confirm.addEventListener('click',()=>finish(true));overlay.addEventListener('click',e=>{if(e.target===overlay)finish(false);});document.addEventListener('keydown',onKey);confirm.focus();});}
-async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMode==='live')return;if(!authToken()){window.alert(state.lang==='ru'?'Войди через Telegram, чтобы переключить режим.':'Sign in with Telegram to switch modes.');return;}if(nextMode==='live'&&!await showModeConfirm())return;demoModeBtn.disabled=true;realModeBtn.disabled=true;try{const response=await fetch(AUTH_API+'/api/sniper/settings',{method:'POST',headers:{'Authorization':'Bearer '+authToken(),'Content-Type':'application/json'},body:JSON.stringify({enabled:false,mode:nextMode}),cache:'no-store'});let result={};try{result=await response.json();}catch(_){}if(!response.ok)throw new Error(result.error||('HTTP '+response.status));window.location.reload();}catch(error){window.alert(error.message||'Could not switch trading mode.');demoModeBtn.disabled=false;realModeBtn.disabled=false;}}demoModeBtn.addEventListener('click',()=>switchTradingMode('paper'));realModeBtn.addEventListener('click',()=>switchTradingMode('live'));modeSwitch.append(demoModeBtn,realModeBtn);headActions.append(modeSwitch);const expand=dashNode('button','zs-expand','⛶ '+dcopy().fullScreen);expand.type='button';expand.title='Open terminal full screen';const refreshResultsBtn=dashNode('button','zs-refresh-results','↻ '+dcopy().refreshResults);refreshResultsBtn.type='button';refreshResultsBtn.title='Synchronize paper positions and refresh P/L';const refreshStatus=dashNode('span','zs-refresh-status',state.lang==='ru'?'ОЖИДАЕТ ОБНОВЛЕНИЯ':'READY');refreshStatus.setAttribute('role','status');refreshStatus.setAttribute('aria-live','polite');Object.assign(refreshStatus.style,{display:'inline-flex',alignItems:'center',minHeight:'28px',padding:'5px 9px',border:'1px solid #718078',borderRadius:'4px',background:'#18221c',color:'#b8c9b5',font:'800 10px system-ui',letterSpacing:'.04em',whiteSpace:'nowrap'});function syncFullscreenButton(){const on=root.classList.contains('zs-fullscreen');document.body.classList.toggle('zs-lock',on);expand.textContent=on?'✕ '+dcopy().exitFullScreen:'⛶ '+dcopy().fullScreen;}
+async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMode==='live')return;if(!authToken()){window.alert(state.lang==='ru'?'Войди через Telegram, чтобы переключить режим.':'Sign in with Telegram to switch modes.');return;}if(nextMode==='live'&&!await showModeConfirm())return;demoModeBtn.disabled=true;realModeBtn.disabled=true;try{const response=await fetch(AUTH_API+'/api/sniper/settings',{method:'POST',headers:{'Authorization':'Bearer '+authToken(),'Content-Type':'application/json'},body:JSON.stringify({enabled:false,mode:nextMode}),cache:'no-store'});let result={};try{result=await response.json();}catch(_){}if(!response.ok)throw new Error(result.error||('HTTP '+response.status));window.location.reload();}catch(error){window.alert(error.message||'Could not switch trading mode.');demoModeBtn.disabled=false;realModeBtn.disabled=false;}}demoModeBtn.addEventListener('click',()=>switchTradingMode('paper'));realModeBtn.addEventListener('click',()=>switchTradingMode('live'));modeSwitch.append(demoModeBtn,realModeBtn);headActions.append(modeSwitch);const expand=dashNode('button','zs-expand','⛶ '+dcopy().fullScreen);expand.type='button';expand.title='Open terminal full screen';const refreshResultsBtn=dashNode('button','zs-refresh-results','↻ '+dcopy().refreshResults);refreshResultsBtn.type='button';refreshResultsBtn.title=state.tradingMode==='live'?(state.lang==='ru'?'Обновить Live-позиции, ленту и баланс':'Refresh Live positions, feed and wallet balance'):(state.lang==='ru'?'Синхронизировать Paper-позиции с сервером и пересчитать цены и P/L':'Sync Paper positions from server and recalculate prices and P/L');const refreshStatus=dashNode('span','zs-refresh-status',state.lang==='ru'?'ОЖИДАЕТ ОБНОВЛЕНИЯ':'READY');refreshStatus.setAttribute('role','status');refreshStatus.setAttribute('aria-live','polite');Object.assign(refreshStatus.style,{display:'inline-flex',alignItems:'center',minHeight:'28px',padding:'5px 9px',border:'1px solid #718078',borderRadius:'4px',background:'#18221c',color:'#b8c9b5',font:'800 10px system-ui',letterSpacing:'.04em',whiteSpace:'nowrap'});function syncFullscreenButton(){const on=root.classList.contains('zs-fullscreen');document.body.classList.toggle('zs-lock',on);expand.textContent=on?'✕ '+dcopy().exitFullScreen:'⛶ '+dcopy().fullScreen;}
     function enterDashboardFullscreen(){
       // Use the browser content viewport; keep Chrome's browser chrome visible.
       mountDashboardOverlay();
@@ -3785,6 +3787,7 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
     const button=$('zs-refresh-results');
     const ru=state.lang==='ru';
     const idleLabel='↻ '+dcopy().refreshResults;
+    if(button)button.title=state.tradingMode==='live'?(ru?'Обновить Live-позиции, ленту и баланс':'Refresh Live positions, feed and wallet balance'):(ru?'Синхронизировать Paper-позиции с сервером и пересчитать цены и P/L':'Sync Paper positions from server and recalculate prices and P/L');
     if(button){
       button.disabled=true;button.setAttribute('aria-busy','true');button.dataset.refreshState='loading';
       button.textContent='⟳ '+(ru?'ОБНОВЛЯЮ…':'UPDATING…');setRefreshStatus('loading',ru?'ОБНОВЛЯЮ ДАННЫЕ…':'REFRESHING DATA…');
@@ -3845,8 +3848,8 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
           state.renderWalletQuoteReceipts();
       }else{
         const tasks=[];
-        if(authToken())tasks.push(bounded(syncFromServer(),'History sync'));
-        tasks.push(bounded(updatePositions(),'Position refresh'));
+        if(authToken())tasks.push(bounded(syncFromServer(),'Paper positions sync'));
+        tasks.push(bounded(updatePositions(),'Paper price and P/L refresh'));
         results=await Promise.allSettled(tasks);
         renderPositions();
       }
