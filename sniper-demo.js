@@ -1804,6 +1804,7 @@
         if(tokenCell){
           const tokenButton=make('button','zs-active-token-copy',values[0]+'  ⧉');
           tokenButton.type='button';
+          tokenButton.style.cssText='display:inline-flex;align-items:center;gap:6px;padding:4px 6px;border:1px solid #536357;border-radius:4px;background:#1b2921;color:#dce9dc;font:600 12px system-ui;cursor:pointer';
           tokenButton.disabled=!mint;
           tokenButton.title=mint
             ?(state.lang==='ru'?'Скопировать адрес контракта':'Copy contract address')
