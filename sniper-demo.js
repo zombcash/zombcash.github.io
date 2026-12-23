@@ -1655,7 +1655,19 @@
     const positions=Array.isArray(data.positions)?data.positions:[];
     const fills=Array.isArray(data.fills)?data.fills:[];
     const orders=Array.isArray(data.orders)?data.orders:[];
-    const visible=historyMode?(Array.isArray(state.liveHistoryItems)?state.liveHistoryItems:[]):positions.filter(p=>p.status==='open'||p.status==='sell_pending');
+    let visible=historyMode?(Array.isArray(state.liveHistoryItems)?state.liveHistoryItems:[]):positions.filter(p=>p.status==='open'||p.status==='sell_pending');
+    if(!historyMode){
+      const query=String(state.livePositionsQuery||'').trim().toLowerCase();
+      if(query)visible=visible.filter(p=>[p.tokenName,p.tokenSymbol,p.symbol,p.mint].some(v=>String(v||'').toLowerCase().includes(query)));
+      const sort=String(state.livePositionsSort||'newest');
+      const positionPnl=p=>{const mark=livePositionMark(p);return mark.fresh?(Number(p.realizedProceedsSol)||0)+(Number(p.quantity)||0)*mark.price-(Number(p.initialInvestedSol)||Number(p.investedSol)||0)-(Number(p.totalFeesSol)||0):Number.NEGATIVE_INFINITY;};
+      visible=visible.slice().sort((x,y)=>{
+        if(sort==='pnl_desc')return positionPnl(y)-positionPnl(x);
+        if(sort==='pnl_asc')return positionPnl(x)-positionPnl(y);
+        if(sort==='value_desc'){const ym=livePositionMark(y),xm=livePositionMark(x);return (ym.fresh?(Number(y.quantity)||0)*ym.price:Number.NEGATIVE_INFINITY)-(xm.fresh?(Number(x.quantity)||0)*xm.price:Number.NEGATIVE_INFINITY);}
+        return Date.parse(y.openedAt||y.opened_at||y.createdAt||y.created_at||0)-Date.parse(x.openedAt||x.opened_at||x.createdAt||x.created_at||0);
+      });
+    }
     const filledIds=new Set(fills.map(f=>String(f.orderId)));
     const unmatched=historyMode?[]:orders.filter(o=>o.status==='confirmed'&&!filledIds.has(String(o.id)));
     const failedOrders=historyMode?orders.filter(o=>String(o.status||'').toLowerCase()==='failed'):[];
@@ -1750,23 +1762,24 @@
       const realizedProceeds=Math.max(0,Number(p.realizedProceedsSol)||0);
       const quantity=Number(p.quantity)||0;
       const entry=Number(p.entryPrice)||0;
-      const mark=Number(p.lastMarkPrice)||entry;
-      const marketValue=quantity*mark;
-      if(!p.liveMarkAt&&p.lastMarkAt)p.liveMarkAt=p.lastMarkAt;
+      const markInfo=livePositionMark(p);
+      const mark=markInfo.price;
+      const marketValue=markInfo.fresh?quantity*mark:null;
+      const hasFreshMark=markInfo.fresh;
       const recordedFees=Math.max(0,Number(p.totalFeesSol)||0);
       const estimatedGross=realizedProceeds+marketValue-initialInvested;
       const estimatedNet=estimatedGross-recordedFees;
       const isOpen=p.status==='open'||p.status==='sell_pending';
       const pendingQuote=p.quoteValuationPending===true;
       const quoteReceipts=Array.isArray(p.quoteReceipts)?p.quoteReceipts:[];
-      const tradePnl=isOpen?estimatedNet:(Number(p.netPnlSol)||0);
+      const tradePnl=isOpen&&hasFreshMark?estimatedNet:(Number(p.netPnlSol)||0);
       const tradePct=initialInvested>0?tradePnl/initialInvested*100:(Number(p.netPnlPct)||0);
       const cashAvailable=!isOpen&&!pendingQuote&&hasConfirmedWalletCash(p);
-      const pnl=pendingQuote?null:isOpen?tradePnl:cashAvailable?Number(p.walletPnlSol):null;
+      const pnl=pendingQuote?null:isOpen?(hasFreshMark?tradePnl:null):cashAvailable?Number(p.walletPnlSol):null;
       const pnlPct=isOpen?tradePct:cashAvailable&&p.walletPnlPct!=null&&Number.isFinite(Number(p.walletPnlPct))?Number(p.walletPnlPct):null;
       const signedSol=(value,precision=9)=>(value>=0?'+':'')+fmt(value,precision)+' SOL';
       const signedPct=value=>value==null?'':' · '+(value>=0?'+':'')+fmt(value,2)+'%';
-      const unreconciled=pendingQuote?(state.lang==='ru'?'ПОЛУЧЕНО НЕ SOL':'NON-SOL RECEIPT'):(state.lang==='ru'?'SOL НЕ СВЕРЕНО':'SOL NOT RECONCILED');
+      const unreconciled=pendingQuote?(state.lang==='ru'?'ПОЛУЧЕНО НЕ SOL':'NON-SOL RECEIPT'):(isOpen&&!hasFreshMark?(state.lang==='ru'?'НЕТ СВЕЖЕЙ КОТИРОВКИ':'NO FRESH QUOTE'):(state.lang==='ru'?'SOL НЕ СВЕРЕНО':'SOL NOT RECONCILED'));
       head.append(identity,make('strong','zs-position-pnl '+(pnl==null?'':pnl>=0?'is-positive':'is-negative'),pnl==null?unreconciled:signedSol(pnl,isOpen?6:9)));
       const operationAt=p.closedAt||p.closed_at||p.openedAt||p.opened_at||p.createdAt||p.created_at;
       if(operationAt){
@@ -1781,11 +1794,11 @@
         if(realizedProceeds>0)metric(state.lang==='ru'?'ПОЛУЧЕНО ОТ ЧАСТИЧНОЙ ПРОДАЖИ':'PARTIAL SALE PROCEEDS',fmt(realizedProceeds,9)+' SOL');
         metric(state.lang==='ru'?'КОЛИЧЕСТВО':'TOKEN AMOUNT',fmt(quantity,4));
         metric(state.lang==='ru'?'ЦЕНА ВХОДА':'ENTRY PRICE',fmt(entry,9)+' SOL');
-        metric(state.lang==='ru'?'ТЕКУЩАЯ ЦЕНА':'CURRENT PRICE',fmt(mark,9)+' SOL');
-        metric(state.lang==='ru'?'СТОИМОСТЬ ОСТАТКА':'REMAINING MARKET VALUE',fmt(marketValue,6)+' SOL');
+        metric(state.lang==='ru'?'ТЕКУЩАЯ ЦЕНА':'CURRENT PRICE',hasFreshMark?fmt(mark,9)+' SOL':'—');
+        metric(state.lang==='ru'?'СТОИМОСТЬ ОСТАТКА':'REMAINING MARKET VALUE',hasFreshMark?fmt(marketValue,6)+' SOL':'—');
         metric(state.lang==='ru'?'ЗАПИСАННЫЕ КОМИССИИ':'RECORDED FEES',fmt(recordedFees,9)+' SOL');
-        metric(state.lang==='ru'?'P/L ВСЕЙ СДЕЛКИ (ОЦЕНКА)':'TRADE P/L (EST.)',pendingQuote?(state.lang==='ru'?'ОЦЕНКА ОЖИДАЕТСЯ':'VALUATION PENDING'):signedSol(tradePnl,6)+signedPct(tradePct));
-        metric(state.lang==='ru'?'ВАЛОВЫЙ P/L':'GROSS P/L',pendingQuote?'—':signedSol(estimatedGross,6));
+        metric(state.lang==='ru'?'P/L ВСЕЙ СДЕЛКИ (ОЦЕНКА)':'TRADE P/L (EST.)',pendingQuote?(state.lang==='ru'?'ОЦЕНКА ОЖИДАЕТСЯ':'VALUATION PENDING'):!hasFreshMark?(state.lang==='ru'?'НЕТ СВЕЖЕЙ КОТИРОВКИ':'NO FRESH QUOTE'):signedSol(tradePnl,6)+signedPct(tradePct));
+        metric(state.lang==='ru'?'ВАЛОВЫЙ P/L':'GROSS P/L',!hasFreshMark?'—':signedSol(estimatedGross,6));
       }else{
         metric(state.lang==='ru'?'ПОКУПКА · ОБМЕН':'SWAP BUY',fmt(initialInvested,9)+' SOL');
         metric(state.lang==='ru'?'ПРОДАЖА · ОБМЕН':'SWAP SELL',pendingQuote&&realizedProceeds===0?(state.lang==='ru'?'НЕ-SOL':'NON-SOL'):fmt(realizedProceeds,9)+' SOL');
@@ -1822,10 +1835,9 @@
       else link.removeAttribute('href');
       contract.append(copyBtn,link);
       if(isOpen){
-        const markAgeSeconds=p.liveMarkAt?Math.max(0,Math.round((Date.now()-Number(p.liveMarkAt))/1000)):null;
-      const freshness=make('small','zs-position-reason',p.liveMarkAt
-          ?(state.lang==='ru'?'Рынок: ':'Market: ')+new Date(p.liveMarkAt).toLocaleTimeString()+' · '+(state.lang==='ru'?'обновлено ':'updated ')+markAgeSeconds+'s · '+String(p.liveMarkSource||'DexScreener').toUpperCase()
-          :(state.lang==='ru'?'НЕТ СВЕЖЕЙ КОТИРОВКИ · показана последняя сохранённая цена':'NO FRESH QUOTE · showing last stored mark'));
+        const freshness=make('small','zs-position-reason',markInfo.at!=null
+          ?(state.lang==='ru'?'Рынок: ':'Market: ')+new Date(markInfo.at).toLocaleTimeString()+' · '+(state.lang==='ru'?'обновлено ':'updated ')+markInfo.ageSeconds+'s · '+(hasFreshMark?'LIVE':'STALE')
+          :(state.lang==='ru'?'НЕТ КОТИРОВКИ':'NO QUOTE'));
         const pendingSellOrder=orders.filter(o=>String(o.mint||'')===mint&&o.side==='sell'&&(
           ['prepared','broadcasting','submitted','unknown'].includes(String(o.status||''))||
           (o.status==='confirmed'&&!filledIds.has(String(o.id)))
@@ -1947,7 +1959,7 @@
   async function refreshLiveWalletBalance(force=false){
     const token=authToken();
     if(!token||state.tradingMode!=='live'||state.liveWalletBalanceLoading)return false;
-    if(!force&&state.liveWalletBalanceToken===token&&Date.now()-(state.liveWalletBalanceRequestedAt||0)<60000)return;
+    if(!force&&state.liveWalletBalanceToken===token&&Date.now()-(state.liveWalletBalanceRequestedAt||0)<15000)return;
     state.liveWalletBalanceLoading=true;
     state.liveWalletBalanceToken=token;state.liveWalletBalanceRequestedAt=Date.now();
     const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),8000);
@@ -1978,22 +1990,57 @@
       }
     }
   }
+  function liveMarkTimestamp(value){
+    if(value==null||value==='')return null;
+    if(typeof value==='number'&&Number.isFinite(value))return value<100000000000?value*1000:value;
+    const numeric=Number(value);
+    if(Number.isFinite(numeric)&&numeric>0)return numeric<100000000000?numeric*1000:numeric;
+    const parsed=Date.parse(String(value));
+    return Number.isFinite(parsed)?parsed:null;
+  }
+  function livePositionMark(position,now=Date.now()){
+    const price=Number(position&&position.lastMarkPrice);
+    const at=liveMarkTimestamp(position&&(position.lastMarkAt||position.liveMarkAt));
+    const ageSeconds=at==null?null:Math.max(0,Math.floor((now-at)/1000));
+    return {price:Number.isFinite(price)&&price>0?price:null,at,ageSeconds,fresh:Number.isFinite(price)&&price>0&&at!=null&&ageSeconds<=90};
+  }
   function renderLivePositionsPanel(){
     const view=$('zs-live-positions-view');if(!view||state.tradingMode!=='live'||activeLiveTab()!=='live-positions')return;
     const data=state.liveDashboard||{},positions=(Array.isArray(data.positions)?data.positions:[]).filter(p=>p&&['open','sell_pending'].includes(String(p.status||'').toLowerCase()));
     const summary=$('zs-live-positions-summary'),list=$('zs-live-positions-list');if(!summary||!list)return;summary.replaceChildren();
     const metric=(label,value,extra='')=>{const card=make('div','zs-live-position-kpi');card.append(make('small','',label),make('strong',extra,value));summary.append(card);};
     const remainingCost=positions.reduce((sum,p)=>sum+Math.max(0,Number(p.investedSol)||0),0);
-    const value=positions.reduce((sum,p)=>sum+Math.max(0,Number(p.quantity)||0)*Math.max(0,Number(p.lastMarkPrice)||Number(p.entryPrice)||0),0);
-    const pnl=positions.reduce((sum,p)=>sum+Math.max(0,Number(p.realizedProceedsSol)||0)+Math.max(0,Number(p.quantity)||0)*Math.max(0,Number(p.lastMarkPrice)||Number(p.entryPrice)||0)-Math.max(0,Number(p.initialInvestedSol)||Number(p.investedSol)||0)-Math.max(0,Number(p.totalFeesSol)||0),0);
+    const marked=positions.map(p=>({position:p,mark:livePositionMark(p)}));
+    const unpriced=marked.filter(item=>!item.mark.fresh).length;
+    const value=marked.reduce((sum,item)=>sum+(item.mark.fresh?Math.max(0,Number(item.position.quantity)||0)*item.mark.price:0),0);
+    const freshPnl=marked.reduce((sum,item)=>sum+(item.mark.fresh
+      ?Math.max(0,Number(item.position.realizedProceedsSol)||0)+Math.max(0,Number(item.position.quantity)||0)*item.mark.price-Math.max(0,Number(item.position.initialInvestedSol)||Number(item.position.investedSol)||0)-Math.max(0,Number(item.position.totalFeesSol)||0)
+      :0),0);
     metric(state.lang==='ru'?'БАЛАНС КОШЕЛЬКА':'WALLET BALANCE',state.liveWalletBalanceText||'—');
     const balance=summary.querySelector('strong');if(balance)balance.id='zs-live-positions-wallet-balance';
     metric(state.lang==='ru'?'ОТКРЫТЫЕ ПОЗИЦИИ':'OPEN POSITIONS',String(positions.length));
-    metric(state.lang==='ru'?'ОСТАТОК · СЕБЕСТ. / РЫНОК':'REMAINING · COST / VALUE',fmt(remainingCost,6)+' / '+fmt(value,6)+' SOL');
-    metric(state.lang==='ru'?'ТЕКУЩИЙ P/L':'CURRENT P/L',(pnl>=0?'+':'')+fmt(pnl,6)+' SOL',pnl>=0?'is-positive':'is-negative');
+    metric(state.lang==='ru'?'ОСТАТОК · СЕБЕСТ. / РЫНОК':'REMAINING · COST / VALUE',fmt(remainingCost,6)+' / '+(unpriced?(state.lang==='ru'?'ЧАСТИЧНО ':'PARTIAL ')+fmt(value,6)+' SOL · '+unpriced+(state.lang==='ru'?' без цены':' unpriced'):fmt(value,6)+' SOL'));
+    metric(state.lang==='ru'?'ТЕКУЩИЙ P/L':'CURRENT P/L',unpriced?'— · '+unpriced+(state.lang==='ru'?' без котировки':' unpriced'):(freshPnl>=0?'+':'')+fmt(freshPnl,6)+' SOL',unpriced?'':freshPnl>=0?'is-positive':'is-negative');
     const heading=$('zs-live-positions-heading'),note=$('zs-live-positions-note');
     if(heading)heading.textContent=state.lang==='ru'?'ОТКРЫТЫЕ LIVE-ПОЗИЦИИ':'OPEN LIVE POSITIONS';
-    if(note)note.textContent=state.lang==='ru'?'Рыночная стоимость — оценка, не сумма гарантированной продажи.':'Market value is an estimate, not guaranteed sale proceeds.';
+    if(note)note.textContent=state.lang==='ru'
+      ?'Рыночная стоимость — оценка, не сумма гарантированной продажи. Котировка считается свежей до 90 секунд; без свежей цены P/L не рассчитывается.'
+      :'Market value is an estimate, not guaranteed sale proceeds. Quotes are considered fresh for up to 90 seconds; P/L is withheld without a fresh mark.';
+    let toolbar=$('zs-live-positions-toolbar');
+    if(!toolbar){
+      toolbar=make('div','zs-live-positions-toolbar');toolbar.id='zs-live-positions-toolbar';
+      const search=make('input','zs-live-positions-search');search.type='search';search.id='zs-live-positions-search';search.autocomplete='off';
+      search.placeholder=state.lang==='ru'?'Поиск по названию или адресу токена':'Search token name or address';
+      search.setAttribute('aria-label',search.placeholder);search.value=state.livePositionsQuery||'';
+      search.addEventListener('input',()=>{state.livePositionsQuery=search.value;const target=$('zs-live-positions-list');if(target){target.replaceChildren();livePositionHistory('open',target);}});
+      const sort=make('select','zs-live-positions-sort');sort.id='zs-live-positions-sort';
+      [['newest',state.lang==='ru'?'Сначала новые':'Newest first'],['pnl_desc',state.lang==='ru'?'Сначала прибыльные':'Highest P/L'],['pnl_asc',state.lang==='ru'?'Сначала убыточные':'Lowest P/L'],['value_desc',state.lang==='ru'?'По стоимости':'Market value']].forEach(([value,label])=>{const option=make('option','',label);option.value=value;sort.append(option);});
+      sort.value=state.livePositionsSort||'newest';sort.addEventListener('change',()=>{state.livePositionsSort=sort.value;const target=$('zs-live-positions-list');if(target){target.replaceChildren();livePositionHistory('open',target);}});
+      toolbar.append(search,sort);list.parentNode.insertBefore(toolbar,list);
+    }else{
+      const search=$('zs-live-positions-search');if(search){search.placeholder=state.lang==='ru'?'Поиск по названию или адресу токена':'Search token name or address';if(search.value!==(state.livePositionsQuery||''))search.value=state.livePositionsQuery||'';}
+      const sort=$('zs-live-positions-sort');if(sort&&sort.value!==(state.livePositionsSort||'newest'))sort.value=state.livePositionsSort||'newest';
+    }
     list.replaceChildren();livePositionHistory('open',list);
   }
 
@@ -2006,8 +2053,17 @@
         fills:Array.isArray(data.fills)?data.fills:[],
         balanceHistory:Array.isArray(data.balanceHistory)?data.balanceHistory:[],
         quoteReceipts:Array.isArray(data.quoteReceipts)?data.quoteReceipts:[],
-        history:data.history||null
+        history:data.history||null,
+        walletBalance:data.walletBalance&&typeof data.walletBalance==='object'?data.walletBalance:null
       };
+      const walletBalance=snapshot.walletBalance;
+      if(walletBalance&&typeof walletBalance.sol==='number'&&Number.isFinite(walletBalance.sol)&&walletBalance.sol>=0){
+        state.liveWalletBalanceText=walletBalance.sol.toLocaleString(undefined,{minimumFractionDigits:6,maximumFractionDigits:9})+' SOL';
+        state.liveWalletBalanceFreshness=walletBalance.freshness||'unknown';
+      }else if(walletBalance&&walletBalance.freshness==='unavailable'){
+        state.liveWalletBalanceText=state.lang==='ru'?'НЕТ ДАННЫХ':'UNAVAILABLE';
+        state.liveWalletBalanceFreshness='unavailable';
+      }
       const changed=JSON.stringify(snapshot)!==JSON.stringify(state.liveDashboard);
       state.liveDashboardReceivedAt=Date.now();
       state.liveDashboardError=null;
@@ -2018,8 +2074,7 @@
       if(activeLiveTab()==='sniper')renderCandidates();
       renderLiveDashboardViews();updateLiveLedgerIndicator();
       if(activeLiveTab()==='wallet'&&typeof state.renderWalletQuoteReceipts==='function')state.renderWalletQuoteReceipts();
-      // Wallet balance is ancillary and never gates trading operations.
-      void refreshLiveWalletBalance();
+      // Confirmed SOL balance arrives with this SSE/REST snapshot; no separate dashboard polling.
     return true;
   }
 
@@ -2108,8 +2163,11 @@
                 updateLiveLedgerIndicator();
               }else if(frame.startsWith(': keep-alive')){
                 liveDashboardStreamConnected=true;
-                state.liveDashboardReceivedAt=Date.now();
+                state.liveDashboardHeartbeatAt=Date.now();
+                // Do not advance liveDashboardReceivedAt here: a heartbeat proves
+                // transport health, not that portfolio data was refreshed.
                 updateLiveLedgerIndicator();
+                // Wallet balance is delivered in the next changed snapshot, not by heartbeat polling.
               }
             }
           }
@@ -3765,6 +3823,8 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
     /* Compact the two rows of Live KPI cards so the trading workspace gets more viewport height. */
     style.textContent += '.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis{gap:5px!important;margin:0 0 3px!important;row-gap:5px!important;align-content:start!important}.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis>.zs-kpi{min-height:54px!important;height:54px!important;box-sizing:border-box!important;padding:6px 9px!important;gap:2px!important;justify-content:space-between!important;border-radius:4px!important}.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis>.zs-kpi small{font-size:9px!important;line-height:1.1!important;min-height:0!important;max-height:12px!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis>.zs-kpi strong{font-size:clamp(12px,1vw,16px)!important;line-height:1.05!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis>.zs-kpi-0 strong{font-size:clamp(11px,.95vw,15px)!important}@media(max-width:760px){.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis>.zs-kpi{height:48px!important;min-height:48px!important;padding:5px 7px!important}.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis>.zs-kpi small{font-size:8px!important}.sniper-demo.zs-fullscreen.zs-mode-live>.zs-kpis>.zs-kpi strong{font-size:12px!important}}';
     style.textContent += '.zs-live-strategy-note{margin:0;color:#aab8a9;font-size:11px;line-height:1.5}.zs-live-filter-panel{display:grid;gap:10px;margin:12px 0;padding:13px;border:1px solid #526457;border-radius:5px;background:#0d1510}.zs-live-filter-panel h3{margin:0;color:#dce7d9;font-size:11px;letter-spacing:.08em}.zs-live-filter-field{display:grid;gap:5px;color:#aebcae;font-size:10px;font-weight:800;letter-spacing:.05em}.zs-live-filter-field select{width:100%;min-height:34px;padding:6px 8px;border:1px solid #586b5a;border-radius:3px;background:#111a14;color:#e5eee2}.zs-live-filter-check{display:flex;align-items:center;gap:9px;color:#d1dbcf;font-size:11px}.zs-live-filter-check input{accent-color:#a8c59a;width:15px;height:15px}.zs-live-settings-mode .zs-presets{display:none!important}.zs-live-settings-mode #zs-settings-hint{color:#b8d0ad}.zs-live-settings-mode #zs-strategy-save-status{display:block;min-height:18px;color:#b8d0ad;font-weight:800;letter-spacing:.05em}.zs-live-settings-mode .zs-field[hidden]{display:none!important}.zs-live-positions-view{width:100%;max-width:1180px;min-width:0;margin:0 auto;padding:clamp(16px,2.4vw,28px)!important;box-sizing:border-box}.zs-live-positions-header{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}.zs-live-positions-header h3{margin:0;color:#e5eadf;font:800 16px/1.35 Orbitron,system-ui,sans-serif;letter-spacing:.08em}.zs-live-positions-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:18px 0;padding:14px 0;border-top:1px solid #ffffff20;border-bottom:1px solid #ffffff20}.zs-live-position-kpi{display:grid;gap:6px;min-width:0}.zs-live-position-kpi small{color:#9eaa9e;font:700 10px Rajdhani,system-ui,sans-serif;letter-spacing:.08em}.zs-live-position-kpi strong{color:#e9eee5;font:800 18px Rajdhani,system-ui,sans-serif;overflow-wrap:anywhere}.zs-live-position-kpi strong.is-positive{color:#8fce9a}.zs-live-position-kpi strong.is-negative{color:#e58b8b}.zs-live-positions-list{display:flex!important;flex-direction:column!important;gap:10px!important;width:100%!important;min-width:0!important}.zs-live-positions-list .zs-position-card{display:flex!important;flex-direction:column!important;align-items:stretch!important;gap:12px!important;width:100%!important;min-width:0!important;box-sizing:border-box!important;padding:16px!important;border:1px solid #536357!important;border-radius:6px!important;background:linear-gradient(135deg,#1c2520,#101714)!important;overflow:hidden!important}.zs-live-positions-list .zs-position-topline{display:flex!important;flex-direction:row!important;align-items:center!important;justify-content:space-between!important;gap:14px!important;width:100%!important;min-width:0!important}.zs-live-positions-list .zs-position-identity{display:flex!important;align-items:center!important;flex-wrap:wrap!important;gap:8px!important;min-width:0!important}.zs-live-positions-list .zs-position-symbol{display:block!important;position:static!important;font-size:16px!important;line-height:1.3!important;color:#eef2ec!important;overflow-wrap:anywhere!important}.zs-live-positions-list .zs-position-token-name{font-size:12px!important;color:#aab8a9!important}.zs-live-positions-list .zs-position-status{display:inline-flex!important;padding:4px 8px!important;border:1px solid #637464!important;border-radius:4px!important;font-size:10px!important;line-height:1.2!important;white-space:nowrap!important}.zs-live-positions-list .zs-position-pnl{display:block!important;position:static!important;flex:0 0 auto!important;text-align:right!important;font-size:16px!important;line-height:1.3!important;white-space:nowrap!important;font-variant-numeric:tabular-nums!important}.zs-live-positions-list .zs-position-metrics{display:grid!important;grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:8px!important;width:100%!important;min-width:0!important}.zs-live-positions-list .zs-position-metric{display:flex!important;flex-direction:column!important;align-items:flex-start!important;justify-content:center!important;gap:5px!important;min-width:0!important;padding:10px 11px!important;border:1px solid #ffffff16!important;border-radius:4px!important;background:#080e0b88!important;box-sizing:border-box!important}.zs-live-positions-list .zs-position-metric small{display:block!important;font-size:10px!important;line-height:1.3!important;letter-spacing:.06em!important;color:#9eaa9e!important;white-space:normal!important}.zs-live-positions-list .zs-position-metric strong{display:block!important;font-size:13px!important;line-height:1.35!important;color:#e2e9df!important;overflow-wrap:anywhere!important;font-variant-numeric:tabular-nums!important}.zs-live-positions-list .zs-position-contract{display:flex!important;align-items:center!important;flex-wrap:wrap!important;gap:10px!important;width:100%!important;min-width:0!important;padding-top:10px!important;border-top:1px solid #ffffff16!important}.zs-live-positions-list .zs-position-operation-time,.zs-live-positions-list .zs-position-reason{display:block!important;position:static!important;max-width:100%!important;font-size:11px!important;line-height:1.5!important;color:#bdc9b9!important;overflow-wrap:anywhere!important}.zs-live-positions-list .zs-position-address{font-size:11px!important;overflow-wrap:anywhere!important}.zs-live-positions-list .zs-position-close{align-self:flex-end!important;min-width:180px!important;min-height:36px!important;padding:8px 12px!important;font-size:11px!important}@media(max-width:900px){.zs-live-positions-list .zs-position-metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}}@media(max-width:520px){.zs-live-positions-list .zs-position-topline{align-items:flex-start!important;flex-direction:column!important}.zs-live-positions-list .zs-position-pnl{text-align:left!important}.zs-live-positions-list .zs-position-metrics{grid-template-columns:1fr!important}.zs-live-positions-list .zs-position-close{width:100%!important;min-width:0!important}}.sniper-demo.zs-live-positions-mode:not(.zs-fullscreen)>.zs-live-positions-view{display:block!important}.sniper-demo.zs-live-positions-mode:not(.zs-fullscreen)>.zs-layout{display:none!important}.sniper-demo.zs-fullscreen[data-active-tab="live-positions"]{grid-template-rows:58px 42px minmax(0,1fr)!important;grid-template-columns:minmax(0,1fr)!important}.sniper-demo.zs-fullscreen[data-active-tab="live-positions"]>.zs-live-positions-view{grid-row:3!important;grid-column:1!important;display:block!important;min-height:0!important;overflow:auto!important;width:100%!important;max-width:1280px!important;margin:0 auto!important}.sniper-demo.zs-fullscreen[data-active-tab="live-positions"]>.zs-layout,.sniper-demo.zs-fullscreen[data-active-tab="live-positions"]>.zs-kpis{display:none!important}@media(max-width:760px){.zs-live-positions-summary{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.zs-live-position-kpi strong{font-size:16px}.zs-live-positions-view{padding:12px!important}}';
+    style.textContent += '.sniper-demo.zs-mode-live .zs-live-positions-toolbar{display:flex!important;align-items:center!important;justify-content:space-between!important;gap:10px!important;margin:14px 0!important}.sniper-demo.zs-mode-live .zs-live-positions-search{flex:1 1 320px!important;min-width:0!important;max-width:520px!important;height:38px!important;padding:0 12px!important;border:1px solid #2b3139!important;border-radius:4px!important;background:#15191f!important;color:#eaecef!important;font:500 13px system-ui,sans-serif!important;outline:none!important}.sniper-demo.zs-mode-live .zs-live-positions-search:focus{border-color:#f0b90b!important}.sniper-demo.zs-mode-live .zs-live-positions-sort{flex:0 0 190px!important;min-width:0!important;height:38px!important;padding:0 10px!important;border:1px solid #2b3139!important;border-radius:4px!important;background:#15191f!important;color:#eaecef!important;font:600 12px system-ui,sans-serif!important}@media(max-width:520px){.sniper-demo.zs-mode-live .zs-live-positions-toolbar{align-items:stretch!important;flex-direction:column!important}.sniper-demo.zs-mode-live .zs-live-positions-search,.sniper-demo.zs-mode-live .zs-live-positions-sort{width:100%!important;max-width:none!important;flex-basis:38px!important}}';
+    style.textContent += '.sniper-demo.zs-mode-live .zs-live-positions-view{max-width:1440px!important;padding:clamp(16px,2.2vw,30px)!important;background:#0b0e11!important;color:#eaecef!important;border:1px solid #252a31!important;border-radius:8px!important;box-shadow:0 12px 36px rgba(0,0,0,.24)!important}.sniper-demo.zs-mode-live .zs-live-positions-header{min-height:44px!important;padding-bottom:14px!important;border-bottom:1px solid #252a31!important}.sniper-demo.zs-mode-live .zs-live-positions-header h3{font:650 20px/1.3 system-ui,-apple-system,Segoe UI,sans-serif!important;letter-spacing:0!important;color:#eaecef!important}.sniper-demo.zs-mode-live .zs-live-positions-summary{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:0!important;margin:0 0 18px!important;padding:18px 0!important;border-top:0!important;border-bottom:1px solid #252a31!important}.sniper-demo.zs-mode-live .zs-live-position-kpi{padding:5px 18px!important;border-right:1px solid #252a31!important}.sniper-demo.zs-mode-live .zs-live-position-kpi:first-child{padding-left:0!important}.sniper-demo.zs-mode-live .zs-live-position-kpi:last-child{border-right:0!important}.sniper-demo.zs-mode-live .zs-live-position-kpi small{font:600 11px/1.4 system-ui,sans-serif!important;letter-spacing:.035em!important;color:#848e9c!important}.sniper-demo.zs-mode-live .zs-live-position-kpi strong{font:650 clamp(16px,1.55vw,22px)/1.35 system-ui,sans-serif!important;color:#eaecef!important;font-variant-numeric:tabular-nums!important}.sniper-demo.zs-mode-live .zs-live-position-kpi strong.is-positive{color:#0ecb81!important}.sniper-demo.zs-mode-live .zs-live-position-kpi strong.is-negative{color:#f6465d!important}.sniper-demo.zs-mode-live .zs-live-positions-list{gap:0!important;border-top:1px solid #252a31!important}sniper-demo.zs-mode-live .zs-live-positions-list .zs-position-card{gap:10px!important;padding:15px 14px!important;border:0!important;border-bottom:1px solid #252a31!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;transition:background .15s ease!important}.sniper-demo.zs-mode-live .zs-live-positions-list .zs-position-card:hover{background:#15191f!important}.sniper-demo.zs-mode-live .zs-live-positions-list .zs-position-topline{padding-bottom:2px!important}.sniper-demo.zs-mode-live .zs-live-positions-list .zs-position-symbol{font:650 14px/1.4 system-ui,sans-serif!important;color:#eaecef!important}.sniper-demo.zs-mode-live .zs-live-positions-list .zs-position-pnl{font:700 14px/1.4 system-ui,sans-serif!important;font-variant-numeric:tabular-nums!important}.sniper-demo.zs-mode-live .zs-live-positions-list .zs-position-pnl.is-positive{color:#0ecb81!important}.sniper-demo.zs-mode-live .zs-live-positions-list .zs-position-pnl.is-negative{color:#f6465d!important}.sniper-demo.zs-mode-live .zs-live-positions-list .zs-position-metrics{grid-template-columns:repeat(4,minmax(0,1fr))!important;gap:7px!important}.sniper-demo.zs-mode-live .zs-live-positions-list .zs-position-metric{gap:3px!important;padding:8px 10px!important;border:1px solid #252a31!important;border-radius:4px!important;background:#101419!important}.sniper-demo.zs-mode-live .zs-live-positions-list .zs-position-metric small{font:600 9px/1.35 system-ui,sans-serif!important;letter-spacing:.035em!important;color:#848e9c!important}.sniper-demo.zs-mode-live .zs-live-positions-list .zs-position-metric strong{font:650 12px/1.4 system-ui,sans-serif!important;color:#eaecef!important;font-variant-numeric:tabular-nums!important}.sniper-demo.zs-mode-live .zs-live-positions-list .zs-position-contract{padding-top:8px!important;border-top:1px solid #252a31!important}.sniper-demo.zs-mode-live .zs-live-positions-list .zs-position-contract small{color:#848e9c!important}.sniper-demo.zs-mode-live .zs-live-positions-list .zs-position-address{color:#b7bdc6!important}.sniper-demo.zs-mode-live .zs-live-positions-list .zs-position-reason,.sniper-demo.zs-mode-live .zs-live-positions-list .zs-position-operation-time{color:#848e9c!important}.sniper-demo.zs-mode-live .zs-live-positions-list .zs-position-close{align-self:flex-start!important;min-width:150px!important;border:1px solid #f6465d!important;border-radius:4px!important;background:rgba(246,70,93,.1)!important;color:#f6465d!important;font-weight:750!important}.sniper-demo.zs-mode-live .zs-live-positions-list .zs-position-close:hover:not(:disabled){background:#f6465d!important;color:#fff!important}.sniper-demo.zs-mode-live .zs-live-positions-list .zs-position-close:disabled{opacity:.45!important;border-color:#5e6673!important;color:#848e9c!important;background:#15191f!important}@media(max-width:900px){.sniper-demo.zs-mode-live .zs-live-positions-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important}.sniper-demo.zs-mode-live .zs-live-position-kpi:nth-child(2){border-right:0!important}.sniper-demo.zs-mode-live .zs-live-position-kpi{padding:8px 10px!important}sniper-demo.zs-mode-live .zs-live-positions-list .zs-position-metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}}@media(max-width:520px){.sniper-demo.zs-mode-live .zs-live-positions-view{padding:12px!important}.sniper-demo.zs-mode-live .zs-live-positions-list .zs-position-card{padding:12px 8px!important}.sniper-demo.zs-mode-live .zs-live-positions-list .zs-position-metrics{grid-template-columns:repeat(2,minmax(0,1fr))!important}.sniper-demo.zs-mode-live .zs-live-positions-list .zs-position-close{width:100%!important}.sniper-demo.zs-mode-live .zs-live-position-kpi strong{font-size:15px!important}}';
     style.textContent += '.zs-wallet-view #zs-wallet-panel>.zs-wallet-activity{display:block!important;max-height:360px!important;overflow:auto!important;overscroll-behavior:contain!important;border-top:1px solid rgba(184,198,190,.18)!important}.zs-wallet-activity{display:grid!important;gap:0!important;width:100%!important;min-width:0!important}.zs-wallet-activity-item{display:grid!important;grid-template-columns:minmax(108px,.72fr) minmax(160px,1fr) minmax(190px,1.25fr) minmax(155px,1fr) minmax(125px,.8fr)!important;align-items:center!important;gap:14px!important;min-width:780px!important;padding:12px 10px!important;border-bottom:1px solid rgba(184,198,190,.13)!important;font:500 14px/1.35 system-ui,-apple-system,Segoe UI,sans-serif!important;font-variant-numeric:tabular-nums!important;white-space:nowrap!important;box-sizing:border-box!important}.zs-wallet-activity-status{display:inline-flex!important;align-items:center!important;justify-content:center!important;width:max-content!important;min-width:88px!important;padding:5px 9px!important;border:1px solid #66756a!important;border-radius:4px!important;color:#cbd5cb!important;font-size:11px!important;font-weight:700!important;letter-spacing:.035em!important}.zs-wallet-activity-status.is-in{color:#8fdaa4!important;border-color:#39764c!important;background:rgba(37,111,62,.13)!important}.zs-wallet-activity-status.is-out{color:#f09a9a!important;border-color:#8b4141!important;background:rgba(139,45,45,.13)!important}.zs-wallet-activity-status.is-failed{color:#f1a0a0!important;border-color:#8b4141!important}.zs-wallet-activity-time{color:#c3cbc4!important;font:500 13px/1.35 system-ui,-apple-system,Segoe UI,sans-serif!important;white-space:nowrap!important}.zs-wallet-activity-amount{font:700 15px/1.35 system-ui,-apple-system,Segoe UI,sans-serif!important;white-space:nowrap!important}.zs-wallet-activity-amount.is-in{color:#75d995!important}.zs-wallet-activity-amount.is-out{color:#f08080!important}.zs-wallet-activity-amount.is-neutral{color:#d5ddd5!important}.zs-wallet-activity-fee{color:#9ba79e!important;font:400 12px/1.35 system-ui,-apple-system,Segoe UI,sans-serif!important;white-space:nowrap!important;opacity:1!important}.zs-wallet-activity-link{color:#b8d5a5!important;font:600 12px/1.35 system-ui,-apple-system,Segoe UI,sans-serif!important;text-decoration:underline!important;text-underline-offset:3px!important;white-space:nowrap!important}@media(max-width:760px){.zs-wallet-view #zs-wallet-panel>.zs-wallet-activity{overflow-x:auto!important}.zs-wallet-activity-item{min-width:780px!important}}';
     /* WALLET RENT READABILITY — larger, high-contrast labels and controls in the SOL recovery area. */
     style.textContent += '.zs-wallet-view #zs-wallet-panel .zs-wallet-rent{display:grid!important;grid-template-columns:repeat(3,minmax(0,1fr))!important;align-items:center!important;gap:12px!important;padding:18px!important}.zs-wallet-view #zs-wallet-panel .zs-wallet-rent>strong,.zs-wallet-view #zs-wallet-panel .zs-wallet-rent>.zs-wallet-note,.zs-wallet-view #zs-wallet-panel .zs-wallet-rent>[role="status"],.zs-wallet-view #zs-wallet-panel .zs-wallet-rent>.zs-wallet-activity-link{grid-column:1/-1!important}.zs-wallet-view #zs-wallet-panel .zs-wallet-rent [hidden]{display:none!important}.zs-wallet-view #zs-wallet-panel .zs-wallet-rent-progress{grid-column:1/-1!important;width:100%!important;height:12px!important;accent-color:#9bcb8c}.zs-wallet-view #zs-wallet-panel .zs-wallet-rent>strong{font-size:19px!important;line-height:1.4!important;letter-spacing:.025em!important}.zs-wallet-view #zs-wallet-panel .zs-wallet-rent .zs-wallet-note{font-size:16px!important;line-height:1.65!important;color:#d0d9d0!important}.zs-wallet-view #zs-wallet-panel .zs-wallet-rent button{width:100%!important;min-height:44px!important;padding:11px 14px!important;font-size:14px!important;line-height:1.4!important;letter-spacing:.025em!important;white-space:normal!important}.zs-wallet-view #zs-wallet-panel .zs-wallet-rent>[role="status"]{font-size:16px!important;line-height:1.65!important;color:#e0e8df!important;overflow-wrap:anywhere!important}.zs-wallet-view #zs-wallet-panel>.zs-wallet-reconciliation:not(.zs-wallet-rent){gap:12px!important;padding:12px 0!important}.zs-wallet-view #zs-wallet-panel .zs-wallet-reconciliation-status,.zs-wallet-view #zs-wallet-panel .zs-wallet-scan-progress{font-size:15px!important;line-height:1.6!important;color:#d2dbd2!important}.zs-wallet-view #zs-wallet-panel .zs-wallet-set-baseline,.zs-wallet-view #zs-wallet-panel .zs-wallet-scan-history{min-height:42px!important;padding:10px 14px!important;font-size:14px!important;line-height:1.4!important;white-space:normal!important}@media(max-width:760px){.zs-wallet-view #zs-wallet-panel .zs-wallet-rent{grid-template-columns:minmax(0,1fr)!important;gap:10px!important;padding:14px!important}.zs-wallet-view #zs-wallet-panel .zs-wallet-rent>strong,.zs-wallet-view #zs-wallet-panel .zs-wallet-rent>.zs-wallet-note,.zs-wallet-view #zs-wallet-panel .zs-wallet-rent>[role="status"],.zs-wallet-view #zs-wallet-panel .zs-wallet-rent>.zs-wallet-activity-link{grid-column:1!important}.zs-wallet-view #zs-wallet-panel .zs-wallet-rent button{min-height:46px!important;font-size:15px!important}.zs-wallet-view #zs-wallet-panel .zs-wallet-reconciliation-status,.zs-wallet-view #zs-wallet-panel .zs-wallet-scan-progress{font-size:15px!important}}';
