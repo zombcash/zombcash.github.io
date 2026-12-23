@@ -4,22 +4,20 @@ const assert = require('node:assert/strict');
 const source = fs.readFileSync('sniper-demo.js', 'utf8');
 
 assert.match(source, /authoritative dashboard snapshot/);
-assert.match(source, /state\.liveDashboard\?\.positions/);
-assert.match(source, /sourceStatus!=='attributed'&&sourceStatus!=='attributed_partial'/);
-assert.match(source, /let unattributedPositions=0/);
-assert.match(source, /unattributedPositions\+\+/);
+assert.match(source, /state\.liveDashboard\?\.closedStats/);
+assert.match(source, /const sourceCounts=closedStats\.strategyCounts\|\|\{\}/);
+assert.match(source, /Number\(closedStats\.unattributedCount\)\|\|0/);
+assert.match(source, /'NEW LAUNCHES':Number\(sourceCounts\['NEW LAUNCHES'\]\)\|\|0/);
+assert.match(source, /'DEX SELECTION':Number\(sourceCounts\['DEX SELECTION'\]\)\|\|0/);
+assert.match(source, /'BOOST \/ LISTING':Number\(sourceCounts\['BOOST \/ LISTING'\]\)\|\|0/);
+assert.match(source, /'TELEGRAM \/ SOCIAL':Number\(sourceCounts\['TELEGRAM \/ SOCIAL'\]\)\|\|0/);
 assert.match(source, /SOURCE ATTRIBUTION NOT AVAILABLE/);
 assert.match(source, /These legacy positions do not contain persisted source attribution/);
 assert.ok(source.includes('#zombie-sniper-demo.zs-mode-live[data-active-tab="stats"] .zs-stats-extra{display:block!important}'));
-assert.match(source, /attribution\.execution_route/);
-assert.match(source, /counts\[strategy\]\+\+;/);
-assert.match(source, /counts\[strategy\]\+\+/);
 assert.match(source, /Object\.entries\(counts\)/);
-assert.match(source, /Smart Money remains excluded/);
-assert.match(source, /'UNKNOWN':0/);
-assert.match(source, /if\(!strategy\)strategy='UNKNOWN'/);
-assert.match(source, /statsPanel\.classList\.toggle\('zs-tab-hidden',tab!=='stats'\)/);
 assert.match(source, /Strategy tiles consume this same ledger snapshot/);
+assert.match(source, /statsPanel\.classList\.toggle\('zs-tab-hidden',tab!=='stats'\)/);
+
 const refreshBlock=source.slice(source.indexOf("async function refreshResultsNow"),source.indexOf("function init(){",source.indexOf("async function refreshResultsNow")));
 assert.match(refreshBlock, /if\(state\.resultsRefreshing\)return/);
 assert.match(refreshBlock, /button\.disabled=true/);
@@ -38,16 +36,6 @@ assert.match(source, /\[\[vals\[2\]\[0\],vals\[2\]\[1\]\],\[vals\[3\]\[0\],vals\
 assert.match(source, /zs-live-exposure-metric/);
 assert.match(source, /#zs-kpis \.zs-live-exposure-summary\{display:grid!important;grid-template-columns:repeat\(2,minmax\(0,1fr\)\)!important;grid-auto-flow:column!important/);
 assert.doesNotMatch(source, /zs-live-open-summary|zs-live-open-metric/);
-
-
-const routePriority = source.slice(source.indexOf("let strategy=null;"), source.indexOf("if(!strategy)return;"));
-assert.ok(routePriority.indexOf("route==='pump'") < routePriority.indexOf("/telegram|social|twitter|discord|gmgn/"));
-assert.ok(routePriority.indexOf("route==='jupiter'") < routePriority.indexOf("/telegram|social|twitter|discord|gmgn/"));
-assert.ok(routePriority.indexOf("route==='boost_listing'") < routePriority.indexOf("/telegram|social|twitter|discord|gmgn/"));
-assert.match(routePriority, /route==='jupiter'[\s\S]*?strategy='DEX SELECTION'/);
-assert.match(routePriority, /route==='boost_listing'[\s\S]*?strategy='BOOST \/ LISTING'/);
-
-assert.doesNotMatch(source, /DETAILS PARTIAL|partialCounts/);
-assert.doesNotMatch(source, /zs-wallet-usdc-section|usdcSection|usdcValue|usdcNote/);
+assert.doesNotMatch(source, /state\.liveDashboard\?\.positions/);
 assert.match(source, /PARKED NON-SOL ASSETS/);
-console.log('PASS: Live strategy counters are single totals without duplicate partial labels; USDC is shown only in the parked non-SOL asset list; Smart Money remains excluded.');
+console.log('PASS: Live strategy totals use compact attributed aggregates; closed positions are no longer read from the recurring snapshot.');

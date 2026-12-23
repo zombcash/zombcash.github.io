@@ -12,6 +12,8 @@ on:
       - 'tests/rent-bulk-queue.cjs'
       - 'tests/sniper-last-hour-pnl-smoke.cjs'
       - 'tests/sniper-live-strategy-attribution.cjs'
+      - 'tests/sniper-live-history-pagination.cjs'
+      - 'tests/sniper-live-closed-kpis.cjs'
   push:
     branches: [main]
     paths:
@@ -48,8 +50,12 @@ jobs:
           node --check tests/parked-sell-client-reconciliation.cjs
           node --check tests/sniper-last-hour-pnl-smoke.cjs
           node --check tests/sniper-live-strategy-attribution.cjs
+          node --check tests/sniper-live-history-pagination.cjs
+          node --check tests/sniper-live-closed-kpis.cjs
           node tests/sniper-last-hour-pnl-smoke.cjs
           node tests/sniper-live-strategy-attribution.cjs
+          node tests/sniper-live-history-pagination.cjs
+          node tests/sniper-live-closed-kpis.cjs
           node tests/parked-sell-client-reconciliation.cjs
           node tests/rent-bulk-queue.cjs
       - name: Install Playwright and Chromium

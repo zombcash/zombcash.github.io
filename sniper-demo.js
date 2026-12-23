@@ -64,7 +64,7 @@
 
   const $ = id => document.getElementById(id);
   function tradeFeedReady(feed=state.feed){return !!(feed&&(feed.pumpdevConnected||feed.shrineTradeConnected||feed.pumpportalTradeConnected));}
-  const state = { tradingMode:'paper', liveEnabled:false, liveWalletBalanceText:'CHECKING…', liveDashboard:{positions:[],orders:[],fills:[],balanceHistory:[],history:null}, liveDashboardLoading:false, lang:'en', candidates:[], positions:[], timer:null, positionTimer:null, busy:false, syncStatusKey:'saved', historyRevision:0, source:'pumpportal', requireSocials:false, excludeMayhem:false, nameQuery:'', creatorFilter:'any', feed:{connected:false,pumpdevEnabled:false,pumpdevConnected:false,pumpdevStatus:'unknown',paperEngineEnabled:false,paperEngineStatus:'waiting_for_trade_data_source'},smartMoneySourceEnabled:true,smartMoneySourceLoaded:false,smartMoneySourceSaving:false };
+  const state = { tradingMode:'paper', liveEnabled:false, liveWalletBalanceText:'CHECKING…', liveDashboard:{positions:[],closedStats:{},orders:[],fills:[],balanceHistory:[],history:null}, liveDashboardLoading:false, liveHistoryItems:[], liveHistoryHasMore:false, liveHistoryCursor:null, liveHistoryLoaded:false, liveHistoryLoading:false, liveHistoryError:null, liveHistoryAccount:'', lang:'en', candidates:[], positions:[], timer:null, positionTimer:null, busy:false, syncStatusKey:'saved', historyRevision:0, source:'pumpportal', requireSocials:false, excludeMayhem:false, nameQuery:'', creatorFilter:'any', feed:{connected:false,pumpdevEnabled:false,pumpdevConnected:false,pumpdevStatus:'unknown',paperEngineEnabled:false,paperEngineStatus:'waiting_for_trade_data_source'},smartMoneySourceEnabled:true,smartMoneySourceLoaded:false,smartMoneySourceSaving:false };
   let activeStorageKey = '';
   function detectLang(){
     const path = location.pathname.split('/').filter(Boolean);
@@ -1488,48 +1488,16 @@
       // These tiles report attributed Live positions from the already-loaded
       // authoritative dashboard snapshot. They do not count discovery candidates
       // and issue no additional Supabase/API request.
-      const counts={'NEW LAUNCHES':0,'DEX SELECTION':0,'BOOST / LISTING':0,'TELEGRAM / SOCIAL':0,'UNKNOWN':0};
-      const positions=Array.isArray(state.liveDashboard?.positions)?state.liveDashboard.positions:[];
-      let unattributedPositions=0;
-      positions.forEach(position=>{
-        const attribution=position&&(
-          position.sourceAttribution&&typeof position.sourceAttribution==='object'
-            ?position.sourceAttribution
-            :position.source_attribution&&typeof position.source_attribution==='object'
-              ?position.source_attribution:{}
-        );
-        const sourceStatus=String(attribution&&attribution.source_status||'');
-        if(sourceStatus!=='attributed'&&sourceStatus!=='attributed_partial'){unattributedPositions++;return;}
-        const route=String(attribution.execution_route||'').toLowerCase();
-        const keys=(Array.isArray(attribution.source_keys)?attribution.source_keys:[])
-          .map(value=>String(value).toLowerCase());
-        const labels=keys.join(' ');
-        // Smart Money remains excluded from the Live strategy totals until its
-        // separate attribution path is explicitly enabled.
-        if(/smart.?money|wallet.?copy|profitable.?wallet/.test(labels))return;
-        let strategy=null;
-        // The mux execution route identifies the selected strategy lane.
-        // Source keys may contain additional provenance (for example GMGN)
-        // and must not override the lane that actually produced the candidate.
-        if(route==='pump'){
-          strategy='NEW LAUNCHES';
-        }else if(route==='jupiter'){
-          strategy='DEX SELECTION';
-        }else if(route==='boost_listing'){
-          strategy='BOOST / LISTING';
-        }else if(/telegram|social|twitter|discord|gmgn/.test(labels)){
-          strategy='TELEGRAM / SOCIAL';
-        }else if(/dex|boost|listing/.test(labels)){
-          strategy='DEX SELECTION';
-        }else if(/pumpportal|new.?launch|launch/.test(labels)){
-          strategy='NEW LAUNCHES';
-        }
-        if(!strategy)strategy='UNKNOWN';
-        // attributed_partial retains complete source_keys and the selected execution_route;
-        // only oversized source_details were truncated. Count the known lane, but mark
-        // the affected subset so the main total is useful without hiding reduced detail.
-        counts[strategy]++;
-      });
+      const closedStats=state.liveDashboard?.closedStats||{};
+      const sourceCounts=closedStats.strategyCounts||{};
+      const counts={
+        'NEW LAUNCHES':Number(sourceCounts['NEW LAUNCHES'])||0,
+        'DEX SELECTION':Number(sourceCounts['DEX SELECTION'])||0,
+        'BOOST / LISTING':Number(sourceCounts['BOOST / LISTING'])||0,
+        'TELEGRAM / SOCIAL':Number(sourceCounts['TELEGRAM / SOCIAL'])||0,
+        'UNKNOWN':Number(sourceCounts.UNKNOWN)||0
+      };
+      const unattributedPositions=Math.max(0,Number(closedStats.unattributedCount)||0);
       const table=make('div','zs-live-source-counts');
       Object.assign(table.style,{display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',gap:'8px',width:'100%',alignItems:'stretch',overflow:'hidden'});
       Object.entries(counts).forEach(([name,count])=>{
@@ -1687,7 +1655,7 @@
     const positions=Array.isArray(data.positions)?data.positions:[];
     const fills=Array.isArray(data.fills)?data.fills:[];
     const orders=Array.isArray(data.orders)?data.orders:[];
-    const visible=positions.filter(p=>historyMode?p.status==='closed':p.status==='open'||p.status==='sell_pending');
+    const visible=historyMode?(Array.isArray(state.liveHistoryItems)?state.liveHistoryItems:[]):positions.filter(p=>p.status==='open'||p.status==='sell_pending');
     const filledIds=new Set(fills.map(f=>String(f.orderId)));
     const unmatched=historyMode?[]:orders.filter(o=>o.status==='confirmed'&&!filledIds.has(String(o.id)));
     const failedOrders=historyMode?orders.filter(o=>String(o.status||'').toLowerCase()==='failed'):[];
@@ -1751,18 +1719,19 @@
         host.append(row);
       });
     }
+    if(historyMode&&state.liveHistoryLoading&&!visible.length){host.append(make('p','sniper-muted',state.lang==='ru'?'Загружаем историю сделок…':'Loading trade history…'));return;}
+    if(historyMode&&state.liveHistoryError&&!visible.length){const note=make('p','sniper-muted',state.liveHistoryError);host.append(note);const retry=make('button','zs-live-history-more',state.lang==='ru'?'ПОВТОРИТЬ':'RETRY');retry.type='button';retry.addEventListener('click',()=>{void loadLiveDashboardHistory(true);});host.append(retry);return;}
     if(!visible.length&&!unmatched.length&&!failedOrders.length){
       host.append(make('p','sniper-muted',historyMode
         ?(state.lang==='ru'?'Закрытых Live-позиций пока нет.':'No closed Live positions yet.')
         :(state.lang==='ru'?'Открытых Live-позиций пока нет.':'No open Live positions yet.')));
       return;
     }
-    const limit=state.liveHistoryLimit||30;
     if(historyMode){
       visible.sort((a,b)=>(Date.parse(b.closedAt||b.closed_at||0)||0)-(Date.parse(a.closedAt||a.closed_at||0)||0));
-      host.append(make('h3','zs-position-section-title',(state.lang==='ru'?'ЗАКРЫТЫЕ СДЕЛКИ':'CLOSED TRADES')+' · '+Math.min(limit,visible.length)+' / '+visible.length));
+      host.append(make('h3','zs-position-section-title',(state.lang==='ru'?'ЗАКРЫТЫЕ СДЕЛКИ':'CLOSED TRADES')+' · '+visible.length+(state.liveHistoryHasMore?'+':'')));
     }
-    (historyMode?visible.slice(0,limit):visible).forEach(p=>{
+    visible.forEach(p=>{
       const row=make('article','sniper-position zs-position-card');
       const mintLabel=String(p.mint||'');
       const tokenName=String(p.tokenName||p.token_name||(p.metadata&&p.metadata.name)||p.name||'').trim();
@@ -1906,9 +1875,10 @@
       }else row.append(head,detail,contract);
       host.append(row);
     });
-    if(historyMode&&visible.length>limit){
-      const more=make('button','zs-live-history-more',state.lang==='ru'?'ПОКАЗАТЬ ЕЩЁ 30':'SHOW 30 MORE');more.type='button';
-      more.addEventListener('click',()=>{state.liveHistoryLimit=limit+30;renderPositions('history');});host.append(more);
+    if(historyMode&&state.liveHistoryError){host.append(make('small','zs-position-reason',state.liveHistoryError));const retry=make('button','zs-live-history-more',state.lang==='ru'?'ПОВТОРИТЬ':'RETRY');retry.type='button';retry.addEventListener('click',()=>{void loadLiveDashboardHistory(false);});host.append(retry);}
+    if(historyMode&&state.liveHistoryHasMore){
+      const more=make('button','zs-live-history-more',state.liveHistoryLoading?(state.lang==='ru'?'ЗАГРУЗКА…':'LOADING…'):(state.lang==='ru'?'ПОКАЗАТЬ ЕЩЁ 30':'SHOW 30 MORE'));more.type='button';more.disabled=state.liveHistoryLoading;
+      more.addEventListener('click',()=>{void loadLiveDashboardHistory(false);});host.append(more);
     }
     if(historyMode&&failedOrders.length){
       const section=make('section','zs-live-failed-orders'),failedLimit=state.liveFailedLimit||15;
@@ -2031,6 +2001,7 @@
     if(!data||!Array.isArray(data.positions)||!Array.isArray(data.orders))return false;
     const snapshot={
         positions:Array.isArray(data.positions)?data.positions:[],
+        closedStats:data.closedStats&&typeof data.closedStats==='object'?data.closedStats:{},
         orders:Array.isArray(data.orders)?data.orders:[],
         fills:Array.isArray(data.fills)?data.fills:[],
         balanceHistory:Array.isArray(data.balanceHistory)?data.balanceHistory:[],
@@ -2166,6 +2137,52 @@
       }
     })();
   }
+  async function loadLiveDashboardHistory(reset=false){
+    const token=authToken(),accountId=telegramId();
+    if(!token||!accountId||state.tradingMode!=='live'||activeLiveTab()!=='history')return false;
+    const accountKey=String(accountId);
+    if(state.liveHistoryAccount!==accountKey){reset=true;state.liveHistoryAccount=accountKey;}
+    if(state.liveHistoryLoading)return false;
+    if(!reset&&!state.liveHistoryHasMore)return false;
+    if(reset){
+      state.liveHistoryItems=[];state.liveHistoryCursor=null;state.liveHistoryHasMore=false;
+      state.liveHistoryLoaded=false;
+    }
+    state.liveHistoryLoading=true;state.liveHistoryError=null;
+    try{
+      const query=new URLSearchParams({limit:'30'});
+      if(!reset&&state.liveHistoryCursor){
+        query.set('before_closed_at',String(state.liveHistoryCursor.closedAt||''));
+        query.set('before_id',String(state.liveHistoryCursor.id||''));
+      }
+      const response=await fetch(AUTH_API+'/api/sniper/live-dashboard/history?'+query.toString(),{
+        headers:{'Authorization':'Bearer '+token},cache:'no-store'
+      });
+      const data=await response.json().catch(()=>({}));
+      if(authToken()!==token||telegramId()!==accountId||state.tradingMode!=='live')return false;
+      if(response.status===401)throw new Error('session');
+      if(!response.ok||data.ok!==true||!Array.isArray(data.items))throw new Error(data.error||'Live history unavailable');
+      const existing=reset?[]:(Array.isArray(state.liveHistoryItems)?state.liveHistoryItems:[]);
+      const known=new Set(existing.map(item=>String(item&&item.id)));
+      const incoming=data.items.filter(item=>item&&item.id!=null&&!known.has(String(item.id)));
+      state.liveHistoryItems=existing.concat(incoming);
+      state.liveHistoryHasMore=data.hasMore===true;
+      state.liveHistoryCursor=data.nextCursor&&data.nextCursor.closedAt&&data.nextCursor.id!=null?data.nextCursor:null;
+      if(state.liveHistoryHasMore&&!state.liveHistoryCursor)throw new Error('History cursor missing');
+      state.liveHistoryLoaded=true;
+      return true;
+    }catch(error){
+      if(authToken()===token&&telegramId()===accountId){
+        state.liveHistoryError=error&&error.message?error.message:'Live history unavailable';
+        state.liveHistoryLoaded=true;
+      }
+      return false;
+    }finally{
+      state.liveHistoryLoading=false;
+      if(authToken()===token&&telegramId()===accountId&&state.tradingMode==='live'&&activeLiveTab()==='history')
+        renderPositions('history');
+    }
+  }
   function renderPositions(mode){
     if(!mode)mode=$('zombie-sniper-demo')?.dataset.activeTab==='history'?'history':'open';
     const host=$('sniper-positions');if(!host)return;
@@ -2173,7 +2190,16 @@
     if(state.tradingMode==='live'){
       const tab=activeLiveTab();if(tab!=='sniper'&&tab!=='history')return;
       if(historyMode){
-        const data=state.liveDashboard||{},key=JSON.stringify([telegramId(),state.lang,state.liveHistoryLimit||30,state.liveFailedLimit||15,(data.positions||[]).filter(p=>p.status==='closed'),(data.orders||[]).filter(o=>String(o.status||'').toLowerCase()==='failed')]);
+        const accountKey=String(telegramId()||'');
+        if(state.liveHistoryAccount!==accountKey){
+          state.liveHistoryAccount=accountKey;state.liveHistoryItems=[];state.liveHistoryHasMore=false;state.liveHistoryCursor=null;
+          state.liveHistoryLoaded=false;state.liveHistoryError=null;
+        }
+        if(!state.liveHistoryLoaded&&!state.liveHistoryLoading){
+          host.replaceChildren();host.append(make('p','sniper-muted',state.lang==='ru'?'Загружаем историю сделок…':'Loading trade history…'));
+          void loadLiveDashboardHistory(true);return;
+        }
+        const data=state.liveDashboard||{},key=JSON.stringify([telegramId(),state.lang,(state.liveHistoryItems||[]).map(p=>p.id),state.liveHistoryHasMore,state.liveHistoryLoading,state.liveHistoryError,(data.orders||[]).filter(o=>String(o.status||'').toLowerCase()==='failed')]);
         if(host._liveHistoryKey===key)return;host._liveHistoryKey=key;
       }else host._liveHistoryKey=null;
       host.replaceChildren();livePositionHistory(mode,host);
@@ -2632,6 +2658,25 @@
     }
     if(caption){const count=history.windowTransactions;caption.textContent=(series.anchored?(ru?'От начала 24-часового периода':'From the start of the 24h window'):(ru?'Неполное покрытие · от первой доступной точки':'Partial coverage · from first recorded point'))+(Number.isFinite(Number(count))&&count!=null?' · '+count+(ru?' записанных транзакций':' recorded transactions'):'')+' · '+(ru?'Изменение по учтённым транзакциям, не баланс и не торговый P/L.':'Movement from recorded transactions, not wallet balance or trading P/L.');}
   }
+  function liveClosedKpiValues(closedStats, formatSol){
+    const stats=closedStats&&typeof closedStats==='object'?closedStats:{};
+    const closedCount=Math.max(0,Number(stats.closedCount)||0);
+    const cashReconciledCount=Math.max(0,Number(stats.cashReconciledCount)||0);
+    const cashPnl=Number(stats.cashPnlSol)||0;
+    const cashBuyDebit=Number(stats.cashBuyDebitSol)||0;
+    const cashPnlPct=cashBuyDebit>0?cashPnl/cashBuyDebit*100:null;
+    const lastHourPnl=Number(stats.lastHourPnlSol)||0;
+    const lastHourInvested=Number(stats.lastHourInvestedSol)||0;
+    const lastHourPct=lastHourInvested>0?lastHourPnl/lastHourInvested*100:0;
+    const sign=value=>value>=0?'+':'';
+    return {
+      walletLabelCount:cashReconciledCount+'/'+closedCount,
+      walletValue:cashReconciledCount
+        ?sign(cashPnl)+formatSol(cashPnl,6)+' SOL'+(cashPnlPct==null?'':' · '+sign(cashPnlPct)+formatSol(cashPnlPct,2)+'%')
+        :'—',
+      lastHourValue:sign(lastHourPnl)+formatSol(lastHourPnl,6)+' SOL · '+sign(lastHourPct)+formatSol(lastHourPct,2)+'%'
+    };
+  }
   function renderStats(){
     const host=$('zs-kpis');if(!host)return;
     // Live and Paper are separate ledgers. Never derive a Live balance from
@@ -2640,8 +2685,11 @@
       const tab=activeLiveTab();if(tab!=='sniper'&&tab!=='stats')return;
       const data=state.liveDashboard||{};
       const positions=Array.isArray(data.positions)?data.positions:[];
+      const closedStats=data.closedStats||{};
       const open=positions.filter(p=>p.status==='open'||p.status==='sell_pending');
-      const closed=positions.filter(p=>p.status==='closed');
+      const closedKpis=liveClosedKpiValues(closedStats,fmt);
+      const closedCount=Math.max(0,Number(closedStats.closedCount)||0);
+      const cashReconciledCount=Math.max(0,Number(closedStats.cashReconciledCount)||0);
       const invested=open.reduce((sum,p)=>sum+Math.max(0,Number(p.investedSol)||0),0);
       const valuedOpen=open.filter(p=>p.quoteValuationPending!==true);
       const openOriginal=valuedOpen.reduce((sum,p)=>sum+Math.max(0,Number(p.initialInvestedSol)||Number(p.investedSol)||0),0);
@@ -2654,25 +2702,11 @@
         const fees=Math.max(0,Number(p.totalFeesSol)||0);
         return proceeds+market-original-fees;
       },0);
-      const valuedClosed=closed.filter(p=>p.quoteValuationPending!==true&&p.netPnlSol!=null&&Number.isFinite(Number(p.netPnlSol)));
-      const realized=valuedClosed.reduce((sum,p)=>sum+Number(p.netPnlSol),0);
-      const cashClosed=valuedClosed.filter(hasConfirmedWalletCash);
-      const cashRealized=cashClosed.reduce((sum,p)=>sum+Number(p.walletPnlSol),0);
-      const cashDebit=cashClosed.reduce((sum,p)=>sum+Math.max(0,Number(p.walletBuyDebitSol)||0),0);
-      const cashRealizedPct=cashDebit>0?cashRealized/cashDebit*100:null;
+      const realized=Number(closedStats.realizedPnlSol)||0;
+      const cashRealized=Number(closedStats.cashPnlSol)||0;
       const total=unrealized+realized;
-      // Rolling-hour metric is realised P/L from positions closed during the
-      // last 60 minutes. Open positions are deliberately excluded because the
-      // dashboard has no reliable price snapshot from exactly one hour ago.
-      const hourEnd=Date.now(),hourStart=hourEnd-60*60*1000;
-      const lastHourClosed=valuedClosed.filter(p=>{
-        const closedAt=Date.parse(p.closedAt||'');
-        return Number.isFinite(closedAt)&&closedAt>=hourStart&&closedAt<=hourEnd;
-      });
-      const lastHourPnl=lastHourClosed.reduce((sum,p)=>sum+(Number(p.netPnlSol)||0),0);
-      const lastHourInvested=lastHourClosed.reduce((sum,p)=>sum+Math.max(0,Number(p.initialInvestedSol)||Number(p.investedSol)||0),0);
-      const lastHourPct=lastHourInvested>0?lastHourPnl/lastHourInvested*100:0;
-      const closedInvested=valuedClosed.reduce((sum,p)=>sum+Math.max(0,Number(p.initialInvestedSol)||Number(p.investedSol)||0),0);
+      const lastHourPnl=Number(closedStats.lastHourPnlSol)||0;
+      const closedInvested=Number(closedStats.closedInvestedSol)||0;
       const totalInvested=openOriginal+closedInvested;
       const unrealizedPct=openOriginal>0?unrealized/openOriginal*100:0;
       const totalPct=totalInvested>0?total/totalInvested*100:0;
@@ -2683,9 +2717,9 @@
         [ru?'ОСТАТОК ВЛОЖЕНИЙ':'REMAINING COST',fmt(invested,6)+' SOL'],
         [ru?'РЫНОЧНАЯ ОЦЕНКА':'MARKET VALUE',fmt(marketValue,6)+' SOL'],
         [ru?'P/L ОТКРЫТЫХ ПОЗИЦИЙ':'OPEN POSITION P/L',(unrealized>=0?'+':'')+fmt(unrealized,6)+' SOL · '+(unrealizedPct>=0?'+':'')+fmt(unrealizedPct,2)+'%'],
-        [(ru?'ФАКТ SOL · BUY/SELL':'WALLET SOL · BUY/SELL')+' ('+cashClosed.length+'/'+closed.length+')',cashClosed.length?(cashRealized>=0?'+':'')+fmt(cashRealized,6)+' SOL'+(cashRealizedPct==null?'':' · '+(cashRealizedPct>=0?'+':'')+fmt(cashRealizedPct,2)+'%'):'—'],
+        [(ru?'ФАКТ SOL · BUY/SELL':'WALLET SOL · BUY/SELL')+' ('+closedKpis.walletLabelCount+')',closedKpis.walletValue],
         [ru?'ОБЩИЙ P/L ОБМЕНА':'TOTAL SWAP P/L',(total>=0?'+':'')+fmt(total,6)+' SOL · '+(totalPct>=0?'+':'')+fmt(totalPct,2)+'%'],
-        [ru?'P/L ЗА ПОСЛЕДНИЙ ЧАС':'LAST HOUR REALISED P/L',(lastHourPnl>=0?'+':'')+fmt(lastHourPnl,6)+' SOL · '+(lastHourPct>=0?'+':'')+fmt(lastHourPct,2)+'%']
+        [ru?'P/L ЗА ПОСЛЕДНИЙ ЧАС':'LAST HOUR REALISED P/L',closedKpis.lastHourValue]
       ];
       host.replaceChildren();
       vals.forEach((v,i)=>{
@@ -2703,7 +2737,7 @@
           exposure.title=(ru?'Оценка открытых позиций: ':'Open-position valuation: ')+(unrealized>=0?'+':'')+fmt(unrealized,6)+' SOL · '+(unrealizedPct>=0?'+':'')+fmt(unrealizedPct,2)+'%';
           host.append(exposure);return;
         }
-        if([4,5,6,7].includes(i)){const tone=i===4?unrealized:i===5?cashRealized:i===6?total:lastHourPnl;if(i===5&&!cashClosed.length)card.classList.add('is-unconfirmed');else card.classList.add(tone>=0?'is-positive':'is-negative');}
+        if([4,5,6,7].includes(i)){const tone=i===4?unrealized:i===5?cashRealized:i===6?total:lastHourPnl;if(i===5&&!cashReconciledCount)card.classList.add('is-unconfirmed');else card.classList.add(tone>=0?'is-positive':'is-negative');}
         if(i===7)card.title=ru?'Реализованный P/L по позициям, закрытым за последние 60 минут. Открытые позиции не учитываются.':'Realised P/L from positions closed in the last rolling 60 minutes. Open positions are excluded.';
         card.append(dashNode('small','',v[0]),dashNode('strong','zs-counter',v[1]));host.append(card);
       });
@@ -2720,10 +2754,10 @@
       const statGrid=$('zs-stat-grid');
       if(statGrid&&tab==='stats'){
         const filledIds=new Set((data.fills||[]).map(f=>String(f.orderId)));
-        const profitableTrades=valuedClosed.filter(p=>Number(p.netPnlSol)>0).length;
-        const losingTrades=valuedClosed.filter(p=>Number(p.netPnlSol)<0).length;
-        const vals2=[[ru?'ЗАКРЫТЫЕ СДЕЛКИ':'CLOSED TRADES',String(closed.length)],[ru?'СДЕЛКИ С ПРИБЫЛЬЮ':'PROFITABLE TRADES',String(profitableTrades)],[ru?'СДЕЛКИ С УБЫТКОМ':'LOSING TRADES',String(losingTrades)],[ru?'УЧЁТ':'ACCOUNTING',String((data.orders||[]).filter(o=>o.status==='confirmed'&&!filledIds.has(String(o.id))).length)+' '+(ru?'ТРЕБУЮТ ПРОВЕРКИ':'NEED REVIEW')]];
-        const pendingQuotes=closed.filter(p=>p.quoteValuationPending===true).length;
+        const profitableTrades=Math.max(0,Number(closedStats.profitableCount)||0);
+        const losingTrades=Math.max(0,Number(closedStats.losingCount)||0);
+        const vals2=[[ru?'ЗАКРЫТЫЕ СДЕЛКИ':'CLOSED TRADES',String(closedCount)],[ru?'СДЕЛКИ С ПРИБЫЛЬЮ':'PROFITABLE TRADES',String(profitableTrades)],[ru?'СДЕЛКИ С УБЫТКОМ':'LOSING TRADES',String(losingTrades)],[ru?'УЧЁТ':'ACCOUNTING',String((data.orders||[]).filter(o=>o.status==='confirmed'&&!filledIds.has(String(o.id))).length)+' '+(ru?'ТРЕБУЮТ ПРОВЕРКИ':'NEED REVIEW')]];
+        const pendingQuotes=Math.max(0,Number(closedStats.pendingQuoteCount)||0);
         if(pendingQuotes)vals2.push([ru?'ПОЛУЧЕНО НЕ SOL · ОЦЕНКА':'NON-SOL RECEIPTS · VALUATION',String(pendingQuotes)+(ru?' ОЖИДАЮТ':' PENDING')]);
         statGrid.replaceChildren();
         vals2.forEach((v,i)=>{const card=dashNode('div','zs-stat-card');card.append(dashNode('small','',v[0]),dashNode('strong','',v[1]));statGrid.append(card);});
