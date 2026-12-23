@@ -3820,6 +3820,7 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
     zombcashDirectCheck.addEventListener('change',async()=>{
       if(zombcashDirectCheck.disabled)return;
       const requested=zombcashDirectCheck.checked;
+      let serverEnabled=requested;
       const token=authToken();
       if(!token){zombcashDirectCheck.checked=false;zombcashDirectHint.textContent=state.lang==='ru'?'Сначала войдите через Telegram.':'Sign in with Telegram first.';return;}
       zombcashDirectCheck.disabled=true;
@@ -3830,6 +3831,7 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
           body:JSON.stringify({enabled:requested}),cache:'no-store'
         });
         const data=await response.json().catch(()=>({}));
+        if(typeof data.enabled==='boolean')serverEnabled=data.enabled;
         if(!response.ok||data.ok!==true)throw new Error(data.error||'Direct-buy request failed');
         zombcashDirectCheck.checked=data.enabled===true;
         if(!requested){
@@ -3842,7 +3844,7 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
           if(order.status==='confirmed')loadLiveDashboard(true);
         }
       }catch(error){
-        zombcashDirectCheck.checked=requested;
+        zombcashDirectCheck.checked=serverEnabled;
         zombcashDirectHint.textContent=(state.lang==='ru'?'ОШИБКА: ':'ERROR: ')+(error.message||'');
       }finally{zombcashDirectCheck.disabled=false;}
     });
