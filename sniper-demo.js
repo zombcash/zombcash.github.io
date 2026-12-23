@@ -2135,7 +2135,9 @@
                 updateLiveLedgerIndicator();
               }else if(frame.startsWith(': keep-alive')){
                 liveDashboardStreamConnected=true;
-                state.liveDashboardReceivedAt=Date.now();
+                state.liveDashboardHeartbeatAt=Date.now();
+                // Do not advance liveDashboardReceivedAt here: a heartbeat proves
+                // transport health, not that portfolio data was refreshed.
                 updateLiveLedgerIndicator();
                 // The stream heartbeat is also the cadence for refreshing the
                 // ancillary on-chain SOL balance while the portfolio is visible.
