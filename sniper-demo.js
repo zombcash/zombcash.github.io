@@ -1770,6 +1770,8 @@
       if(visible.length){void Promise.all([refreshLivePositionMarketCaps(visible),refreshLivePositionChainBalances()]).then(results=>{if(results.some(Boolean)&&activeLiveTab()==='live-positions')renderLiveDashboardViews();});}
       return;
     }
+    visible.forEach(p=>{
+      const row=make('article','sniper-position zs-position-card');
       const mintLabel=String(p.mint||'');
       const tokenName=String(p.tokenName||p.token_name||(p.metadata&&p.metadata.name)||p.name||'').trim();
       const symbol=String(p.symbol||p.ticker||tokenName||((mintLabel.length>13)?mintLabel.slice(0,7)+'…'+mintLabel.slice(-5):mintLabel)||'TOKEN').toUpperCase();
