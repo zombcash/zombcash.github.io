@@ -2658,6 +2658,25 @@
     }
     if(caption){const count=history.windowTransactions;caption.textContent=(series.anchored?(ru?'От начала 24-часового периода':'From the start of the 24h window'):(ru?'Неполное покрытие · от первой доступной точки':'Partial coverage · from first recorded point'))+(Number.isFinite(Number(count))&&count!=null?' · '+count+(ru?' записанных транзакций':' recorded transactions'):'')+' · '+(ru?'Изменение по учтённым транзакциям, не баланс и не торговый P/L.':'Movement from recorded transactions, not wallet balance or trading P/L.');}
   }
+  function liveClosedKpiValues(closedStats, formatSol){
+    const stats=closedStats&&typeof closedStats==='object'?closedStats:{};
+    const closedCount=Math.max(0,Number(stats.closedCount)||0);
+    const cashReconciledCount=Math.max(0,Number(stats.cashReconciledCount)||0);
+    const cashPnl=Number(stats.cashPnlSol)||0;
+    const cashBuyDebit=Number(stats.cashBuyDebitSol)||0;
+    const cashPnlPct=cashBuyDebit>0?cashPnl/cashBuyDebit*100:null;
+    const lastHourPnl=Number(stats.lastHourPnlSol)||0;
+    const lastHourInvested=Number(stats.lastHourInvestedSol)||0;
+    const lastHourPct=lastHourInvested>0?lastHourPnl/lastHourInvested*100:0;
+    const sign=value=>value>=0?'+':'';
+    return {
+      walletLabelCount:cashReconciledCount+'/'+closedCount,
+      walletValue:cashReconciledCount
+        ?sign(cashPnl)+formatSol(cashPnl,6)+' SOL'+(cashPnlPct==null?'':' · '+sign(cashPnlPct)+formatSol(cashPnlPct,2)+'%')
+        :'—',
+      lastHourValue:sign(lastHourPnl)+formatSol(lastHourPnl,6)+' SOL · '+sign(lastHourPct)+formatSol(lastHourPct,2)+'%'
+    };
+  }
   function renderStats(){
     const host=$('zs-kpis');if(!host)return;
     // Live and Paper are separate ledgers. Never derive a Live balance from
@@ -2668,6 +2687,7 @@
       const positions=Array.isArray(data.positions)?data.positions:[];
       const closedStats=data.closedStats||{};
       const open=positions.filter(p=>p.status==='open'||p.status==='sell_pending');
+      const closedKpis=liveClosedKpiValues(closedStats,fmt);
       const closedCount=Math.max(0,Number(closedStats.closedCount)||0);
       const cashReconciledCount=Math.max(0,Number(closedStats.cashReconciledCount)||0);
       const invested=open.reduce((sum,p)=>sum+Math.max(0,Number(p.investedSol)||0),0);
@@ -2684,12 +2704,8 @@
       },0);
       const realized=Number(closedStats.realizedPnlSol)||0;
       const cashRealized=Number(closedStats.cashPnlSol)||0;
-      const cashDebit=Number(closedStats.cashBuyDebitSol)||0;
-      const cashRealizedPct=cashDebit>0?cashRealized/cashDebit*100:null;
       const total=unrealized+realized;
       const lastHourPnl=Number(closedStats.lastHourPnlSol)||0;
-      const lastHourInvested=Number(closedStats.lastHourInvestedSol)||0;
-      const lastHourPct=lastHourInvested>0?lastHourPnl/lastHourInvested*100:0;
       const closedInvested=Number(closedStats.closedInvestedSol)||0;
       const totalInvested=openOriginal+closedInvested;
       const unrealizedPct=openOriginal>0?unrealized/openOriginal*100:0;
@@ -2701,9 +2717,9 @@
         [ru?'ОСТАТОК ВЛОЖЕНИЙ':'REMAINING COST',fmt(invested,6)+' SOL'],
         [ru?'РЫНОЧНАЯ ОЦЕНКА':'MARKET VALUE',fmt(marketValue,6)+' SOL'],
         [ru?'P/L ОТКРЫТЫХ ПОЗИЦИЙ':'OPEN POSITION P/L',(unrealized>=0?'+':'')+fmt(unrealized,6)+' SOL · '+(unrealizedPct>=0?'+':'')+fmt(unrealizedPct,2)+'%'],
-        [(ru?'ФАКТ SOL · BUY/SELL':'WALLET SOL · BUY/SELL')+' ('+cashReconciledCount+'/'+closedCount+')',cashReconciledCount?(cashRealized>=0?'+':'')+fmt(cashRealized,6)+' SOL'+(cashRealizedPct==null?'':' · '+(cashRealizedPct>=0?'+':'')+fmt(cashRealizedPct,2)+'%'):'—'],
+        [(ru?'ФАКТ SOL · BUY/SELL':'WALLET SOL · BUY/SELL')+' ('+closedKpis.walletLabelCount+')',closedKpis.walletValue],
         [ru?'ОБЩИЙ P/L ОБМЕНА':'TOTAL SWAP P/L',(total>=0?'+':'')+fmt(total,6)+' SOL · '+(totalPct>=0?'+':'')+fmt(totalPct,2)+'%'],
-        [ru?'P/L ЗА ПОСЛЕДНИЙ ЧАС':'LAST HOUR REALISED P/L',(lastHourPnl>=0?'+':'')+fmt(lastHourPnl,6)+' SOL · '+(lastHourPct>=0?'+':'')+fmt(lastHourPct,2)+'%']
+        [ru?'P/L ЗА ПОСЛЕДНИЙ ЧАС':'LAST HOUR REALISED P/L',closedKpis.lastHourValue]
       ];
       host.replaceChildren();
       vals.forEach((v,i)=>{
