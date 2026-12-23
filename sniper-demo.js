@@ -1959,7 +1959,7 @@
   async function refreshLiveWalletBalance(force=false){
     const token=authToken();
     if(!token||state.tradingMode!=='live'||state.liveWalletBalanceLoading)return false;
-    if(!force&&state.liveWalletBalanceToken===token&&Date.now()-(state.liveWalletBalanceRequestedAt||0)<60000)return;
+    if(!force&&state.liveWalletBalanceToken===token&&Date.now()-(state.liveWalletBalanceRequestedAt||0)<15000)return;
     state.liveWalletBalanceLoading=true;
     state.liveWalletBalanceToken=token;state.liveWalletBalanceRequestedAt=Date.now();
     const controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),8000);
@@ -2137,6 +2137,9 @@
                 liveDashboardStreamConnected=true;
                 state.liveDashboardReceivedAt=Date.now();
                 updateLiveLedgerIndicator();
+                // The stream heartbeat is also the cadence for refreshing the
+                // ancillary on-chain SOL balance while the portfolio is visible.
+                if(activeLiveTab()==='live-positions')void refreshLiveWalletBalance();
               }
             }
           }
