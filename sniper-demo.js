@@ -3845,9 +3845,18 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
           if(order.status==='confirmed')loadLiveDashboard(true);
         }
       }catch(error){
-        zombcashDirectCheck.checked=serverEnabled;
-        zombcashDirectHint.textContent=(state.lang==='ru'?'ОШИБКА: ':'ERROR: ')+(error.message||'');
-      }finally{zombcashDirectCheck.disabled=false;}
+        // A network failure can happen after the server accepted the BUY.
+        // Never leave the control looking confirmed or allow an immediate retry:
+        // reload settings first to reconcile the persisted state and avoid a duplicate order.
+        zombcashDirectCheck.checked=false;
+        zombcashDirectCheck.disabled=true;
+        zombcashDirectHint.textContent=state.lang==='ru'
+          ?'СВЯЗЬ С СЕРВЕРОМ ПОТЕРЯНА. СТАТУС ПОКУПКИ НЕИЗВЕСТЕН. ОБНОВИТЕ СТРАНИЦУ И ПРОВЕРЬТЕ ОРДЕР ПЕРЕД ПОВТОРОМ.'
+          :'SERVER CONNECTION LOST. BUY STATUS UNKNOWN. RELOAD AND CHECK THE ORDER BEFORE RETRYING.';
+      }finally{
+        if(zombcashDirectCheck.isConnected&&zombcashDirectCheck.disabled&&zombcashDirectHint.textContent.includes('STATUS UNKNOWN'))return;
+        zombcashDirectCheck.disabled=false;
+      }
     });
     zombcashDirectPanel.append(zombcashDirectTitle,zombcashDirectLabel,zombcashDirectHint);
     const strategySaveStatus=dashNode('small','zs-foot','');strategySaveStatus.id='zs-strategy-save-status';
