@@ -1602,7 +1602,7 @@
         response=await fetch(AUTH_API+'/api/sniper/live-position/close',{
           method:'POST',
           headers:{'Authorization':'Bearer '+authToken(),'Content-Type':'application/json'},
-          body:JSON.stringify({positionId,confirmation:'CLOSE LIVE POSITION'}),
+          body:JSON.stringify({positionId}),
           cache:'no-store',signal:controller.signal
         });
       }finally{window.clearTimeout(timeout);}
