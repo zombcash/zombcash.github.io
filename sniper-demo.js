@@ -1189,6 +1189,7 @@
       const rentStop=dashNode('button','zs-wallet-refresh',rentRu?'СТОП ПОСЛЕ ПАКЕТА':'STOP AFTER BATCH');rentStop.type='button';rentStop.hidden=true;rentStop.disabled=true;
       const rentProgress=dashNode('progress','zs-wallet-rent-progress');rentProgress.hidden=true;rentProgress.max=1;rentProgress.value=0;rentProgress.setAttribute('aria-label',rentRu?'Прогресс возврата SOL':'SOL reclaim progress');
       const rentResult=dashNode('small','',rentRu?'Нажмите «Рассчитать возврат».':'Calculate the available refund.');rentResult.setAttribute('role','status');rentResult.setAttribute('aria-live','polite');
+      const rentInventory=dashNode('small','zs-wallet-note','');rentInventory.hidden=true;
       const rentSignature=dashNode('a','zs-wallet-activity-link','Solscan');rentSignature.target='_blank';rentSignature.rel='noopener noreferrer';rentSignature.hidden=true;
       let rentPreview=null,rentBusy=false,rentStopRequested=false,rentStatusTimer=null,rentAutoPending=false;
       // Keep only the ID and cursor of an explicitly approved server snapshot.
@@ -1325,6 +1326,23 @@
         try{
           const data=await rentRequest('rent-preview');
           rentPreview=data;
+          if(data.inventory?.counts){
+            const n=data.inventory.counts;
+            const untracked=(data.inventory.accounts||[]).filter(x=>x.status==='untracked_mint');
+            const unknown=(data.inventory.accounts||[]).filter(x=>x.status==='unknown'||x.status==='duplicate_rpc_record');
+            const lines=[
+              (rentRu?'ИНВЕНТАРИЗАЦИЯ КОШЕЛЬКА':'WALLET INVENTORY'),
+              (rentRu?'Всего токен-счетов: ':'Total token accounts: ')+n.total,
+              (rentRu?'Пустые кандидаты: ':'Empty candidates: ')+n.eligibleEmpty,
+              (rentRu?'Токены с балансом в учёте: ':'Tracked accounts with balances: ')+n.trackedNonempty,
+              (rentRu?'Mint вне торгового учёта: ':'Mints absent from trade ledger: ')+n.untracked,
+              (rentRu?'Защищённые/неподдерживаемые: ':'Protected/unsupported: ')+n.protectedOrUnsupported,
+              (rentRu?'Не удалось прочитать: ':'Unreadable/duplicate: ')+n.unknown
+            ];
+            if(untracked.length)lines.push((rentRu?'НЕУЧТЁННЫЕ MINT (не закрываются):':'UNTRACKED MINTS (never closed):')+'\n'+untracked.slice(0,20).map(x=>x.mint+' · '+x.amount+' · '+x.address).join('\n'));
+            if(unknown.length)lines.push((rentRu?'НЕИЗВЕСТНЫЕ АККАУНТЫ — возврат заблокирован:':'UNKNOWN ACCOUNTS — reclaim blocked:')+'\n'+unknown.slice(0,20).map(x=>x.address||'unknown address').join('\n'));
+            rentInventory.textContent=lines.join('\n');rentInventory.hidden=false;
+          }else{rentInventory.textContent='';rentInventory.hidden=true;}
           if(data.reason==='existing_request_or_withdrawal'){
             if(!rentRenderRequest(data.request))rentResult.textContent=rentRu?'Дождитесь исполнения предыдущей операции.':'Wait for the previous operation.';
             if(rentPending(data.request)){rentAutoPending=true;rentScheduleStatus();}
@@ -1374,7 +1392,7 @@
         }catch(error){rentResult.textContent=(rentRu?'Статус недоступен: ':'Status unavailable: ')+(error.message||'network');}
         finally{rentSetBusy(false);}
       });
-      rentPanel.append(rentHeading,rentNote,rentScan,rentSubmit,rentCheck,rentStop,rentResult,rentProgress,rentSignature);
+      rentPanel.append(rentHeading,rentNote,rentScan,rentSubmit,rentCheck,rentStop,rentResult,rentInventory,rentProgress,rentSignature);
       panel.append(balanceRow,withdrawSolButton,checkWithdrawalButton,depositNote,...(data.rentReclaimAvailable===true?[rentPanel]:[]),reconciliationRow,activityHeader,activityList,dashNode('small','',walletText('privateKey')));
       if(data.rentReclaimAvailable===true){
         const saved=rentRestore();
