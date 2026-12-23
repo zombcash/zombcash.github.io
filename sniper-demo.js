@@ -1794,6 +1794,44 @@
           mark.fresh?fmt(mark.price,9)+' SOL':'—'
         ];
         const row=make('tr','');row.style.borderBottom='1px solid #252a31';
+        // Clicking the token name copies its full Solana Mint address.
+        const tokenCell=row.children[0];
+        if(tokenCell){
+          tokenCell.style.cursor=mint?'copy':'default';
+          tokenCell.title=mint
+            ?(state.lang==='ru'?'Нажмите, чтобы скопировать адрес контракта':'Click to copy token contract address')
+            :(state.lang==='ru'?'Адрес контракта недоступен':'Contract address unavailable');
+          tokenCell.setAttribute('role','button');
+          tokenCell.tabIndex=mint?0:-1;
+          const copyMint=async()=>{
+            if(!mint)return;
+            let temp=null;
+            try{
+              if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(mint);
+              else{
+                temp=document.createElement('textarea');temp.value=mint;temp.style.position='fixed';temp.style.opacity='0';
+                document.body.append(temp);temp.select();
+                if(!document.execCommand('copy'))throw new Error('copy_failed');
+              }
+              tokenCell.dataset.copyState='copied';
+              tokenCell.title=state.lang==='ru'?'Адрес контракта скопирован':'Contract address copied';
+              window.setTimeout(()=>{
+                if(tokenCell.isConnected){
+                  delete tokenCell.dataset.copyState;
+                  tokenCell.title=state.lang==='ru'?'Нажмите, чтобы скопировать адрес контракта':'Click to copy token contract address';
+                }
+              },1500);
+            }catch(_){
+              tokenCell.dataset.copyState='failed';
+              tokenCell.title=state.lang==='ru'?'Не удалось скопировать адрес':'Could not copy contract address';
+            }finally{if(temp)temp.remove();}
+          };
+          tokenCell.addEventListener('click',()=>{void copyMint();});
+          tokenCell.addEventListener('keydown',event=>{
+            if(event.key==='Enter'||event.key===' '){event.preventDefault();void copyMint();}
+          });
+        }
+
         values.forEach((value,index)=>{
           const td=make('td','',value);
           if(index===4&&tokenSnapshotAvailable)td.title=tokenSnapshot.freshness==='stale'?'Confirmed Solana SPL balance (cached stale snapshot)':'Confirmed Solana SPL balance';
