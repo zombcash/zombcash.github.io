@@ -1757,7 +1757,7 @@
       const table=make('table','zs-active-positions-table');
       table.style.cssText='width:100%;min-width:790px;border-collapse:collapse;table-layout:auto';
       const head=make('thead',''),headRow=make('tr','');
-      const labels=state.lang==='ru'?['ТОКЕН','P/L','КАПИТАЛИЗАЦИЯ','ДОЛЯ','БАЛАНС','ЦЕНА','SELL']:['TOKEN','P/L','MARKET CAP','SHARE','BALANCE','PRICE','SELL'];
+      const labels=state.lang==='ru'?['ТОКЕН','P/L','КАПИТАЛИЗАЦИЯ','ОТКРЫТА','БАЛАНС','ЦЕНА','SELL']:['TOKEN','P/L','MARKET CAP','OPENED','BALANCE','PRICE','SELL'];
       labels.forEach((label,index)=>{
         const th=make('th','',label);
         th.style.cssText='padding:11px 9px;text-align:'+(index===6?'right':'left')+';color:#9298a2;font-size:11px;border-bottom:1px solid #30343b;white-space:nowrap';
@@ -1784,12 +1784,14 @@
         const pnl=mark.fresh?(Number(p.realizedProceedsSol)||0)+(value||0)-invested-(Number(p.totalFeesSol)||0):null;
         const pnlText=pnl==null?'—':(pnl>=0?'+':'')+fmt(pnl,6)+' SOL';
         const cap=Number(activePositionCaps[mint]||p.marketCapUsd||p.market_cap_usd||p.fdvUsd||p.fdv_usd||0);
-        const share=value!=null&&totalValue>0?(value/totalValue*100).toFixed(1)+'%':'—';
+        const openedRaw=p.openedAt||p.opened_at||p.createdAt||p.created_at||p.entryAt||p.entry_at||p.buyAt||p.buy_at||null;
+        const openedMs=liveMarkTimestamp(openedRaw);
+        const openedText=openedMs!=null?new Date(openedMs).toLocaleTimeString(state.lang==='ru'?'ru-RU':undefined,{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false}):'—';
         const values=[
           String(p.tokenName||p.token_name||p.symbol||p.tokenSymbol||mint.slice(0,7)+'…'),
           pnlText,
           cap>0?'$'+cap.toLocaleString(undefined,{maximumFractionDigits:0}):'—',
-          share,
+          openedText,
           quantity>0?fmt(quantity,4):'—',
           mark.fresh?fmt(mark.price,9)+' SOL':'—'
         ];
