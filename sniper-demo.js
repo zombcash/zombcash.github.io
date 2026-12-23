@@ -1789,7 +1789,7 @@
           row.append(td);
         });
         const action=make('td','');action.style.cssText='padding:8px 9px;text-align:right';
-        const pending=orders.some(o=>String(o.mint||'')===mint&&o.side==='sell'&&(['prepared','broadcasting','submitted','unknown'].includes(String(o.status||''))||(o.status==='confirmed'&&!filledIds.has(String(o.id))));
+        const pending=orders.some(o=>String(o.mint||'')===mint&&o.side==='sell'&&(['prepared','broadcasting','submitted','unknown'].includes(String(o.status||''))||(o.status==='confirmed'&&!filledIds.has(String(o.id)))));
         const sell=make('button','sniper-action','SELL');
         sell.type='button';sell.disabled=pending||p.status==='sell_pending'||!p.id;
         sell.title=pending?(state.lang==='ru'?'Продажа уже ожидает сверки':'Sell is awaiting reconciliation'):'';
