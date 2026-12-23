@@ -2140,7 +2140,7 @@
   async function loadLiveDashboardHistory(reset=false){
     const token=authToken(),accountId=telegramId();
     if(!token||!accountId||state.tradingMode!=='live'||activeLiveTab()!=='history')return false;
-    const accountKey=String(accountId)+':'+String(token);
+    const accountKey=String(accountId);
     if(state.liveHistoryAccount!==accountKey){reset=true;state.liveHistoryAccount=accountKey;}
     if(state.liveHistoryLoading)return false;
     if(!reset&&!state.liveHistoryHasMore)return false;
@@ -2190,7 +2190,7 @@
     if(state.tradingMode==='live'){
       const tab=activeLiveTab();if(tab!=='sniper'&&tab!=='history')return;
       if(historyMode){
-        const accountKey=String(telegramId()||'')+':'+String(authToken()||'');
+        const accountKey=String(telegramId()||'');
         if(state.liveHistoryAccount!==accountKey){
           state.liveHistoryAccount=accountKey;state.liveHistoryItems=[];state.liveHistoryHasMore=false;state.liveHistoryCursor=null;
           state.liveHistoryLoaded=false;state.liveHistoryError=null;
