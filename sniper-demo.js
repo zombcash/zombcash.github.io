@@ -3706,6 +3706,7 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
       nav.querySelectorAll('button[data-zs-nav]').forEach(b=>{const active=tabTargets[Number(b.dataset.zsNav)]===tab;b.classList.toggle('is-active',active);b.setAttribute('aria-selected',active?'true':'false');});
       left.classList.toggle('zs-tab-hidden',tab!=='sniper'&&tab!=='settings');
       center.classList.toggle('zs-tab-hidden',tab!=='sniper'&&tab!=='stats');
+      zombcashDirectPanel.classList.toggle('zs-tab-hidden',tab!=='sniper');
       right.classList.toggle('zs-tab-hidden',tab!=='sniper'&&tab!=='history'&&tab!=='boost');
       livePositionsView.classList.toggle('zs-tab-hidden',tab!=='live-positions');livePositionsView.hidden=tab!=='live-positions';
       launchPanel.classList.toggle('zs-tab-hidden',tab!=='sniper');
@@ -3850,7 +3851,7 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
     });
     zombcashDirectPanel.append(zombcashDirectTitle,zombcashDirectLabel,zombcashDirectHint);
     const strategySaveStatus=dashNode('small','zs-foot','');strategySaveStatus.id='zs-strategy-save-status';
-    left.append(fieldHost,presetPanel,filterPanel,strategyPanel,discoverySourcePanel,zombcashDirectPanel,settingsHint,strategySaveStatus);
+    left.append(fieldHost,presetPanel,filterPanel,strategyPanel,discoverySourcePanel,settingsHint,strategySaveStatus);
     const walletView=dashNode('section','zs-panel zs-wallet-view zs-tab-hidden');walletView.id='zs-wallet-view';
     const livePositionsView=dashNode('section','zs-panel zs-live-positions-view zs-tab-hidden');livePositionsView.id='zs-live-positions-view';livePositionsView.hidden=true;
     const livePositionsHeader=dashNode('div','zs-live-positions-header');
@@ -3871,7 +3872,7 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
     const statsHeading=dashNode('h3','',uiText('statsHeading'));statsHeading.id='zs-stats-heading';
     const statsGrid=dashNode('div','zs-stat-grid');statsGrid.id='zs-stat-grid';statsPanel.append(statsHeading,statsGrid);
     const centerSummary=dashNode('div','zs-center-summary');centerSummary.id='zs-center-summary';const chartPanel=dashNode('div','zs-chart-panel');const chartHead=dashNode('div','zs-chart-head');const chartTitle=dashNode('h3','',uiText('equityCurve'));chartTitle.id='zs-chart-title';const chartRange=dashNode('span','zs-chart-range',uiText('sinceStart'));chartRange.id='zs-chart-range-label';chartHead.append(chartTitle,chartRange);const chartCaption=dashNode('small','zs-equity-caption','');chartCaption.id='zs-equity-caption';const flowMetrics=dashNode('div','zs-live-flow-metrics');flowMetrics.id='zs-live-flow-metrics';chartPanel.append(chartHead,flowMetrics,chartCaption);const chart=dashNode('div','zs-chart');chart.id='zs-main-chart';chartPanel.append(chart);state.liveStatsChartPanel=chartPanel;
-    center.append(portrait,core,toggle,uptime,feedIndicator,statsPanel);
+    center.append(portrait,core,toggle,uptime,feedIndicator,zombcashDirectPanel,statsPanel);
     const right=dashNode('section','zs-panel zs-right');const rightTitle=dashNode('h3','',dcopy().active);rightTitle.id='zs-right-title';right.append(rightTitle);const posSection=dashNode('div','zs-position-section');const posWrap=dashNode('div','zs-positions');posWrap.id='zs-positions-wrap';if(positions){positions.classList.add('zs-positions-inner');posWrap.append(positions);}posSection.append(posWrap);right.append(posSection);
     const launchPanel=dashNode('section','zs-panel zs-launch-panel');const launchTitle=dashNode('h3','',dcopy().launches);launchTitle.id='zs-launch-title';launchPanel.append(launchTitle);const toolbar=dashNode('div','sniper-toolbar zs-feed-toolbar');toolbar.style.cssText='display:grid!important;grid-template-columns:minmax(0,1.15fr) max-content max-content minmax(0,1fr)!important;grid-template-rows:auto auto!important;align-items:center;gap:8px 10px!important;margin:0 0 8px!important;padding:0 0 7px!important;min-height:0!important;height:auto!important;max-height:none!important;overflow:visible!important;flex:0 0 auto!important;width:100%;box-sizing:border-box;';
     const sourceSelect=dashNode('select','zs-source-select');sourceSelect.setAttribute('aria-label','Candidate source');
