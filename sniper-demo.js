@@ -1794,44 +1794,6 @@
           mark.fresh?fmt(mark.price,9)+' SOL':'—'
         ];
         const row=make('tr','');row.style.borderBottom='1px solid #252a31';
-        // Clicking the token name copies its full Solana Mint address.
-        const tokenCell=row.children[0];
-        if(tokenCell){
-          tokenCell.style.cursor=mint?'copy':'default';
-          tokenCell.title=mint
-            ?(state.lang==='ru'?'Нажмите, чтобы скопировать адрес контракта':'Click to copy token contract address')
-            :(state.lang==='ru'?'Адрес контракта недоступен':'Contract address unavailable');
-          tokenCell.setAttribute('role','button');
-          tokenCell.tabIndex=mint?0:-1;
-          const copyMint=async()=>{
-            if(!mint)return;
-            let temp=null;
-            try{
-              if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(mint);
-              else{
-                temp=document.createElement('textarea');temp.value=mint;temp.style.position='fixed';temp.style.opacity='0';
-                document.body.append(temp);temp.select();
-                if(!document.execCommand('copy'))throw new Error('copy_failed');
-              }
-              tokenCell.dataset.copyState='copied';
-              tokenCell.title=state.lang==='ru'?'Адрес контракта скопирован':'Contract address copied';
-              window.setTimeout(()=>{
-                if(tokenCell.isConnected){
-                  delete tokenCell.dataset.copyState;
-                  tokenCell.title=state.lang==='ru'?'Нажмите, чтобы скопировать адрес контракта':'Click to copy token contract address';
-                }
-              },1500);
-            }catch(_){
-              tokenCell.dataset.copyState='failed';
-              tokenCell.title=state.lang==='ru'?'Не удалось скопировать адрес':'Could not copy contract address';
-            }finally{if(temp)temp.remove();}
-          };
-          tokenCell.addEventListener('click',()=>{void copyMint();});
-          tokenCell.addEventListener('keydown',event=>{
-            if(event.key==='Enter'||event.key===' '){event.preventDefault();void copyMint();}
-          });
-        }
-
         values.forEach((value,index)=>{
           const td=make('td','',value);
           if(index===4&&tokenSnapshotAvailable)td.title=tokenSnapshot.freshness==='stale'?'Confirmed Solana SPL balance (cached stale snapshot)':'Confirmed Solana SPL balance';
@@ -3056,14 +3018,6 @@
         '#zombie-sniper-demo[data-active-tab="stats"] .zs-center{display:flex!important;flex-direction:column!important;grid-column:1/-1!important;width:100%!important;max-width:none!important;min-width:0!important;min-height:clamp(360px,calc(100vh - 430px),760px)!important;gap:10px!important;padding:0!important}',
         '#zombie-sniper-demo[data-active-tab="stats"] .zs-chart-panel{display:flex!important;width:100%!important;max-width:none!important;min-width:0!important;min-height:clamp(360px,calc(100vh - 430px),760px)!important;flex:1 1 auto!important;box-sizing:border-box!important}',
         '#zombie-sniper-demo[data-active-tab="stats"] .zs-chart{height:100%!important;min-height:0!important;flex:1 1 auto!important}',
-        '#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] .zs-layout{display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto auto!important;gap:10px!important;width:100%!important;max-width:none!important;min-width:0!important}',
-        '#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] .zs-portrait{display:none!important}',
-        '#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] .zs-right{grid-column:1/-1!important;grid-row:1!important;display:grid!important;grid-template-columns:minmax(0,1fr)!important;grid-template-rows:auto auto auto auto!important;width:100%!important;max-width:none!important;height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important;box-sizing:border-box!important}',
-        '#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] .zs-position-section{grid-column:1/-1!important;width:100%!important;min-width:0!important;min-height:0!important;max-height:none!important;overflow:visible!important}',
-        '#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] .zs-positions,#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] .zs-positions-inner{width:100%!important;max-width:none!important;max-height:none!important;min-height:0!important;overflow:visible!important}',
-        '#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] .zs-center{grid-column:1/-1!important;grid-row:2!important;width:100%!important;max-width:none!important;min-width:0!important;height:auto!important;min-height:0!important;overflow:visible!important}',
-        '#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] .zs-launch-panel,#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] .zs-boost-paper{width:100%!important;max-width:none!important;min-width:0!important;max-height:none!important;overflow:visible!important}',
-        '@media(max-width:760px){#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] .zs-layout{grid-template-columns:minmax(0,1fr)!important;gap:8px!important}#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] .zs-positions-inner{overflow-x:auto!important}}',
         '#zombie-sniper-demo[data-active-tab="stats"] .zs-chart svg{display:block!important;width:100%!important;height:100%!important;min-height:0!important}'
       ].join('');
       document.head.append(style);
@@ -3822,7 +3776,7 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
     const statsHeading=dashNode('h3','',uiText('statsHeading'));statsHeading.id='zs-stats-heading';
     const statsGrid=dashNode('div','zs-stat-grid');statsGrid.id='zs-stat-grid';statsPanel.append(statsHeading,statsGrid);
     const centerSummary=dashNode('div','zs-center-summary');centerSummary.id='zs-center-summary';const chartPanel=dashNode('div','zs-chart-panel');const chartHead=dashNode('div','zs-chart-head');const chartTitle=dashNode('h3','',uiText('equityCurve'));chartTitle.id='zs-chart-title';const chartRange=dashNode('span','zs-chart-range',uiText('sinceStart'));chartRange.id='zs-chart-range-label';chartHead.append(chartTitle,chartRange);const chartCaption=dashNode('small','zs-equity-caption','');chartCaption.id='zs-equity-caption';const flowMetrics=dashNode('div','zs-live-flow-metrics');flowMetrics.id='zs-live-flow-metrics';chartPanel.append(chartHead,flowMetrics,chartCaption);const chart=dashNode('div','zs-chart');chart.id='zs-main-chart';chartPanel.append(chart);state.liveStatsChartPanel=chartPanel;
-    center.append(core,toggle,uptime,feedIndicator,statsPanel);
+    center.append(portrait,core,toggle,uptime,feedIndicator,statsPanel);
     const right=dashNode('section','zs-panel zs-right');const rightTitle=dashNode('h3','',dcopy().active);rightTitle.id='zs-right-title';right.append(rightTitle);const posSection=dashNode('div','zs-position-section');const posWrap=dashNode('div','zs-positions');posWrap.id='zs-positions-wrap';if(positions){positions.classList.add('zs-positions-inner');posWrap.append(positions);}posSection.append(posWrap);right.append(posSection);
     const launchPanel=dashNode('section','zs-panel zs-launch-panel');const launchTitle=dashNode('h3','',dcopy().launches);launchTitle.id='zs-launch-title';launchPanel.append(launchTitle);const toolbar=dashNode('div','sniper-toolbar zs-feed-toolbar');toolbar.style.cssText='display:grid!important;grid-template-columns:minmax(0,1.15fr) max-content max-content minmax(0,1fr)!important;grid-template-rows:auto auto!important;align-items:center;gap:8px 10px!important;margin:0 0 8px!important;padding:0 0 7px!important;min-height:0!important;height:auto!important;max-height:none!important;overflow:visible!important;flex:0 0 auto!important;width:100%;box-sizing:border-box;';
     const sourceSelect=dashNode('select','zs-source-select');sourceSelect.setAttribute('aria-label','Candidate source');
