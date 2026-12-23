@@ -1794,17 +1794,23 @@
           mark.fresh?fmt(mark.price,9)+' SOL':'—'
         ];
         const row=make('tr','');row.style.borderBottom='1px solid #252a31';
-        // Clicking the token name copies its full Solana Mint address.
+        values.forEach((value,index)=>{
+          const td=make('td','',value);
+          if(index===4&&tokenSnapshotAvailable)td.title=tokenSnapshot.freshness==='stale'?'Confirmed Solana SPL balance (cached stale snapshot)':'Confirmed Solana SPL balance';
+          td.style.cssText='padding:12px 9px;font-size:13px;white-space:nowrap;color:'+(index===1&&pnl!=null?(pnl>=0?'#36c98f':'#ef6262'):'#d5d9df')+';font-weight:'+(index===1?'700':'400');
+          row.append(td);
+        });
         const tokenCell=row.children[0];
         if(tokenCell){
-          tokenCell.style.cursor=mint?'copy':'default';
-          tokenCell.title=mint
-            ?(state.lang==='ru'?'Нажмите, чтобы скопировать адрес контракта':'Click to copy token contract address')
+          const tokenButton=make('button','zs-active-token-copy',values[0]+'  ⧉');
+          tokenButton.type='button';
+          tokenButton.style.cssText='display:inline-flex;align-items:center;gap:6px;padding:4px 6px;border:1px solid #536357;border-radius:4px;background:#1b2921;color:#dce9dc;font:600 12px system-ui;cursor:pointer';
+          tokenButton.disabled=!mint;
+          tokenButton.title=mint
+            ?(state.lang==='ru'?'Скопировать адрес контракта':'Copy contract address')
             :(state.lang==='ru'?'Адрес контракта недоступен':'Contract address unavailable');
-          tokenCell.setAttribute('role','button');
-          tokenCell.tabIndex=mint?0:-1;
-          const copyMint=async()=>{
-            if(!mint)return;
+          tokenButton.setAttribute('aria-label',tokenButton.title);
+          tokenButton.addEventListener('click',async()=>{
             let temp=null;
             try{
               if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(mint);
@@ -1813,31 +1819,21 @@
                 document.body.append(temp);temp.select();
                 if(!document.execCommand('copy'))throw new Error('copy_failed');
               }
-              tokenCell.dataset.copyState='copied';
-              tokenCell.title=state.lang==='ru'?'Адрес контракта скопирован':'Contract address copied';
+              tokenButton.textContent=(state.lang==='ru'?'СКОПИРОВАНО':'COPIED')+' ✓';
+              tokenButton.dataset.copyState='copied';
               window.setTimeout(()=>{
-                if(tokenCell.isConnected){
-                  delete tokenCell.dataset.copyState;
-                  tokenCell.title=state.lang==='ru'?'Нажмите, чтобы скопировать адрес контракта':'Click to copy token contract address';
+                if(tokenButton.isConnected){
+                  tokenButton.textContent=values[0]+'  ⧉';
+                  delete tokenButton.dataset.copyState;
                 }
-              },1500);
+              },1600);
             }catch(_){
-              tokenCell.dataset.copyState='failed';
-              tokenCell.title=state.lang==='ru'?'Не удалось скопировать адрес':'Could not copy contract address';
+              tokenButton.textContent=state.lang==='ru'?'ОШИБКА КОПИРОВАНИЯ':'COPY FAILED';
+              tokenButton.dataset.copyState='failed';
             }finally{if(temp)temp.remove();}
-          };
-          tokenCell.addEventListener('click',()=>{void copyMint();});
-          tokenCell.addEventListener('keydown',event=>{
-            if(event.key==='Enter'||event.key===' '){event.preventDefault();void copyMint();}
           });
+          tokenCell.replaceChildren(tokenButton);
         }
-
-        values.forEach((value,index)=>{
-          const td=make('td','',value);
-          if(index===4&&tokenSnapshotAvailable)td.title=tokenSnapshot.freshness==='stale'?'Confirmed Solana SPL balance (cached stale snapshot)':'Confirmed Solana SPL balance';
-          td.style.cssText='padding:12px 9px;font-size:13px;white-space:nowrap;color:'+(index===1&&pnl!=null?(pnl>=0?'#36c98f':'#ef6262'):'#d5d9df')+';font-weight:'+(index===1?'700':'400');
-          row.append(td);
-        });
         const action=make('td','');action.style.cssText='padding:8px 9px;text-align:right';
         const pending=orders.some(o=>String(o.mint||'')===mint&&o.side==='sell'&&(['prepared','broadcasting','submitted','unknown'].includes(String(o.status||''))||(o.status==='confirmed'&&!filledIds.has(String(o.id)))));
         const sell=make('button','sniper-action','SELL');
