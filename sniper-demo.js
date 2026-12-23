@@ -1765,9 +1765,20 @@
       });
       head.append(headRow);table.append(head);
       const body=make('tbody','');
-      const totalValue=visible.reduce((sum,p)=>{const m=livePositionMark(p);return sum+(m.fresh?(Number(p.quantity)||0)*m.price:0);},0);
+      const tokenSnapshot=data.walletTokenBalances&&Array.isArray(data.walletTokenBalances.tokens)?data.walletTokenBalances:null;
+      const tokenSnapshotAvailable=!!(tokenSnapshot&&['fresh','stale'].includes(String(tokenSnapshot.freshness||'')));
+      const chainBalances=new Map((tokenSnapshot&&tokenSnapshot.tokens||[]).map(item=>[String(item.mint||''),item]));
+      const positionQuantity=p=>{
+        const mint=String(p&&p.mint||'');
+        if(tokenSnapshotAvailable&&mint){
+          const token=chainBalances.get(mint);
+          return token?Math.max(0,Number(token.amount)||0):0;
+        }
+        return Math.max(0,Number(p&&p.quantity)||0);
+      };
+      const totalValue=visible.reduce((sum,p)=>{const m=livePositionMark(p);return sum+(m.fresh?positionQuantity(p)*m.price:0);},0);
       visible.forEach(p=>{
-        const mint=String(p.mint||''),mark=livePositionMark(p),quantity=Number(p.quantity)||0;
+        const mint=String(p.mint||''),mark=livePositionMark(p),quantity=positionQuantity(p);
         const value=mark.fresh?quantity*mark.price:null;
         const invested=Math.max(0,Number(p.initialInvestedSol)||Number(p.investedSol)||0);
         const pnl=mark.fresh?(Number(p.realizedProceedsSol)||0)+(value||0)-invested-(Number(p.totalFeesSol)||0):null;
@@ -1785,6 +1796,7 @@
         const row=make('tr','');row.style.borderBottom='1px solid #252a31';
         values.forEach((value,index)=>{
           const td=make('td','',value);
+          if(index===4&&tokenSnapshotAvailable)td.title=tokenSnapshot.freshness==='stale'?'Confirmed Solana SPL balance (cached stale snapshot)':'Confirmed Solana SPL balance';
           td.style.cssText='padding:12px 9px;font-size:13px;white-space:nowrap;color:'+(index===1&&pnl!=null?(pnl>=0?'#36c98f':'#ef6262'):'#d5d9df')+';font-weight:'+(index===1?'700':'400');
           row.append(td);
         });
