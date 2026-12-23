@@ -1664,7 +1664,7 @@
       visible=visible.slice().sort((x,y)=>{
         if(sort==='pnl_desc')return positionPnl(y)-positionPnl(x);
         if(sort==='pnl_asc')return positionPnl(x)-positionPnl(y);
-        if(sort==='value_desc')return (Number(y.quantity)||0)*(Number(y.lastMarkPrice)||Number(y.entryPrice)||0)-(Number(x.quantity)||0)*(Number(x.lastMarkPrice)||Number(x.entryPrice)||0);
+        if(sort==='value_desc'){const ym=livePositionMark(y),xm=livePositionMark(x);return (ym.fresh?(Number(y.quantity)||0)*ym.price:Number.NEGATIVE_INFINITY)-(xm.fresh?(Number(x.quantity)||0)*xm.price:Number.NEGATIVE_INFINITY);}
         return Date.parse(y.openedAt||y.opened_at||y.createdAt||y.created_at||0)-Date.parse(x.openedAt||x.opened_at||x.createdAt||x.created_at||0);
       });
     }
@@ -1779,7 +1779,7 @@
       const pnlPct=isOpen?tradePct:cashAvailable&&p.walletPnlPct!=null&&Number.isFinite(Number(p.walletPnlPct))?Number(p.walletPnlPct):null;
       const signedSol=(value,precision=9)=>(value>=0?'+':'')+fmt(value,precision)+' SOL';
       const signedPct=value=>value==null?'':' · '+(value>=0?'+':'')+fmt(value,2)+'%';
-      const unreconciled=pendingQuote?(state.lang==='ru'?'ПОЛУЧЕНО НЕ SOL':'NON-SOL RECEIPT'):(state.lang==='ru'?'SOL НЕ СВЕРЕНО':'SOL NOT RECONCILED');
+      const unreconciled=pendingQuote?(state.lang==='ru'?'ПОЛУЧЕНО НЕ SOL':'NON-SOL RECEIPT'):(isOpen&&!hasFreshMark?(state.lang==='ru'?'НЕТ СВЕЖЕЙ КОТИРОВКИ':'NO FRESH QUOTE'):(state.lang==='ru'?'SOL НЕ СВЕРЕНО':'SOL NOT RECONCILED'));
       head.append(identity,make('strong','zs-position-pnl '+(pnl==null?'':pnl>=0?'is-positive':'is-negative'),pnl==null?unreconciled:signedSol(pnl,isOpen?6:9)));
       const operationAt=p.closedAt||p.closed_at||p.openedAt||p.opened_at||p.createdAt||p.created_at;
       if(operationAt){
@@ -2019,7 +2019,7 @@
     metric(state.lang==='ru'?'БАЛАНС КОШЕЛЬКА':'WALLET BALANCE',state.liveWalletBalanceText||'—');
     const balance=summary.querySelector('strong');if(balance)balance.id='zs-live-positions-wallet-balance';
     metric(state.lang==='ru'?'ОТКРЫТЫЕ ПОЗИЦИИ':'OPEN POSITIONS',String(positions.length));
-    metric(state.lang==='ru'?'ОСТАТОК · СЕБЕСТ. / РЫНОК':'REMAINING · COST / VALUE',fmt(remainingCost,6)+' / '+(unpriced?'—':'')+(unpriced?fmt(value,6)+' SOL · '+unpriced+(state.lang==='ru'?' без цены':' unpriced'):fmt(value,6)+' SOL'));
+    metric(state.lang==='ru'?'ОСТАТОК · СЕБЕСТ. / РЫНОК':'REMAINING · COST / VALUE',fmt(remainingCost,6)+' / '+(unpriced?(state.lang==='ru'?'ЧАСТИЧНО ':'PARTIAL ')+fmt(value,6)+' SOL · '+unpriced+(state.lang==='ru'?' без цены':' unpriced'):fmt(value,6)+' SOL'));
     metric(state.lang==='ru'?'ТЕКУЩИЙ P/L':'CURRENT P/L',unpriced?'— · '+unpriced+(state.lang==='ru'?' без котировки':' unpriced'):(freshPnl>=0?'+':'')+fmt(freshPnl,6)+' SOL',unpriced?'':freshPnl>=0?'is-positive':'is-negative');
     const heading=$('zs-live-positions-heading'),note=$('zs-live-positions-note');
     if(heading)heading.textContent=state.lang==='ru'?'ОТКРЫТЫЕ LIVE-ПОЗИЦИИ':'OPEN LIVE POSITIONS';
