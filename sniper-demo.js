@@ -2053,8 +2053,17 @@
         fills:Array.isArray(data.fills)?data.fills:[],
         balanceHistory:Array.isArray(data.balanceHistory)?data.balanceHistory:[],
         quoteReceipts:Array.isArray(data.quoteReceipts)?data.quoteReceipts:[],
-        history:data.history||null
+        history:data.history||null,
+        walletBalance:data.walletBalance&&typeof data.walletBalance==='object'?data.walletBalance:null
       };
+      const walletBalance=snapshot.walletBalance;
+      if(walletBalance&&typeof walletBalance.sol==='number'&&Number.isFinite(walletBalance.sol)&&walletBalance.sol>=0){
+        state.liveWalletBalanceText=walletBalance.sol.toLocaleString(undefined,{minimumFractionDigits:6,maximumFractionDigits:9})+' SOL';
+        state.liveWalletBalanceFreshness=walletBalance.freshness||'unknown';
+      }else if(walletBalance&&walletBalance.freshness==='unavailable'){
+        state.liveWalletBalanceText=state.lang==='ru'?'НЕТ ДАННЫХ':'UNAVAILABLE';
+        state.liveWalletBalanceFreshness='unavailable';
+      }
       const changed=JSON.stringify(snapshot)!==JSON.stringify(state.liveDashboard);
       state.liveDashboardReceivedAt=Date.now();
       state.liveDashboardError=null;
@@ -2065,8 +2074,7 @@
       if(activeLiveTab()==='sniper')renderCandidates();
       renderLiveDashboardViews();updateLiveLedgerIndicator();
       if(activeLiveTab()==='wallet'&&typeof state.renderWalletQuoteReceipts==='function')state.renderWalletQuoteReceipts();
-      // Wallet balance is ancillary and never gates trading operations.
-      void refreshLiveWalletBalance();
+      // Confirmed SOL balance arrives with this SSE/REST snapshot; no separate dashboard polling.
     return true;
   }
 
@@ -2159,9 +2167,7 @@
                 // Do not advance liveDashboardReceivedAt here: a heartbeat proves
                 // transport health, not that portfolio data was refreshed.
                 updateLiveLedgerIndicator();
-                // The stream heartbeat is also the cadence for refreshing the
-                // ancillary on-chain SOL balance while the portfolio is visible.
-                if(activeLiveTab()==='live-positions')void refreshLiveWalletBalance();
+                // Wallet balance is delivered in the next changed snapshot, not by heartbeat polling.
               }
             }
           }
