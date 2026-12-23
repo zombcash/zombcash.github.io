@@ -6,15 +6,15 @@ const tableStart = source.indexOf("const table=make('table','zs-active-positions
 assert.notEqual(tableStart, -1, 'Active Positions table renderer must exist');
 
 const table = source.slice(tableStart, source.indexOf("if(historyMode&&state.liveHistoryLoading", tableStart));
-assert.match(table, /const labels=state\\.lang==='ru'\\?\\['ТОКЕН','P\\/L','КАПИТАЛИЗАЦИЯ','ОТКРЫТА','БАЛАНС','ЦЕНА','SELL'\\]:\\['TOKEN','P\\/L','MARKET CAP','OPENED','BALANCE','PRICE','SELL'\\]/, 'RU/EN column order must show opened time instead of share');
+assert.match(table, /const labels=state\.lang==='ru'\?\['ТОКЕН','P\/L','КАПИТАЛИЗАЦИЯ','ОТКРЫТА','БАЛАНС','ЦЕНА','SELL'\]:\['TOKEN','P\/L','MARKET CAP','OPENED','BALANCE','PRICE','SELL'\]/, 'RU/EN column order must show opened time instead of share');
 assert.match(table, /const totalValue=visible\.reduce\(/, 'Portfolio total market value must be calculated');
 assert.ok(table.includes("data.walletTokenBalances&&Array.isArray(data.walletTokenBalances.tokens)"), 'Table must consume the confirmed SPL balance snapshot');
 assert.ok(table.includes("['fresh','stale'].includes(String(tokenSnapshot.freshness||''))"), 'Only fresh or bounded stale chain snapshots may override ledger quantities');
 assert.ok(table.includes("return token?Math.max(0,Number(token.amount)||0):0"), 'A complete chain snapshot must show zero when a position mint has no token account');
 assert.ok(table.includes("return Math.max(0,Number(p&&p.quantity)||0)"), 'Ledger quantity must remain the fallback when chain data is unavailable');
 assert.match(table, /const pnl=mark\.fresh\?\(Number\(p\.realizedProceedsSol\)\|\|0\)\+\(value\|\|0\)-invested-\(Number\(p\.totalFeesSol\)\|\|0\):null/, 'P/L must include realized proceeds, current mark value, invested amount and fees');
-assert.match(table, /const openedRaw=p\\.openedAt\\|\\|p\\.opened_at\\|\\|p\\.createdAt\\|\\|p\\.created_at/, 'Opened column must use the position opening timestamp');
-assert.match(table, /const openedText=openedMs!=null\\?new Date\\(openedMs\\)\\.toLocaleTimeString/, 'Opened timestamp must be rendered as local time');
+assert.match(table, /const openedRaw=p\.openedAt\|\|p\.opened_at\|\|p\.createdAt\|\|p\.created_at/, 'Opened column must use the position opening timestamp');
+assert.match(table, /const openedText=openedMs!=null\?new Date\(openedMs\)\.toLocaleTimeString/, 'Opened timestamp must be rendered as local time');
 assert.doesNotMatch(table, /const share=value!=null/, 'The confusing share percentage must be removed from Active Positions');
 assert.match(table, /activePositionCaps\[mint\]\|\|p\.marketCapUsd\|\|p\.market_cap_usd\|\|p\.fdvUsd\|\|p\.fdv_usd/, 'Market cap must fall back through snapshot cap fields and FDV');
 assert.match(source, /for\(let i=0;i<mints\.length;i\+=30\)/, 'DexScreener requests must be batched in groups of at most 30');
