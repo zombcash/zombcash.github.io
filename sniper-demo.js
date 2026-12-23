@@ -1660,7 +1660,7 @@
       const query=String(state.livePositionsQuery||'').trim().toLowerCase();
       if(query)visible=visible.filter(p=>[p.tokenName,p.tokenSymbol,p.symbol,p.mint].some(v=>String(v||'').toLowerCase().includes(query)));
       const sort=String(state.livePositionsSort||'newest');
-      const positionPnl=p=>(Number(p.realizedProceedsSol)||0)+(Number(p.quantity)||0)*(Number(p.lastMarkPrice)||Number(p.entryPrice)||0)-(Number(p.initialInvestedSol)||Number(p.investedSol)||0)-(Number(p.totalFeesSol)||0);
+      const positionPnl=p=>{const mark=livePositionMark(p);return mark.fresh?(Number(p.realizedProceedsSol)||0)+(Number(p.quantity)||0)*mark.price-(Number(p.initialInvestedSol)||Number(p.investedSol)||0)-(Number(p.totalFeesSol)||0):Number.NEGATIVE_INFINITY;};
       visible=visible.slice().sort((x,y)=>{
         if(sort==='pnl_desc')return positionPnl(y)-positionPnl(x);
         if(sort==='pnl_asc')return positionPnl(x)-positionPnl(y);
@@ -1762,19 +1762,20 @@
       const realizedProceeds=Math.max(0,Number(p.realizedProceedsSol)||0);
       const quantity=Number(p.quantity)||0;
       const entry=Number(p.entryPrice)||0;
-      const mark=Number(p.lastMarkPrice)||entry;
-      const marketValue=quantity*mark;
-      if(!p.liveMarkAt&&p.lastMarkAt)p.liveMarkAt=p.lastMarkAt;
+      const markInfo=livePositionMark(p);
+      const mark=markInfo.price;
+      const marketValue=markInfo.fresh?quantity*mark:null;
+      const hasFreshMark=markInfo.fresh;
       const recordedFees=Math.max(0,Number(p.totalFeesSol)||0);
       const estimatedGross=realizedProceeds+marketValue-initialInvested;
       const estimatedNet=estimatedGross-recordedFees;
       const isOpen=p.status==='open'||p.status==='sell_pending';
       const pendingQuote=p.quoteValuationPending===true;
       const quoteReceipts=Array.isArray(p.quoteReceipts)?p.quoteReceipts:[];
-      const tradePnl=isOpen?estimatedNet:(Number(p.netPnlSol)||0);
+      const tradePnl=isOpen&&hasFreshMark?estimatedNet:(Number(p.netPnlSol)||0);
       const tradePct=initialInvested>0?tradePnl/initialInvested*100:(Number(p.netPnlPct)||0);
       const cashAvailable=!isOpen&&!pendingQuote&&hasConfirmedWalletCash(p);
-      const pnl=pendingQuote?null:isOpen?tradePnl:cashAvailable?Number(p.walletPnlSol):null;
+      const pnl=pendingQuote?null:isOpen?(hasFreshMark?tradePnl:null):cashAvailable?Number(p.walletPnlSol):null;
       const pnlPct=isOpen?tradePct:cashAvailable&&p.walletPnlPct!=null&&Number.isFinite(Number(p.walletPnlPct))?Number(p.walletPnlPct):null;
       const signedSol=(value,precision=9)=>(value>=0?'+':'')+fmt(value,precision)+' SOL';
       const signedPct=value=>value==null?'':' · '+(value>=0?'+':'')+fmt(value,2)+'%';
@@ -1793,11 +1794,11 @@
         if(realizedProceeds>0)metric(state.lang==='ru'?'ПОЛУЧЕНО ОТ ЧАСТИЧНОЙ ПРОДАЖИ':'PARTIAL SALE PROCEEDS',fmt(realizedProceeds,9)+' SOL');
         metric(state.lang==='ru'?'КОЛИЧЕСТВО':'TOKEN AMOUNT',fmt(quantity,4));
         metric(state.lang==='ru'?'ЦЕНА ВХОДА':'ENTRY PRICE',fmt(entry,9)+' SOL');
-        metric(state.lang==='ru'?'ТЕКУЩАЯ ЦЕНА':'CURRENT PRICE',fmt(mark,9)+' SOL');
-        metric(state.lang==='ru'?'СТОИМОСТЬ ОСТАТКА':'REMAINING MARKET VALUE',fmt(marketValue,6)+' SOL');
+        metric(state.lang==='ru'?'ТЕКУЩАЯ ЦЕНА':'CURRENT PRICE',hasFreshMark?fmt(mark,9)+' SOL':'—');
+        metric(state.lang==='ru'?'СТОИМОСТЬ ОСТАТКА':'REMAINING MARKET VALUE',hasFreshMark?fmt(marketValue,6)+' SOL':'—');
         metric(state.lang==='ru'?'ЗАПИСАННЫЕ КОМИССИИ':'RECORDED FEES',fmt(recordedFees,9)+' SOL');
-        metric(state.lang==='ru'?'P/L ВСЕЙ СДЕЛКИ (ОЦЕНКА)':'TRADE P/L (EST.)',pendingQuote?(state.lang==='ru'?'ОЦЕНКА ОЖИДАЕТСЯ':'VALUATION PENDING'):signedSol(tradePnl,6)+signedPct(tradePct));
-        metric(state.lang==='ru'?'ВАЛОВЫЙ P/L':'GROSS P/L',pendingQuote?'—':signedSol(estimatedGross,6));
+        metric(state.lang==='ru'?'P/L ВСЕЙ СДЕЛКИ (ОЦЕНКА)':'TRADE P/L (EST.)',pendingQuote?(state.lang==='ru'?'ОЦЕНКА ОЖИДАЕТСЯ':'VALUATION PENDING'):!hasFreshMark?(state.lang==='ru'?'НЕТ СВЕЖЕЙ КОТИРОВКИ':'NO FRESH QUOTE'):signedSol(tradePnl,6)+signedPct(tradePct));
+        metric(state.lang==='ru'?'ВАЛОВЫЙ P/L':'GROSS P/L',!hasFreshMark?'—':signedSol(estimatedGross,6));
       }else{
         metric(state.lang==='ru'?'ПОКУПКА · ОБМЕН':'SWAP BUY',fmt(initialInvested,9)+' SOL');
         metric(state.lang==='ru'?'ПРОДАЖА · ОБМЕН':'SWAP SELL',pendingQuote&&realizedProceeds===0?(state.lang==='ru'?'НЕ-SOL':'NON-SOL'):fmt(realizedProceeds,9)+' SOL');
@@ -1834,10 +1835,9 @@
       else link.removeAttribute('href');
       contract.append(copyBtn,link);
       if(isOpen){
-        const markAgeSeconds=p.liveMarkAt?Math.max(0,Math.round((Date.now()-Number(p.liveMarkAt))/1000)):null;
-      const freshness=make('small','zs-position-reason',p.liveMarkAt
-          ?(state.lang==='ru'?'Рынок: ':'Market: ')+new Date(p.liveMarkAt).toLocaleTimeString()+' · '+(state.lang==='ru'?'обновлено ':'updated ')+markAgeSeconds+'s · '+String(p.liveMarkSource||'DexScreener').toUpperCase()
-          :(state.lang==='ru'?'НЕТ СВЕЖЕЙ КОТИРОВКИ · показана последняя сохранённая цена':'NO FRESH QUOTE · showing last stored mark'));
+        const freshness=make('small','zs-position-reason',markInfo.at!=null
+          ?(state.lang==='ru'?'Рынок: ':'Market: ')+new Date(markInfo.at).toLocaleTimeString()+' · '+(state.lang==='ru'?'обновлено ':'updated ')+markInfo.ageSeconds+'s · '+(hasFreshMark?'LIVE':'STALE')
+          :(state.lang==='ru'?'НЕТ КОТИРОВКИ':'NO QUOTE'));
         const pendingSellOrder=orders.filter(o=>String(o.mint||'')===mint&&o.side==='sell'&&(
           ['prepared','broadcasting','submitted','unknown'].includes(String(o.status||''))||
           (o.status==='confirmed'&&!filledIds.has(String(o.id)))
@@ -1990,22 +1990,42 @@
       }
     }
   }
+  function liveMarkTimestamp(value){
+    if(value==null||value==='')return null;
+    if(typeof value==='number'&&Number.isFinite(value))return value<100000000000?value*1000:value;
+    const numeric=Number(value);
+    if(Number.isFinite(numeric)&&numeric>0)return numeric<100000000000?numeric*1000:numeric;
+    const parsed=Date.parse(String(value));
+    return Number.isFinite(parsed)?parsed:null;
+  }
+  function livePositionMark(position,now=Date.now()){
+    const price=Number(position&&position.lastMarkPrice);
+    const at=liveMarkTimestamp(position&&(position.lastMarkAt||position.liveMarkAt));
+    const ageSeconds=at==null?null:Math.max(0,Math.floor((now-at)/1000));
+    return {price:Number.isFinite(price)&&price>0?price:null,at,ageSeconds,fresh:Number.isFinite(price)&&price>0&&at!=null&&ageSeconds<=90};
+  }
   function renderLivePositionsPanel(){
     const view=$('zs-live-positions-view');if(!view||state.tradingMode!=='live'||activeLiveTab()!=='live-positions')return;
     const data=state.liveDashboard||{},positions=(Array.isArray(data.positions)?data.positions:[]).filter(p=>p&&['open','sell_pending'].includes(String(p.status||'').toLowerCase()));
     const summary=$('zs-live-positions-summary'),list=$('zs-live-positions-list');if(!summary||!list)return;summary.replaceChildren();
     const metric=(label,value,extra='')=>{const card=make('div','zs-live-position-kpi');card.append(make('small','',label),make('strong',extra,value));summary.append(card);};
     const remainingCost=positions.reduce((sum,p)=>sum+Math.max(0,Number(p.investedSol)||0),0);
-    const value=positions.reduce((sum,p)=>sum+Math.max(0,Number(p.quantity)||0)*Math.max(0,Number(p.lastMarkPrice)||Number(p.entryPrice)||0),0);
-    const pnl=positions.reduce((sum,p)=>sum+Math.max(0,Number(p.realizedProceedsSol)||0)+Math.max(0,Number(p.quantity)||0)*Math.max(0,Number(p.lastMarkPrice)||Number(p.entryPrice)||0)-Math.max(0,Number(p.initialInvestedSol)||Number(p.investedSol)||0)-Math.max(0,Number(p.totalFeesSol)||0),0);
+    const marked=positions.map(p=>({position:p,mark:livePositionMark(p)}));
+    const unpriced=marked.filter(item=>!item.mark.fresh).length;
+    const value=marked.reduce((sum,item)=>sum+(item.mark.fresh?Math.max(0,Number(item.position.quantity)||0)*item.mark.price:0),0);
+    const freshPnl=marked.reduce((sum,item)=>sum+(item.mark.fresh
+      ?Math.max(0,Number(item.position.realizedProceedsSol)||0)+Math.max(0,Number(item.position.quantity)||0)*item.mark.price-Math.max(0,Number(item.position.initialInvestedSol)||Number(item.position.investedSol)||0)-Math.max(0,Number(item.position.totalFeesSol)||0)
+      :0),0);
     metric(state.lang==='ru'?'БАЛАНС КОШЕЛЬКА':'WALLET BALANCE',state.liveWalletBalanceText||'—');
     const balance=summary.querySelector('strong');if(balance)balance.id='zs-live-positions-wallet-balance';
     metric(state.lang==='ru'?'ОТКРЫТЫЕ ПОЗИЦИИ':'OPEN POSITIONS',String(positions.length));
-    metric(state.lang==='ru'?'ОСТАТОК · СЕБЕСТ. / РЫНОК':'REMAINING · COST / VALUE',fmt(remainingCost,6)+' / '+fmt(value,6)+' SOL');
-    metric(state.lang==='ru'?'ТЕКУЩИЙ P/L':'CURRENT P/L',(pnl>=0?'+':'')+fmt(pnl,6)+' SOL',pnl>=0?'is-positive':'is-negative');
+    metric(state.lang==='ru'?'ОСТАТОК · СЕБЕСТ. / РЫНОК':'REMAINING · COST / VALUE',fmt(remainingCost,6)+' / '+(unpriced?'—':'')+(unpriced?fmt(value,6)+' SOL · '+unpriced+(state.lang==='ru'?' без цены':' unpriced'):fmt(value,6)+' SOL'));
+    metric(state.lang==='ru'?'ТЕКУЩИЙ P/L':'CURRENT P/L',unpriced?'— · '+unpriced+(state.lang==='ru'?' без котировки':' unpriced'):(freshPnl>=0?'+':'')+fmt(freshPnl,6)+' SOL',unpriced?'':freshPnl>=0?'is-positive':'is-negative');
     const heading=$('zs-live-positions-heading'),note=$('zs-live-positions-note');
     if(heading)heading.textContent=state.lang==='ru'?'ОТКРЫТЫЕ LIVE-ПОЗИЦИИ':'OPEN LIVE POSITIONS';
-    if(note)note.textContent=state.lang==='ru'?'Рыночная стоимость — оценка, не сумма гарантированной продажи.':'Market value is an estimate, not guaranteed sale proceeds.';
+    if(note)note.textContent=state.lang==='ru'
+      ?'Рыночная стоимость — оценка, не сумма гарантированной продажи. Котировка считается свежей до 90 секунд; без свежей цены P/L не рассчитывается.'
+      :'Market value is an estimate, not guaranteed sale proceeds. Quotes are considered fresh for up to 90 seconds; P/L is withheld without a fresh mark.';
     let toolbar=$('zs-live-positions-toolbar');
     if(!toolbar){
       toolbar=make('div','zs-live-positions-toolbar');toolbar.id='zs-live-positions-toolbar';
