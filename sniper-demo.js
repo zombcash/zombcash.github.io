@@ -261,6 +261,7 @@
     const socials=document.querySelector('.zs-socials-filter'),mayhem=document.querySelector('.zs-mayhem-filter');
     if(creator)creator.value=state.creatorFilter;if(settingsCreator)settingsCreator.value=state.creatorFilter;
     if(socials)socials.checked=state.requireSocials;if(mayhem)mayhem.checked=state.excludeMayhem;
+    const directBuyCheck=$('zs-buy-zombcash');if(directBuyCheck)directBuyCheck.checked=settings.buyZombieCash===true;
     terminal.maxTradeSize=Number(settings.maxTradeSol)||0.01;
     terminal.maxOpenPositions=Number(settings.maxOpenPositions)||1;
     terminal.maxDailyLossSol=Number(settings.maxDailyLossSol)||0;
@@ -3808,8 +3809,48 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
     liveCreatorSelect.addEventListener('change',()=>{state.creatorFilter=liveCreatorSelect.value;const feed=document.querySelector('.zs-creator-select');if(feed)feed.value=state.creatorFilter;renderCandidates();scheduleLiveStrategySave();});
     liveSocialsCheck.addEventListener('change',()=>{state.requireSocials=liveSocialsCheck.checked;const feed=document.querySelector('.zs-socials-filter');if(feed)feed.checked=state.requireSocials;renderCandidates();scheduleLiveStrategySave();});
     liveMayhemCheck.addEventListener('change',()=>{state.excludeMayhem=liveMayhemCheck.checked;const feed=document.querySelector('.zs-mayhem-filter');if(feed)feed.checked=state.excludeMayhem;renderCandidates();scheduleLiveStrategySave();});
+    const zombcashDirectPanel=dashNode('section','zs-smart-money-setting');
+    Object.assign(zombcashDirectPanel.style,{display:'grid',gap:'8px',margin:'12px 0',padding:'13px 14px',border:'1px solid rgba(145,170,145,.48)',borderRadius:'6px',background:'rgba(18,27,22,.86)'});
+    const zombcashDirectTitle=dashNode('strong','',state.lang==='ru'?'ПРЯМАЯ ПОКУПКА ZOMBIECASH':'DIRECT ZOMBIECASH PURCHASE');
+    Object.assign(zombcashDirectTitle.style,{fontSize:'12px',letterSpacing:'.07em',color:'#dce8dc'});
+    const zombcashDirectLabel=dashNode('label','zs-live-filter-check');
+    const zombcashDirectCheck=dashNode('input','');zombcashDirectCheck.type='checkbox';zombcashDirectCheck.id='zs-buy-zombcash';zombcashDirectCheck.checked=false;
+    zombcashDirectLabel.append(zombcashDirectCheck,dashNode('span','',state.lang==='ru'?'Покупать наш токен ZombieCash':'Buy our ZombieCash token'));
+    const zombcashDirectHint=dashNode('small','zs-foot',state.lang==='ru'?'Включение сразу отправляет одну покупку на сумму maxTradeSol. Фильтры отбора монет обходятся; проверки исполнения и рисков остаются. Закрытие — по общим правилам Exit Worker.':'Enabling submits one BUY immediately using maxTradeSol. Token-selection filters are bypassed; execution and risk checks remain. Exit Worker manages the position under the normal rules.');
+    zombcashDirectCheck.addEventListener('change',async()=>{
+      if(zombcashDirectCheck.disabled)return;
+      const requested=zombcashDirectCheck.checked;
+      let serverEnabled=requested;
+      const token=authToken();
+      if(!token){zombcashDirectCheck.checked=false;zombcashDirectHint.textContent=state.lang==='ru'?'Сначала войдите через Telegram.':'Sign in with Telegram first.';return;}
+      zombcashDirectCheck.disabled=true;
+      zombcashDirectHint.textContent=state.lang==='ru'?(requested?'ПОДГОТОВКА ПОКУПКИ…':'ОТКЛЮЧЕНИЕ…'):(requested?'SUBMITTING BUY…':'DISABLING…');
+      try{
+        const response=await fetch(AUTH_API+'/api/sniper/zombcash-direct-buy',{
+          method:'POST',headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
+          body:JSON.stringify({enabled:requested}),cache:'no-store'
+        });
+        const data=await response.json().catch(()=>({}));
+        if(typeof data.enabled==='boolean')serverEnabled=data.enabled;
+        if(!response.ok||data.ok!==true)throw new Error(data.error||'Direct-buy request failed');
+        zombcashDirectCheck.checked=data.enabled===true;
+        if(!requested){
+          zombcashDirectHint.textContent=state.lang==='ru'?'Новые покупки отключены. Открытая позиция продолжает управляться Exit Worker.':'New buys are disabled. Any open position remains managed by Exit Worker.';
+        }else if(data.alreadyActive){
+          zombcashDirectHint.textContent=state.lang==='ru'?'Покупка уже активирована ранее. Повторный BUY не отправлялся.':'Already active. No duplicate BUY was submitted.';
+        }else{
+          const order=data.order||{},status=String(order.status||'unknown').toUpperCase();
+          zombcashDirectHint.textContent=(state.lang==='ru'?'ОРДЕР: ':'ORDER: ')+status+(order.errorCode?' · '+order.errorCode:'');
+          if(order.status==='confirmed')loadLiveDashboard(true);
+        }
+      }catch(error){
+        zombcashDirectCheck.checked=serverEnabled;
+        zombcashDirectHint.textContent=(state.lang==='ru'?'ОШИБКА: ':'ERROR: ')+(error.message||'');
+      }finally{zombcashDirectCheck.disabled=false;}
+    });
+    zombcashDirectPanel.append(zombcashDirectTitle,zombcashDirectLabel,zombcashDirectHint);
     const strategySaveStatus=dashNode('small','zs-foot','');strategySaveStatus.id='zs-strategy-save-status';
-    left.append(fieldHost,presetPanel,filterPanel,strategyPanel,discoverySourcePanel,settingsHint,strategySaveStatus);
+    left.append(fieldHost,presetPanel,filterPanel,strategyPanel,discoverySourcePanel,zombcashDirectPanel,settingsHint,strategySaveStatus);
     const walletView=dashNode('section','zs-panel zs-wallet-view zs-tab-hidden');walletView.id='zs-wallet-view';
     const livePositionsView=dashNode('section','zs-panel zs-live-positions-view zs-tab-hidden');livePositionsView.id='zs-live-positions-view';livePositionsView.hidden=true;
     const livePositionsHeader=dashNode('div','zs-live-positions-header');
