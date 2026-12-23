@@ -3842,7 +3842,7 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
           if(order.status==='confirmed')loadLiveDashboard(true);
         }
       }catch(error){
-        zombcashDirectCheck.checked=!requested;
+        zombcashDirectCheck.checked=requested;
         zombcashDirectHint.textContent=(state.lang==='ru'?'ОШИБКА: ':'ERROR: ')+(error.message||'');
       }finally{zombcashDirectCheck.disabled=false;}
     });
