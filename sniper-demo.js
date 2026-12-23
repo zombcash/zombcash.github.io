@@ -3821,7 +3821,7 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
     zombcashDirectCheck.addEventListener('change',async()=>{
       if(zombcashDirectCheck.disabled)return;
       const requested=zombcashDirectCheck.checked;
-      let serverEnabled=requested;
+      let serverEnabled=requested,requestOutcomeUnknown=false;
       const token=authToken();
       if(!token){zombcashDirectCheck.checked=false;zombcashDirectHint.textContent=state.lang==='ru'?'Сначала войдите через Telegram.':'Sign in with Telegram first.';return;}
       zombcashDirectCheck.disabled=true;
@@ -3848,14 +3848,14 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
         // A network failure can happen after the server accepted the BUY.
         // Never leave the control looking confirmed or allow an immediate retry:
         // reload settings first to reconcile the persisted state and avoid a duplicate order.
+        requestOutcomeUnknown=true;
         zombcashDirectCheck.checked=false;
         zombcashDirectCheck.disabled=true;
         zombcashDirectHint.textContent=state.lang==='ru'
           ?'СВЯЗЬ С СЕРВЕРОМ ПОТЕРЯНА. СТАТУС ПОКУПКИ НЕИЗВЕСТЕН. ОБНОВИТЕ СТРАНИЦУ И ПРОВЕРЬТЕ ОРДЕР ПЕРЕД ПОВТОРОМ.'
           :'SERVER CONNECTION LOST. BUY STATUS UNKNOWN. RELOAD AND CHECK THE ORDER BEFORE RETRYING.';
       }finally{
-        if(zombcashDirectCheck.isConnected&&zombcashDirectCheck.disabled&&zombcashDirectHint.textContent.includes('STATUS UNKNOWN'))return;
-        zombcashDirectCheck.disabled=false;
+        if(!requestOutcomeUnknown)zombcashDirectCheck.disabled=false;
       }
     });
     zombcashDirectPanel.append(zombcashDirectTitle,zombcashDirectLabel,zombcashDirectHint);
