@@ -1876,7 +1876,7 @@
       host.append(row);
     });
     if(historyMode&&state.liveHistoryError){host.append(make('small','zs-position-reason',state.liveHistoryError));const retry=make('button','zs-live-history-more',state.lang==='ru'?'ПОВТОРИТЬ':'RETRY');retry.type='button';retry.addEventListener('click',()=>{void loadLiveDashboardHistory(false);});host.append(retry);}
-    if(historyMode&&state.liveHistoryHasMore{
+    if(historyMode&&state.liveHistoryHasMore){
       const more=make('button','zs-live-history-more',state.liveHistoryLoading?(state.lang==='ru'?'ЗАГРУЗКА…':'LOADING…'):(state.lang==='ru'?'ПОКАЗАТЬ ЕЩЁ 30':'SHOW 30 MORE'));more.type='button';more.disabled=state.liveHistoryLoading;
       more.addEventListener('click',()=>{void loadLiveDashboardHistory(false);});host.append(more);
     }
