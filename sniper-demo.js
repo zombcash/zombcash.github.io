@@ -1329,8 +1329,6 @@
           rentPreview=data;
           if(data.inventory?.counts){
             const n=data.inventory.counts;
-            const untracked=(data.inventory.accounts||[]).filter(x=>x.status==='untracked_mint');
-            const unknown=(data.inventory.accounts||[]).filter(x=>x.status==='unknown'||x.status==='duplicate_rpc_record');
             const lines=[
               (rentRu?'ИНВЕНТАРИЗАЦИЯ КОШЕЛЬКА':'WALLET INVENTORY'),
               (rentRu?'Всего токен-счетов: ':'Total token accounts: ')+n.total,
@@ -1340,8 +1338,6 @@
               (rentRu?'Защищённые/неподдерживаемые: ':'Protected/unsupported: ')+n.protectedOrUnsupported,
               (rentRu?'Не удалось прочитать: ':'Unreadable/duplicate: ')+n.unknown
             ];
-            if(untracked.length)lines.push((rentRu?'НЕУЧТЁННЫЕ MINT (не закрываются):':'UNTRACKED MINTS (never closed):')+'\n'+untracked.slice(0,20).map(x=>x.mint+' · '+x.amount+' · '+x.address).join('\n'));
-            if(unknown.length)lines.push((rentRu?'НЕИЗВЕСТНЫЕ АККАУНТЫ — возврат заблокирован:':'UNKNOWN ACCOUNTS — reclaim blocked:')+'\n'+unknown.slice(0,20).map(x=>x.address||'unknown address').join('\n'));
             rentInventory.textContent=lines.join('\n');rentInventory.hidden=false;
           }else{rentInventory.textContent='';rentInventory.hidden=true;}
           if(data.reason==='existing_request_or_withdrawal'){
