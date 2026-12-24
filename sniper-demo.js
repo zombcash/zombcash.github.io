@@ -1196,6 +1196,10 @@
       // Keep only the ID and cursor of an explicitly approved server snapshot.
       // No secrets, token-account addresses or transaction data are stored here.
       const rentResumeKey='zs-rent-approved-v2:'+String(data.publicKey||data.wallet?.publicKey||'managed');
+      const rentSummaryKey='zs-rent-cycle-summary-v1:'+String(data.publicKey||data.wallet?.publicKey||'managed');
+      const rentSetScanLabel=complete=>{rentScan.textContent=complete?(rentRu?'ПЕРЕСЧИТАТЬ ЗАНОВО':'RECALCULATE AGAIN'):(rentRu?'РАССЧИТАТЬ ВОЗВРАТ':'CALCULATE REFUND');};
+      const rentSaveSummary=bulk=>{try{sessionStorage.setItem(rentSummaryKey,JSON.stringify({savedAt:Date.now(),bulk}));}catch{}};
+      const rentRestoreSummary=()=>{try{const x=JSON.parse(sessionStorage.getItem(rentSummaryKey)||'null');return x&&x.bulk&&Number.isSafeInteger(x.bulk.totalBatches)&&Number.isSafeInteger(x.bulk.successfulBatches)&&Number.isSafeInteger(x.bulk.failedBatches)?x:null;}catch{return null;}};
       const rentRemember=(preview,index)=>{
         try{sessionStorage.setItem(rentResumeKey,JSON.stringify({bulkPlanId:preview.bulkPlanId,bulkAccounts:preview.bulkAccounts,bulkBatches:preview.bulkBatches,bulkExpiresAt:preview.bulkExpiresAt,index}));}catch{}
       };
@@ -1244,16 +1248,21 @@
       const rentSetBusy=busy=>{rentBusy=busy;rentScan.disabled=busy;rentCheck.disabled=busy;rentSubmit.disabled=busy||!rentPreview?.canExecute;rentSubmit.textContent=rentHasBulk(rentPreview)?(rentRu?'ВЕРНУТЬ ВСЁ SOL':'RECLAIM ALL SOL'):(rentRu?'ВЕРНУТЬ ПАКЕТ SOL':'RECLAIM BATCH SOL');};
       rentStop.addEventListener('click',()=>{rentStopRequested=true;rentForget();rentStop.disabled=true;rentStop.textContent=rentRu?'Останавливаем после текущего пакета…':'Stopping after the current batch…';});
       const rentRenderBulk=(bulk,request)=>{
-        rentProgress.hidden=false;rentProgress.max=Math.max(1,bulk.totalAccounts);rentProgress.value=bulk.confirmedAccounts;
+        rentProgress.hidden=false;rentProgress.max=Math.max(1,bulk.totalAccounts);rentProgress.value=Math.min(bulk.totalAccounts,(bulk.confirmedAccounts||0)+(bulk.deferredAccounts||0));
+        rentSaveSummary(bulk);
         if(request&&typeof request.signature==='string'&&/^[1-9A-HJ-NP-Za-km-z]{80,100}$/.test(request.signature)){
           rentSignature.href='https://solscan.io/tx/'+encodeURIComponent(request.signature);rentSignature.hidden=false;
         }
         const prefix=bulk.status==='complete'?(rentRu?'ГОТОВО · ':'COMPLETE · '):bulk.status==='pending'?(rentRu?'ЖДЁМ СЕТЬ · ':'AWAITING CHAIN · '):bulk.status==='blocked'?(rentRu?'ПРИОСТАНОВЛЕНО · ':'PAUSED · '):bulk.status==='retry'?(rentRu?'ИСТЕКЛА, БЕЗОПАСНЫЙ НОВЫЙ ПАКЕТ · ':'EXPIRED, SAFE NEW ATTEMPT · '):(rentRu?'ВОЗВРАТ · ':'RECLAIMING · ');
-        rentResult.textContent=prefix+(rentRu?'Счета: ':'Accounts: ')+bulk.confirmedAccounts+'/'+bulk.totalAccounts
-          +(rentRu?' · Пакеты: ':' · Batches: ')+bulk.nextBatch+'/'+bulk.totalBatches
+        rentResult.textContent=prefix+(rentRu?'Успешно: ':'Successful: ')+(bulk.successfulBatches??Math.max(0,bulk.nextBatch-(bulk.deferredBatches||0)))+'/'+bulk.totalBatches
+          +(rentRu?' · Ожидают: ':' · Waiting: ')+(bulk.waitingBatches??(bulk.status==='pending'?1:0))
+          +(rentRu?' · Не прошли: ':' · Failed/deferred: ')+(bulk.failedBatches??bulk.deferredBatches??0)
+          +(rentRu?' · Счета подтверждены: ':' · Accounts confirmed: ')+bulk.confirmedAccounts+'/'+bulk.totalAccounts
+          +(rentRu?' · Отложено счетов: ':' · Deferred accounts: ')+(bulk.deferredAccounts||0)
           +(rentRu?' · Чистыми получено: ':' · Net returned: ')+rentSol(bulk.netLamports)
           +(rentRu?' · Сетевые комиссии: ':' · Fees: ')+rentSol(bulk.feeLamports)
           +(bulk.status==='pending'?' · '+rentWaitText(request):'')+(bulk.status==='blocked'&&bulk.error?' · '+bulk.error:'');
+        if(bulk.status==='complete')rentSetScanLabel(true);
       };
       const rentRunBulk=async (preview,startIndex=0)=>{
         rentStopRequested=false;rentStop.hidden=false;rentStop.disabled=false;rentStop.textContent=rentRu?'СТОП ПОСЛЕ ПАКЕТА':'STOP AFTER BATCH';
@@ -1281,8 +1290,18 @@
             if(!bulk||bulk.totalAccounts!==preview.bulkAccounts||bulk.totalBatches!==preview.bulkBatches)throw new Error('rent_bulk_response_unavailable');
             last=bulk;rentRenderBulk(bulk,data.request);
             if(bulk.status==='complete'){
-              if(bulk.nextBatch!==preview.bulkBatches||bulk.confirmedAccounts!==preview.bulkAccounts)throw new Error('rent_bulk_receipt_mismatch');
-              rentAutoPending=false;rentForget();return;
+              const processedAccounts=(bulk.confirmedAccounts||0)+(bulk.deferredAccounts||0);
+              if(bulk.nextBatch!==preview.bulkBatches||processedAccounts!==preview.bulkAccounts||Number(bulk.waitingBatches||0)!==0)throw new Error('rent_bulk_receipt_mismatch');
+              rentAutoPending=false;rentForget();
+              rentResult.textContent=(rentRu?'ЦИКЛ ЗАВЕРШЁН · Успешно: ':'CYCLE COMPLETE · Successful: ')+(bulk.successfulBatches||0)
+                +(rentRu?' · Ожидают: 0':' · Waiting: 0')
+                +(rentRu?' · Не прошли: ':' · Failed/deferred: ')+(bulk.failedBatches||bulk.deferredBatches||0)
+                +(rentRu?' · Подтверждено счетов: ':' · Accounts confirmed: ')+(bulk.confirmedAccounts||0)+'/'+bulk.totalAccounts
+                +(rentRu?' · Отложено счетов: ':' · Deferred accounts: ')+(bulk.deferredAccounts||0)
+                +(rentRu?' · Чистыми: ':' · Net returned: ')+rentSol(bulk.netLamports)
+                +(rentRu?' · Комиссии: ':' · Fees: ')+rentSol(bulk.feeLamports)
+                +(rentRu?' · Нажмите «Пересчитать заново» для нового полного сканирования.':' · Select “Recalculate again” to run a fresh full wallet scan.');
+              rentSetScanLabel(true);rentSaveSummary(bulk);return;
             }
             if(bulk.status==='pending'){
               rentAutoPending=true;
@@ -1323,7 +1342,7 @@
         },delay);
       };
       rentScan.addEventListener('click',async()=>{
-        if(rentBusy)return;rentPreview=null;rentProgress.hidden=true;rentSetBusy(true);rentResult.textContent=walletText('loading');
+        if(rentBusy)return;rentPreview=null;rentProgress.hidden=true;rentSetScanLabel(false);try{sessionStorage.removeItem(rentSummaryKey);}catch{}rentSetBusy(true);rentResult.textContent=walletText('loading');
         try{
           const data=await rentRequest('rent-preview');
           rentPreview=data;
@@ -1389,6 +1408,8 @@
         }catch(error){rentResult.textContent=(rentRu?'Статус недоступен: ':'Status unavailable: ')+(error.message||'network');}
         finally{rentSetBusy(false);}
       });
+      const previousRentSummary=rentRestoreSummary();
+      if(previousRentSummary){rentRenderBulk(previousRentSummary.bulk,null);if(previousRentSummary.bulk.status==='complete')rentSetScanLabel(true);}
       rentPanel.append(rentHeading,rentNote,rentScan,rentSubmit,rentCheck,rentStop,rentResult,rentInventory,rentProgress,rentSignature);
       panel.append(balanceRow,withdrawSolButton,checkWithdrawalButton,depositNote,...(data.rentReclaimAvailable===true?[rentPanel]:[]),reconciliationRow,activityHeader,activityList,dashNode('small','',walletText('privateKey')));
       if(data.rentReclaimAvailable===true){
