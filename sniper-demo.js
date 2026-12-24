@@ -1606,7 +1606,7 @@
     if(tone==='success'){
       const dismissTimer=window.setTimeout(()=>{
         if(overlay.isConnected)overlay.remove();
-      },4000);
+      },2000);
       close.addEventListener('click',()=>window.clearTimeout(dismissTimer),{once:true});
       overlay.addEventListener('click',event=>{
         if(event.target===overlay)window.clearTimeout(dismissTimer);
