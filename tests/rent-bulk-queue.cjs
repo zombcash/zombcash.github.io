@@ -41,6 +41,11 @@ async function exercise(mode,startIndex=0){
   assert.ok(summaryBlock.includes('bulk.deferredAccounts'));
   assert.ok(src.includes('RECALCULATE AGAIN'));
   assert.ok(src.includes('ПЕРЕСЧИТАТЬ ЗАНОВО'));
+  assert.ok(src.includes('localStorage.setItem(rentResumeKey'),'approved plan cursor must survive browser restarts');
+  assert.ok(src.includes('localStorage.getItem(rentResumeKey'),'resume must restore the durable plan cursor');
+  assert.ok(src.includes('localStorage.setItem(rentSummaryKey'),'cycle summary must survive browser restarts');
+  assert.ok(src.includes('rentRemember(saved,saved.index)'),'transient server disconnect must preserve the cursor');
+  assert.ok(src.includes('Connection interrupted. Queue saved'),'user must be told the queue is resumable after a disconnect');
   assert.ok(src.includes('processedAccounts!==preview.bulkAccounts'),'completion must account for both confirmed and deferred accounts');
   a=await exercise('pending');assert.deepEqual(a.calls.slice(0,13),Array(13).fill(0));assert.equal(a.calls.length,57);
   a=await exercise('retry');assert.deepEqual(a.calls.slice(0,3),[0,0,1]);assert.equal(a.calls.length,46);
