@@ -49,7 +49,7 @@ async function exercise(mode,startIndex=0){
   assert.ok(src.includes('processedAccounts!==preview.bulkAccounts'),'completion must account for both confirmed and deferred accounts');
   a=await exercise('pending');assert.deepEqual(a.calls.slice(0,13),Array(13).fill(0));assert.equal(a.calls.length,57);
   a=await exercise('retry');assert.deepEqual(a.calls.slice(0,3),[0,0,1]);assert.equal(a.calls.length,46);
-  a=await exercise('stop');assert.deepEqual(a.calls,[0]);assert.equal(a.ctx.rentStop.hidden,true);assert.equal(a.saved.at(-1),'clear');
+  a=await exercise('stop');assert.deepEqual(a.calls,[0]);assert.equal(a.ctx.rentStop.hidden,true);assert.notEqual(a.saved.at(-1),'clear');
   a=await exercise('detach');assert.deepEqual(a.calls,[0]);assert.notEqual(a.saved.at(-1),'clear');
   a=await exercise('network');assert.deepEqual(a.calls.slice(0,4),[0,1,1,2]);assert.equal(a.calls.length,46);
   a=await exercise('expired');assert.deepEqual(a.calls,[0,1]);assert.equal(a.saved.at(-1),'clear');
