@@ -8,7 +8,7 @@ const preview={bulkPlanId:'mock',bulkAccounts:712,bulkBatches:45,bulkExpiresAt:D
 async function exercise(mode,startIndex=0){
   const calls=[],renders=[],saved=[];
   const ctx={rentStopRequested:false,rentAutoPending:false,rentPanel:{isConnected:true},authToken:()=> 'mock-token',token:'mock-token',rentStop:{},rentProgress:{},rentResult:{textContent:''},rentRu:false,
-    rentRemember(p,i){saved.push(i);},rentForget(){saved.push('clear');},
+    rentRemember(p,i){saved.push(i);},rentForget(){saved.push('clear');},rentSetScanLabel(v){ctx.scanRecalc=!!v;},rentSaveSummary(v){ctx.summary=v;},rentSol(v){return String(v);},
     rentRenderBulk(data){renders.push(data);ctx.rentResult.textContent=data.status;},
     rentRequest:async(path,body)=>{
       assert.equal(path,'rent-execute');assert.equal(body.confirmation,'RECLAIM ALL EMPTY ACCOUNTS');assert.equal(body.bulkPlanId,'mock');
@@ -30,9 +30,26 @@ async function exercise(mode,startIndex=0){
 }
 (async()=>{
   let a=await exercise('all');assert.deepEqual(a.calls,Array.from({length:45},(_,i)=>i));assert.equal(a.renders.at(-1).confirmedAccounts,712);
+  assert.equal(a.ctx.scanRecalc,true);
+  const summaryStart=src.indexOf('const rentRenderBulk=(bulk,request)=>');
+  const summaryEnd=src.indexOf('const rentRunBulk=async',summaryStart);
+  assert.ok(summaryStart>=0&&summaryEnd>summaryStart,'rent cycle summary renderer must exist');
+  const summaryBlock=src.slice(summaryStart,summaryEnd);
+  assert.ok(summaryBlock.includes('bulk.successfulBatches'));
+  assert.ok(summaryBlock.includes('bulk.waitingBatches'));
+  assert.ok(summaryBlock.includes('bulk.failedBatches'));
+  assert.ok(summaryBlock.includes('bulk.deferredAccounts'));
+  assert.ok(src.includes('RECALCULATE AGAIN'));
+  assert.ok(src.includes('ПЕРЕСЧИТАТЬ ЗАНОВО'));
+  assert.ok(src.includes('localStorage.setItem(rentResumeKey'),'approved plan cursor must survive browser restarts');
+  assert.ok(src.includes('localStorage.getItem(rentResumeKey'),'resume must restore the durable plan cursor');
+  assert.ok(src.includes('localStorage.setItem(rentSummaryKey'),'cycle summary must survive browser restarts');
+  assert.ok(src.includes('rentRemember(saved,saved.index)'),'transient server disconnect must preserve the cursor');
+  assert.ok(src.includes('Connection interrupted. Queue saved'),'user must be told the queue is resumable after a disconnect');
+  assert.ok(src.includes('processedAccounts!==preview.bulkAccounts'),'completion must account for both confirmed and deferred accounts');
   a=await exercise('pending');assert.deepEqual(a.calls.slice(0,13),Array(13).fill(0));assert.equal(a.calls.length,57);
   a=await exercise('retry');assert.deepEqual(a.calls.slice(0,3),[0,0,1]);assert.equal(a.calls.length,46);
-  a=await exercise('stop');assert.deepEqual(a.calls,[0]);assert.equal(a.ctx.rentStop.hidden,true);assert.equal(a.saved.at(-1),'clear');
+  a=await exercise('stop');assert.deepEqual(a.calls,[0]);assert.equal(a.ctx.rentStop.hidden,true);assert.notEqual(a.saved.at(-1),'clear');
   a=await exercise('detach');assert.deepEqual(a.calls,[0]);assert.notEqual(a.saved.at(-1),'clear');
   a=await exercise('network');assert.deepEqual(a.calls.slice(0,4),[0,1,1,2]);assert.equal(a.calls.length,46);
   a=await exercise('expired');assert.deepEqual(a.calls,[0,1]);assert.equal(a.saved.at(-1),'clear');
