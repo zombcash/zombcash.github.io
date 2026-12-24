@@ -1601,6 +1601,17 @@
     panel.append(heading,body,close);overlay.append(panel);
     overlay.addEventListener('click',event=>{if(event.target===overlay)overlay.remove();});
     document.body.append(overlay);close.focus();
+    // Successful manual SELL notices are informational; dismiss them automatically.
+    // Keep warning/unknown outcomes visible until the operator acknowledges them.
+    if(tone==='success'){
+      const dismissTimer=window.setTimeout(()=>{
+        if(overlay.isConnected)overlay.remove();
+      },4000);
+      close.addEventListener('click',()=>window.clearTimeout(dismissTimer),{once:true});
+      overlay.addEventListener('click',event=>{
+        if(event.target===overlay)window.clearTimeout(dismissTimer);
+      },{once:true});
+    }
   }
   async function submitManualLiveClose(positionId, button){
     const ru=state.lang==='ru';
