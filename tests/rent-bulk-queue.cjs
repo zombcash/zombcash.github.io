@@ -8,7 +8,7 @@ const preview={bulkPlanId:'mock',bulkAccounts:712,bulkBatches:45,bulkExpiresAt:D
 async function exercise(mode,startIndex=0){
   const calls=[],renders=[],saved=[];
   const ctx={rentStopRequested:false,rentAutoPending:false,rentPanel:{isConnected:true},authToken:()=> 'mock-token',token:'mock-token',rentStop:{},rentProgress:{},rentResult:{textContent:''},rentRu:false,
-    rentRemember(p,i){saved.push(i);},rentForget(){saved.push('clear');},rentSetScanLabel(v){ctx.scanRecalc=!!v;},rentSaveSummary(v){ctx.summary=v;},
+    rentRemember(p,i){saved.push(i);},rentForget(){saved.push('clear');},rentSetScanLabel(v){ctx.scanRecalc=!!v;},rentSaveSummary(v){ctx.summary=v;},rentSol(v){return String(v);},
     rentRenderBulk(data){renders.push(data);ctx.rentResult.textContent=data.status;},
     rentRequest:async(path,body)=>{
       assert.equal(path,'rent-execute');assert.equal(body.confirmation,'RECLAIM ALL EMPTY ACCOUNTS');assert.equal(body.bulkPlanId,'mock');
