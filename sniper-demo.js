@@ -3288,7 +3288,8 @@
       {branch:'telegram_social',source:'telegram_channel:pumpfunnewpools',label:'@pumpfunnewpools',ru:'@pumpfunnewpools'},
       {branch:'telegram_social',source:'telegram_channel:solanadexscreeneralerts',label:'@solanadexscreeneralerts',ru:'@solanadexscreeneralerts'},
       {branch:'telegram_social',source:'telegram_channel:solana_whales_tracker',label:'@solana_whales_tracker',ru:'@solana_whales_tracker'},
-      {branch:'telegram_social',source:'gmgn_telegram',label:'GMGN Telegram',ru:'GMGN Telegram'}
+      {branch:'telegram_social',source:'gmgn_telegram',label:'GMGN Telegram',ru:'GMGN Telegram'},
+      {branch:'pre_launch_entry',label:'PRE-LAUNCH ENTRY · CREATE / BLOCK 0',ru:'РАННИЙ ВХОД · CREATE / ПЕРВЫЙ БЛОК'}
     ];
     let discoverySourceState={};let discoverySourceSaving=false;
     const discoverySourceButtons=[];
