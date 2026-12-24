@@ -1198,13 +1198,13 @@
       const rentResumeKey='zs-rent-approved-v2:'+String(data.publicKey||data.wallet?.publicKey||'managed');
       const rentSummaryKey='zs-rent-cycle-summary-v1:'+String(data.publicKey||data.wallet?.publicKey||'managed');
       const rentSetScanLabel=complete=>{rentScan.textContent=complete?(rentRu?'ПЕРЕСЧИТАТЬ ЗАНОВО':'RECALCULATE AGAIN'):(rentRu?'РАССЧИТАТЬ ВОЗВРАТ':'CALCULATE REFUND');};
-      const rentSaveSummary=bulk=>{try{sessionStorage.setItem(rentSummaryKey,JSON.stringify({savedAt:Date.now(),bulk}));}catch{}};
-      const rentRestoreSummary=()=>{try{const x=JSON.parse(sessionStorage.getItem(rentSummaryKey)||'null');return x&&x.bulk&&Number.isSafeInteger(x.bulk.totalBatches)&&Number.isSafeInteger(x.bulk.successfulBatches)&&Number.isSafeInteger(x.bulk.failedBatches)?x:null;}catch{return null;}};
+      const rentSaveSummary=bulk=>{try{localStorage.setItem(rentSummaryKey,JSON.stringify({savedAt:Date.now(),bulk}));}catch{}};
+      const rentRestoreSummary=()=>{try{const x=JSON.parse(localStorage.getItem(rentSummaryKey)||'null');return x&&x.bulk&&Number.isSafeInteger(x.bulk.totalBatches)&&Number.isSafeInteger(x.bulk.successfulBatches)&&Number.isSafeInteger(x.bulk.failedBatches)?x:null;}catch{return null;}};
       const rentRemember=(preview,index)=>{
-        try{sessionStorage.setItem(rentResumeKey,JSON.stringify({bulkPlanId:preview.bulkPlanId,bulkAccounts:preview.bulkAccounts,bulkBatches:preview.bulkBatches,bulkExpiresAt:preview.bulkExpiresAt,index}));}catch{}
+        try{localStorage.setItem(rentResumeKey,JSON.stringify({bulkPlanId:preview.bulkPlanId,bulkAccounts:preview.bulkAccounts,bulkBatches:preview.bulkBatches,bulkExpiresAt:preview.bulkExpiresAt,index}));}catch{}
       };
-      const rentForget=()=>{try{sessionStorage.removeItem(rentResumeKey);}catch{}};
-      const rentRestore=()=>{try{const p=JSON.parse(sessionStorage.getItem(rentResumeKey)||'null');return p&&typeof p.bulkPlanId==='string'&&Number.isSafeInteger(p.bulkAccounts)&&Number.isSafeInteger(p.bulkBatches)&&Number.isSafeInteger(p.index)&&p.index>=0&&p.index<p.bulkBatches&&Number.isFinite(p.bulkExpiresAt)&&p.bulkExpiresAt>Date.now()?p:null;}catch{return null;}};
+      const rentForget=()=>{try{localStorage.removeItem(rentResumeKey);}catch{}};
+      const rentRestore=()=>{try{const p=JSON.parse(localStorage.getItem(rentResumeKey)||'null');return p&&typeof p.bulkPlanId==='string'&&Number.isSafeInteger(p.bulkAccounts)&&Number.isSafeInteger(p.bulkBatches)&&Number.isSafeInteger(p.index)&&p.index>=0&&p.index<p.bulkBatches&&Number.isFinite(p.bulkExpiresAt)&&p.bulkExpiresAt>Date.now()?p:null;}catch{return null;}};
       const rentPending=req=>req?.status==='signed'||req?.status==='claimed';
       const rentWaitText=req=>{
         const n=req?.recheckAfterSeconds;
@@ -1322,7 +1322,13 @@
             if(!rentStopRequested)rentRemember(preview,index);
             if(!rentStopRequested)await new Promise(resolve=>setTimeout(resolve,500));
           }
-          if(rentStopRequested||Date.now()>=deadline){rentForget();rentResult.textContent+=(rentRu?' · Остановлено. Проверьте статус и пересчитайте остаток.':' · Stopped. Check status and calculate remaining accounts.');}
+          if(rentStopRequested||Date.now()>=deadline){
+            // Preserve the approved plan cursor across a deliberate stop or
+            // server outage/expiry. A later page load can reconcile the exact
+            // durable request; it must never construct a replacement signature.
+            rentRemember(preview,index);
+            rentResult.textContent+=(rentRu?' · Пауза. Очередь сохранена; после восстановления связи можно продолжить сверку.':' · Paused. Queue cursor saved; reconciliation can resume after the connection returns.');
+          }
         }finally{rentStop.hidden=true;rentStop.disabled=true;}
       };
       const rentScheduleStatus=(delay=15000)=>{
@@ -1416,7 +1422,12 @@
         const saved=rentRestore();
         if(saved){
           rentSetBusy(true);
-          void rentRunBulk(saved,saved.index).catch(error=>{rentForget();rentResult.textContent=(rentRu?'Проверьте статус возврата: ':'Check reclaim status: ')+error.message;}).finally(()=>{rentSetBusy(false);rentScheduleStatus(1000);void loadBalance();void loadActivity();});
+          void rentRunBulk(saved,saved.index).catch(error=>{
+            // A transport/server interruption is not a terminal transaction
+            // result. Keep the durable cursor for a safe retry on next load.
+            rentRemember(saved,saved.index);
+            rentResult.textContent=(rentRu?'Связь прервана. Очередь сохранена; проверьте соединение и обновите страницу: ':'Connection interrupted. Queue saved; restore connectivity and reload to resume: ')+error.message;
+          }).finally(()=>{rentSetBusy(false);rentScheduleStatus(1000);void loadBalance();void loadActivity();});
         }else{rentForget();rentScheduleStatus(1000);}
       }
       activityRefresh.addEventListener('click',()=>loadActivity(false));
