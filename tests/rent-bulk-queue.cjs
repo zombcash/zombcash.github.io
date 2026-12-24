@@ -38,6 +38,17 @@ async function exercise(mode,startIndex=0){
   a=await exercise('expired');assert.deepEqual(a.calls,[0,1]);assert.equal(a.saved.at(-1),'clear');
   a=await exercise('cursor');assert.deepEqual(a.calls.slice(0,3),[0,3,4]);
   a=await exercise('resume',10);assert.equal(a.calls[0],10);assert.equal(a.calls.length,35);
+
+  const inventoryStart=src.indexOf('          if(data.inventory?.counts){');
+  const inventoryEnd=src.indexOf("          if(data.reason==='existing_request_or_withdrawal')",inventoryStart);
+  assert.ok(inventoryStart>=0&&inventoryEnd>inventoryStart,'rent inventory renderer must exist');
+  const inventoryBlock=src.slice(inventoryStart,inventoryEnd);
+  assert.ok(inventoryBlock.includes('n.eligibleEmpty'));
+  assert.ok(inventoryBlock.includes('n.trackedNonempty'));
+  assert.ok(inventoryBlock.includes('n.untracked'));
+  assert.ok(!inventoryBlock.includes('x.address'),'wallet UI must not render token-account addresses');
+  assert.ok(!inventoryBlock.includes('x.mint'),'wallet UI must not render mint identifiers');
+  assert.ok(!inventoryBlock.includes('untracked.slice')&&!inventoryBlock.includes('unknown.slice'),'wallet UI must not render per-account inventory lists');
   assert.ok(src.includes('if(!window.confirm(confirmText))return;'));
   assert.ok(src.includes("rentScheduleStatus(20000)"));
   console.log('Bulk rent: 45 batches, long pending, safe retry, reconnect, reload, stale cursor, stop and expiry PASS');
