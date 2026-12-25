@@ -1538,7 +1538,7 @@
       const closedStats=state.liveDashboard?.closedStats||{};
       const sourceCounts=closedStats.strategyCounts||{};
       const preLaunchCount=Object.entries(sourceCounts).reduce((total,[name,value])=>
-        /pre[\\s_-]*launch/i.test(name)?total+(Number(value)||0):total,0);
+        /pre[\s_-]*launch/i.test(name)?total+(Number(value)||0):total,0);
       const counts={
         'NEW LAUNCHES':Number(sourceCounts['NEW LAUNCHES'])||0,
         'DEX SELECTION':Number(sourceCounts['DEX SELECTION'])||0,
