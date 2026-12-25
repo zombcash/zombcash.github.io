@@ -555,7 +555,7 @@
           if(!response.ok||result.ok===false&&!['unknown','failed'].includes(result.status)){
             throw new Error(result.error||('Status check failed (HTTP '+response.status+')'));
           }
-          const signature=result.signature?'\\nSignature: '+result.signature:'';
+          const signature=result.signature?'\nSignature: '+result.signature:'';
           const message=result.status==='idle'
             ?(state.lang==='ru'?'НЕТ НЕЗАВЕРШЁННОГО ВЫВОДА':'NO PENDING WITHDRAWAL')
             :result.status==='confirmed'
@@ -2329,7 +2329,7 @@
             for(const rawFrame of frames){
               // The API currently escapes event delimiters in snapshot/degraded payloads.
               // Normalize those frames while retaining standard SSE framing support.
-              const frame=rawFrame.includes('\\n')?rawFrame.replace(/\\n/g,'\n'):rawFrame;
+              const frame=rawFrame.includes('\n')?rawFrame.replace(/\n/g,'\n'):rawFrame;
               if(frame.startsWith('event: snapshot')){
                 const payload=frame.split(/\r?\n/).filter(line=>line.startsWith('data: ')).map(line=>line.slice(6)).join('\n');
                 try{
@@ -4087,6 +4087,10 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
     // cards have an 82px minimum height; the old auto grid track could shrink
     // below that height on short browser viewports and clip wallet/P&L values.
     style.textContent += '\n.sniper-demo.zs-fullscreen:not(:has(>.zs-live-account-banner)){grid-template-rows:auto auto minmax(82px,auto) minmax(0,1fr) 0 0 0!important}\n.sniper-demo.zs-fullscreen:has(>.zs-live-account-banner){grid-template-rows:auto auto auto minmax(82px,auto) minmax(0,1fr) 0 0 0!important}\n.sniper-demo.zs-fullscreen #zs-kpis{min-height:82px!important;height:auto!important;align-items:stretch!important;overflow:visible!important}\n.sniper-demo.zs-fullscreen #zs-kpis .zs-kpi{box-sizing:border-box!important;min-height:82px!important;height:auto!important;align-self:stretch!important}\n';
+    // LIVE KPI readability: keep all five summary cards on one desktop row,
+    // use a consistent larger type scale, and allow horizontal scrolling on
+    // narrow screens instead of breaking the KPI strip into multiple rows.
+    style.textContent += '\n#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis{display:grid!important;grid-template-columns:repeat(5,minmax(0,1fr))!important;gap:12px!important;align-items:stretch!important;overflow-x:auto!important;overflow-y:hidden!important;scrollbar-width:thin!important}\n#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis>.zs-kpi{min-width:0!important;min-height:96px!important;padding:14px 15px!important;gap:9px!important;overflow:hidden!important}\n#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis>.zs-kpi>small{font-size:clamp(10px,.88vw,13px)!important;line-height:1.3!important;letter-spacing:.025em!important;min-height:0!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}\n#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis>.zs-kpi>strong{font-size:clamp(18px,1.42vw,23px)!important;line-height:1.22!important;letter-spacing:-.02em!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}\n#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis>.zs-kpi-0>strong{font-size:clamp(17px,1.28vw,21px)!important;letter-spacing:-.025em!important}\n#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis>.zs-live-exposure-summary{grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-auto-flow:column!important;gap:9px!important;align-items:center!important}\n#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis>.zs-live-exposure-summary .zs-live-exposure-metric{min-width:0!important;gap:5px!important}\n#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis>.zs-live-exposure-summary .zs-live-exposure-metric small{font-size:clamp(9px,.78vw,11px)!important;line-height:1.25!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}\n#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis>.zs-live-exposure-summary .zs-live-exposure-metric strong{font-size:clamp(15px,1.15vw,19px)!important;line-height:1.2!important;white-space:nowrap!important;overflow:hidden!important;text-overflow:ellipsis!important}\n@media(max-width:760px){#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis{grid-template-columns:repeat(5,minmax(168px,1fr))!important;gap:8px!important}#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis>.zs-kpi{min-height:90px!important;padding:12px!important}}\n';
     renderDashboardState();renderPositions();renderCandidates();selectTab('sniper');
     window.__zombcashSetLivePositionsTab(state.tradingMode==='live');
   }
