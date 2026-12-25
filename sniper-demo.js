@@ -3334,7 +3334,7 @@
       {branch:'boost_listing',source:'dex_latest_boost',label:'Latest Boost',ru:'Последние Boost'},
       {branch:'boost_listing',source:'dex_top_boost',label:'Top Boost',ru:'Топ Boost'},
       {branch:'boost_listing',source:'dex_latest_ads',label:'Latest Ads',ru:'Последние Ads'},
-      {branch:'telegram_social',label:'TELEGRAM · MASTER COLLECTOR',ru:'TELEGRAM · ОБЩИЙ СБОРЩИК'},
+      {branch:'telegram_social',label:'TELEGRAM / SOCIAL · BRANCH MASTER',ru:'TELEGRAM / SOCIAL · ГЛАВНЫЙ ПЕРЕКЛЮЧАТЕЛЬ'},
       {branch:'telegram_social',source:'telegram_public',label:'Public Telegram',ru:'Публичные Telegram-каналы'},
       {branch:'telegram_social',source:'telegram_channel:solanatokensnew',label:'@solanatokensnew',ru:'@solanatokensnew'},
       {branch:'telegram_social',source:'telegram_channel:pumpfunnewpools',label:'@pumpfunnewpools',ru:'@pumpfunnewpools'},
@@ -3391,7 +3391,7 @@
       }
     }
     function discoverySourceGroup(def){
-      if(def.branch==='telegram_social'&&!def.source)return {key:'telegram-master',title:state.lang==='ru'?'TELEGRAM · ОБЩЕЕ УПРАВЛЕНИЕ':'TELEGRAM · MASTER CONTROL',note:state.lang==='ru'?'Главный переключатель ветки Telegram / Social. Индивидуальные настройки источников сохраняются.':'Master pause for the Telegram / Social branch. Individual source preferences are retained.'};
+      if(def.branch==='telegram_social'&&!def.source)return {key:'telegram-master',title:state.lang==='ru'?'TELEGRAM · ОБЩЕЕ УПРАВЛЕНИЕ':'TELEGRAM · MASTER CONTROL',note:state.lang==='ru'?'Останавливает всю ветку Telegram / Social, включая GMGN. Индивидуальные настройки источников сохраняются.':'Pauses the whole Telegram / Social branch, including GMGN. Individual source preferences are retained.'};
       if(def.branch==='telegram_social'&&def.source==='gmgn_telegram')return {key:'gmgn',title:'GMGN TELEGRAM',note:state.lang==='ru'?'Отдельный переключатель источника GMGN внутри текущей ветки.':'Dedicated GMGN source toggle within the existing branch.'};
       if(def.branch==='telegram_social')return {key:'telegram-channels',title:state.lang==='ru'?'КАНАЛЫ TELEGRAM':'TELEGRAM CHANNELS',note:state.lang==='ru'?'Каждый канал можно включать и выключать отдельно.':'Each channel can be enabled or paused separately.'};
       if(def.branch==='pre_launch_entry')return {key:'pre-launch',title:state.lang==='ru'?'PRE-LAUNCH · НЕЗАВИСИМЫЙ БЛОК':'PRE-LAUNCH · SEPARATE CONTROL',note:state.lang==='ru'?'Не относится к Telegram-каналам.':'Separate from Telegram channel controls.'};
