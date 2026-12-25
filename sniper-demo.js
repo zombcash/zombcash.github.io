@@ -1537,16 +1537,19 @@
       // and issue no additional Supabase/API request.
       const closedStats=state.liveDashboard?.closedStats||{};
       const sourceCounts=closedStats.strategyCounts||{};
+      const preLaunchCount=Object.entries(sourceCounts).reduce((total,[name,value])=>
+        /pre[\\s_-]*launch/i.test(name)?total+(Number(value)||0):total,0);
       const counts={
         'NEW LAUNCHES':Number(sourceCounts['NEW LAUNCHES'])||0,
         'DEX SELECTION':Number(sourceCounts['DEX SELECTION'])||0,
         'BOOST / LISTING':Number(sourceCounts['BOOST / LISTING'])||0,
         'TELEGRAM / SOCIAL':Number(sourceCounts['TELEGRAM / SOCIAL'])||0,
+        'PRE-LAUNCH':preLaunchCount,
         'UNKNOWN':Number(sourceCounts.UNKNOWN)||0
       };
       const unattributedPositions=Math.max(0,Number(closedStats.unattributedCount)||0);
       const table=make('div','zs-live-source-counts');
-      Object.assign(table.style,{display:'grid',gridTemplateColumns:'repeat(5,minmax(0,1fr))',gap:'8px',width:'100%',alignItems:'stretch',overflow:'hidden'});
+      Object.assign(table.style,{display:'grid',gridTemplateColumns:'repeat(6,minmax(0,1fr))',gap:'8px',width:'100%',alignItems:'stretch',overflow:'hidden'});
       Object.entries(counts).forEach(([name,count])=>{
         const cell=make('div','');
         Object.assign(cell.style,{display:'flex',flexDirection:'column',alignItems:'center',justifyContent:'center',gap:'7px',minWidth:'0',padding:'12px 4px',borderRight:'1px solid rgba(140,160,145,.18)'});
