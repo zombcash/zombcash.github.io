@@ -16,6 +16,7 @@ on:
       - 'tests/sniper-live-closed-kpis.cjs'
       - 'tests/sniper-live-active-positions-table.cjs'
       - 'tests/sniper-live-pre-launch-toggle.cjs'
+      - 'tests/sniper-source-controls-layout.cjs'
   push:
     branches: [main]
     paths:
@@ -58,8 +59,10 @@ jobs:
           node --check tests/sniper-live-closed-kpis.cjs
           node --check tests/sniper-live-active-positions-table.cjs
           node --check tests/sniper-live-pre-launch-toggle.cjs
+          node --check tests/sniper-source-controls-layout.cjs
           node tests/sniper-live-active-positions-table.cjs
           node tests/sniper-live-pre-launch-toggle.cjs
+          node tests/sniper-source-controls-layout.cjs
           node tests/sniper-last-hour-pnl-smoke.cjs
           node tests/sniper-live-strategy-attribution.cjs
           node tests/sniper-live-history-pagination.cjs

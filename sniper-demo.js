@@ -3320,7 +3320,7 @@
     Object.assign(discoverySourcePanel.style,{display:'grid',gap:'8px',margin:'12px 0',padding:'13px 14px',border:'1px solid rgba(145,170,145,.35)',borderRadius:'6px',background:'rgba(12,20,16,.82)'});
     const discoverySourceHeading=make('strong','',state.lang==='ru'?'LIVE TERMINAL · УПРАВЛЕНИЕ ВЕТКАМИ И ИСТОЧНИКАМИ':'LIVE TERMINAL · BRANCH & SOURCE CONTROLS');
     Object.assign(discoverySourceHeading.style,{fontSize:'12px',letterSpacing:'.07em',color:'#dce8dc'});
-    const discoverySourceHint=make('small','',state.lang==='ru'?'Переключатели сохраняются на сервере и применяются сборщиками без перезапуска.':'Switches are saved on the server and applied by collectors without a restart.');
+    const discoverySourceHint=make('small','',state.lang==='ru'?'Управление источниками новых BUY-кандидатов. Отключение источника не должно останавливать мониторинг открытых позиций и SELL.':'Controls for new BUY candidates only. Disabling a source must not stop open-position monitoring or SELL.');
     Object.assign(discoverySourceHint.style,{color:'#9eaaa0',fontSize:'11px',lineHeight:'1.45'});
     discoverySourcePanel.append(discoverySourceHeading,discoverySourceHint);
     const discoverySourceDefs=[
@@ -3334,7 +3334,7 @@
       {branch:'boost_listing',source:'dex_latest_boost',label:'Latest Boost',ru:'Последние Boost'},
       {branch:'boost_listing',source:'dex_top_boost',label:'Top Boost',ru:'Топ Boost'},
       {branch:'boost_listing',source:'dex_latest_ads',label:'Latest Ads',ru:'Последние Ads'},
-      {branch:'telegram_social',label:'TELEGRAM / SOCIAL',ru:'TELEGRAM / СОЦСЕТИ'},
+      {branch:'telegram_social',label:'TELEGRAM / SOCIAL · BRANCH MASTER',ru:'TELEGRAM / SOCIAL · ГЛАВНЫЙ ПЕРЕКЛЮЧАТЕЛЬ'},
       {branch:'telegram_social',source:'telegram_public',label:'Public Telegram',ru:'Публичные Telegram-каналы'},
       {branch:'telegram_social',source:'telegram_channel:solanatokensnew',label:'@solanatokensnew',ru:'@solanatokensnew'},
       {branch:'telegram_social',source:'telegram_channel:pumpfunnewpools',label:'@pumpfunnewpools',ru:'@pumpfunnewpools'},
@@ -3390,7 +3390,26 @@
         discoverySourceSaving=false;paintDiscoverySourceControls();
       }
     }
+    function discoverySourceGroup(def){
+      if(def.branch==='telegram_social'&&!def.source)return {key:'telegram-master',title:state.lang==='ru'?'TELEGRAM · ОБЩЕЕ УПРАВЛЕНИЕ':'TELEGRAM · MASTER CONTROL',note:state.lang==='ru'?'Останавливает всю ветку Telegram / Social, включая GMGN. Индивидуальные настройки источников сохраняются.':'Pauses the whole Telegram / Social branch, including GMGN. Individual source preferences are retained.'};
+      if(def.branch==='telegram_social'&&def.source==='gmgn_telegram')return {key:'gmgn',title:'GMGN TELEGRAM',note:state.lang==='ru'?'Отдельный переключатель источника GMGN внутри текущей ветки.':'Dedicated GMGN source toggle within the existing branch.'};
+      if(def.branch==='telegram_social')return {key:'telegram-channels',title:state.lang==='ru'?'КАНАЛЫ TELEGRAM':'TELEGRAM CHANNELS',note:state.lang==='ru'?'Каждый канал можно включать и выключать отдельно.':'Each channel can be enabled or paused separately.'};
+      if(def.branch==='pre_launch_entry')return {key:'pre-launch',title:state.lang==='ru'?'PRE-LAUNCH · НЕЗАВИСИМЫЙ БЛОК':'PRE-LAUNCH · SEPARATE CONTROL',note:state.lang==='ru'?'Не относится к Telegram-каналам.':'Separate from Telegram channel controls.'};
+      return null;
+    }
+    let lastDiscoverySourceGroup='';
     discoverySourceDefs.forEach(def=>{
+      const group=discoverySourceGroup(def);
+      if(group&&group.key!==lastDiscoverySourceGroup){
+        const heading=make('div','zs-discovery-source-group');
+        Object.assign(heading.style,{display:'grid',gap:'3px',padding:'11px 0 4px',marginTop:'5px',borderTop:'1px solid rgba(145,170,145,.28)'});
+        const title=make('strong','',group.title);
+        Object.assign(title.style,{fontSize:'10px',letterSpacing:'.09em',color:'#dce8dc'});
+        const note=make('small','',group.note);
+        Object.assign(note.style,{fontSize:'10px',lineHeight:'1.4',color:'#8f9e91'});
+        heading.append(title,note);discoverySourcePanel.append(heading);
+        lastDiscoverySourceGroup=group.key;
+      }
       const row=make('div','zs-discovery-source-row');
       Object.assign(row.style,{display:'flex',alignItems:'center',justifyContent:'space-between',gap:'12px',padding:def.source?'6px 0 6px 12px':'9px 0 5px',borderTop:'1px solid rgba(145,170,145,.16)'});
       const label=make('strong','',state.lang==='ru'?def.ru:def.label);
