@@ -63,6 +63,10 @@ async function exercise(mode,startIndex=0){
   assert.ok(inventoryBlock.includes('n.eligibleEmpty'));
   assert.ok(inventoryBlock.includes('n.trackedNonempty'));
   assert.ok(inventoryBlock.includes('n.untracked'));
+  assert.ok(inventoryBlock.includes('n.protectionReasons'),'wallet UI must render aggregate protection reasons');
+  assert.ok(inventoryBlock.includes('n.protectionPositionStatuses'),'wallet UI must render position status counts');
+  assert.ok(inventoryBlock.includes('counts may overlap'),'wallet UI must explain overlapping blocker counts');
+  assert.ok(inventoryBlock.includes('mint_not_reclaim_eligible'),'wallet UI must provide a readable allowlist blocker label');
   assert.ok(!inventoryBlock.includes('x.address'),'wallet UI must not render token-account addresses');
   assert.ok(!inventoryBlock.includes('x.mint'),'wallet UI must not render mint identifiers');
   assert.ok(!inventoryBlock.includes('untracked.slice')&&!inventoryBlock.includes('unknown.slice'),'wallet UI must not render per-account inventory lists');

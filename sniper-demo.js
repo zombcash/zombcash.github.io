@@ -1363,6 +1363,38 @@
               (rentRu?'Защищённые/неподдерживаемые: ':'Protected/unsupported: ')+n.protectedOrUnsupported,
               (rentRu?'Не удалось прочитать: ':'Unreadable/duplicate: ')+n.unknown
             ];
+            const reasonNames={
+              mint_not_reclaim_eligible:rentRu?'Mint не входит в список разрешённых':'Mint is not on the reclaim allowlist',
+              token_amount_nonzero:rentRu?'Баланс токенов не нулевой':'Token balance is nonzero',
+              token_authority_not_managed_wallet:rentRu?'Владелец токенов не managed wallet':'Token authority is not the managed wallet',
+              active_position:rentRu?'Есть активная позиция':'Active position exists',
+              live_order:rentRu?'Есть активный ордер':'Live order exists',
+              no_closed_position:rentRu?'Нет закрытой позиции':'No closed position',
+              account_changed_or_unsupported:rentRu?'Аккаунт изменился или не поддерживается':'Account changed or unsupported'
+            };
+            const protectionReasons=Array.isArray(n.protectionReasons)?n.protectionReasons:[];
+            const positionStatuses=Array.isArray(n.protectionPositionStatuses)?n.protectionPositionStatuses:[];
+            if(protectionReasons.length){
+              lines.push('',rentRu?'ПРИЧИНЫ ЗАЩИТЫ (количество счетов)':'PROTECTION REASONS (account count)');
+              protectionReasons.forEach(item=>{
+                if(!item||typeof item.reason!=='string'||!Number.isSafeInteger(item.accounts))return;
+                const label=reasonNames[item.reason]||item.reason.replace(/_/g,' ');
+                lines.push('• '+label+': '+item.accounts);
+              });
+            }
+            if(positionStatuses.length){
+              lines.push('',rentRu?'СТАТУСЫ ПОЗИЦИЙ':'POSITION STATUSES');
+              positionStatuses.forEach(item=>{
+                if(!item||typeof item.status!=='string'||!Number.isSafeInteger(item.accounts))return;
+                lines.push('• '+item.status+': '+item.accounts);
+              });
+            }
+            if(protectionReasons.length||positionStatuses.length){
+              lines.push(rentRu?'Примечание: причины могут пересекаться — один счёт может иметь несколько блокировок.':'Note: counts may overlap; one account can have multiple blockers.');
+            }else if(Number(n.protectedOrUnsupported)>0){
+              lines.push('',rentRu?'Детализация причин недоступна в ответе сервера.':'Protection details were not returned by the server.');
+            }
+            rentInventory.style.whiteSpace='pre-line';
             rentInventory.textContent=lines.join('\n');rentInventory.hidden=false;
           }else{rentInventory.textContent='';rentInventory.hidden=true;}
           if(data.reason==='existing_request_or_withdrawal'){
