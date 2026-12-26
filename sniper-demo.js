@@ -2947,6 +2947,10 @@
     const cashPnl=Number(stats.cashPnlSol)||0;
     const cashBuyDebit=Number(stats.cashBuyDebitSol)||0;
     const cashPnlPct=cashBuyDebit>0?cashPnl/cashBuyDebit*100:null;
+    const lastDayAvailable=stats.lastDayPnlSol!=null&&Number.isFinite(Number(stats.lastDayPnlSol));
+    const lastDayPnl=lastDayAvailable?Number(stats.lastDayPnlSol):0;
+    const lastDayInvested=Number(stats.lastDayInvestedSol)||0;
+    const lastDayPct=lastDayInvested>0?lastDayPnl/lastDayInvested*100:0;
     const lastHourPnl=Number(stats.lastHourPnlSol)||0;
     const lastHourInvested=Number(stats.lastHourInvestedSol)||0;
     const lastHourPct=lastHourInvested>0?lastHourPnl/lastHourInvested*100:0;
@@ -2956,6 +2960,9 @@
       walletValue:cashReconciledCount
         ?sign(cashPnl)+formatSol(cashPnl,6)+' SOL'+(cashPnlPct==null?'':' · '+sign(cashPnlPct)+formatSol(cashPnlPct,2)+'%')
         :'—',
+      lastDayAvailable,
+      lastDayPnl,
+      lastDayValue:lastDayAvailable?sign(lastDayPnl)+formatSol(lastDayPnl,6)+' SOL · '+sign(lastDayPct)+formatSol(lastDayPct,2)+'%':'—',
       lastHourValue:sign(lastHourPnl)+formatSol(lastHourPnl,6)+' SOL · '+sign(lastHourPct)+formatSol(lastHourPct,2)+'%'
     };
   }
@@ -3001,11 +3008,12 @@
         [ru?'P/L ОТКРЫТЫХ ПОЗИЦИЙ':'OPEN POSITION P/L',(unrealized>=0?'+':'')+fmt(unrealized,6)+' SOL · '+(unrealizedPct>=0?'+':'')+fmt(unrealizedPct,2)+'%'],
         [(ru?'ФАКТ SOL · BUY/SELL':'WALLET SOL · BUY/SELL')+' ('+closedKpis.walletLabelCount+')',closedKpis.walletValue],
         [ru?'ОБЩИЙ P/L ОБМЕНА':'TOTAL SWAP P/L',(total>=0?'+':'')+fmt(total,6)+' SOL · '+(totalPct>=0?'+':'')+fmt(totalPct,2)+'%'],
+        [ru?'P/L ЗА 24 ЧАСА':'LAST 24H REALISED P/L',closedKpis.lastDayValue],
         [ru?'P/L ЗА ПОСЛЕДНИЙ ЧАС':'LAST HOUR REALISED P/L',closedKpis.lastHourValue]
       ];
       host.replaceChildren();
       vals.forEach((v,i)=>{
-        if(i===2||i===3||(tab==='sniper'&&![0,1,5,7].includes(i)))return;
+        if(i===2||i===3||(tab==='sniper'&&![0,1,5,7,8].includes(i)))return;
         const card=dashNode('div','zs-kpi zs-kpi-'+i);
         if(i===1){
           card.append(dashNode('small','',vals[1][0]),dashNode('strong','zs-counter',vals[1][1]));
@@ -3019,8 +3027,14 @@
           exposure.title=(ru?'Оценка открытых позиций: ':'Open-position valuation: ')+(unrealized>=0?'+':'')+fmt(unrealized,6)+' SOL · '+(unrealizedPct>=0?'+':'')+fmt(unrealizedPct,2)+'%';
           host.append(exposure);return;
         }
-        if([4,5,6,7].includes(i)){const tone=i===4?unrealized:i===5?cashRealized:i===6?total:lastHourPnl;if(i===5&&!cashReconciledCount)card.classList.add('is-unconfirmed');else card.classList.add(tone>=0?'is-positive':'is-negative');}
-        if(i===7)card.title=ru?'Реализованный P/L по позициям, закрытым за последние 60 минут. Открытые позиции не учитываются.':'Realised P/L from positions closed in the last rolling 60 minutes. Open positions are excluded.';
+        if([4,5,6,7,8].includes(i)){
+          const tone=i===4?unrealized:i===5?cashRealized:i===6?total:i===7?closedKpis.lastDayPnl:lastHourPnl;
+          const available=i!==7||closedKpis.lastDayAvailable;
+          if(!available)card.classList.add('is-unconfirmed');
+          else card.classList.add(tone>=0?'is-positive':'is-negative');
+        }
+        if(i===7)card.title=ru?'Реализованный P/L по закрытым позициям за последние 24 часа. Открытые позиции не учитываются.':'Realised P/L from positions closed in the last rolling 24 hours. Open positions are excluded.';
+        if(i===8)card.title=ru?'Реализованный P/L по позициям, закрытым за последние 60 минут. Открытые позиции не учитываются.':'Realised P/L from positions closed in the last rolling 60 minutes. Open positions are excluded.';
         card.append(dashNode('small','',v[0]),dashNode('strong','zs-counter',v[1]));host.append(card);
       });
       if(tab==='stats')renderLiveDailyFlow(data);
