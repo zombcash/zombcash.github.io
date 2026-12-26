@@ -883,10 +883,22 @@
         const receipts=Array.isArray(state.liveDashboard?.quoteReceipts)?state.liveDashboard.quoteReceipts:[];
         const available=Array.isArray(tokens)&&!error;
         const others=receipts.filter(q=>q&&q.mint);
-        quoteSection.replaceChildren();quoteSection.hidden=!others.length;
-        if(!others.length)return;
+        quoteSection.replaceChildren();
+        if(!others.length){quoteSection.hidden=true;return;}
+        const visibleOthers=others.filter(q=>{
+          if(!available)return true;
+          const asset=tokens.find(t=>t&&String(t.mint)===String(q.mint));
+          // A successful Solana balance snapshot is authoritative: a missing token
+          // account or an explicit zero amount means there is no remaining asset
+          // to display. Keep malformed amounts visible as unknown, not as zero.
+          if(!asset)return false;
+          const amount=Number(asset.amount);
+          return !Number.isFinite(amount)||amount!==0;
+        });
+        quoteSection.hidden=!visibleOthers.length;
+        if(!visibleOthers.length)return;
         quoteSection.append(dashNode('h4','zs-wallet-usdc-title',tr('ПРИПАРКОВАННЫЕ НЕ-SOL АКТИВЫ','PARKED NON-SOL ASSETS')));
-        for(const q of others){
+        for(const q of visibleOthers){
           const mint=String(q.mint),asset=available?tokens.find(t=>t&&String(t.mint)===mint):null;
           const valid=asset?Number.isFinite(Number(asset.amount))&&Number(asset.amount)>=0:false;
           const current=available?(asset?(valid?String(asset.amount):'—'):'0'):'—';
