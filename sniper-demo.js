@@ -954,9 +954,17 @@
         tokenCount.textContent=String(latestParkedPositions.length);
         summary.textContent=present+' '+tr('с балансом','with balance')+' · '+pending+' '+tr('ждут сверки','pending')+' · '+(latestParkedPositions.length-present)+' '+tr('без подтверждённого остатка','without confirmed balance');
         if(!parkedPreviewReady)summary.textContent+=' · '+tr('Сервер новой проверки ещё недоступен','New preview API not available yet');
-        sellAllParked.disabled=parkedBusy||!parkedPreviewReady||!latestParkedPositions.some(p=>p.confirmedTokenBalance&&!pendingFor(p)&&receipts.items.get(String(p.position_id))?.status!=='pending');
-        if(!latestParkedPositions.length)tokenList.append(dashNode('small','zs-wallet-token-empty',tr('Припаркованных позиций нет.','No parked positions.')));
-        latestParkedPositions.forEach(p=>{
+        const visibleParkedPositions=latestParkedPositions.filter(p=>{
+          const local=receipts.items.get(String(p.position_id));
+          // Hide stale ledger-only cards after a successful balance preview.
+          // Keep pending operations visible so users can still reconcile them.
+          return (p.confirmedTokenBalance&&Number(p.confirmedTokenBalance.amount)>0)
+            ||!!pendingFor(p)||local?.status==='pending';
+        });
+        tokenCount.textContent=String(visibleParkedPositions.length);
+        sellAllParked.disabled=parkedBusy||!parkedPreviewReady||!visibleParkedPositions.some(p=>p.confirmedTokenBalance&&!pendingFor(p)&&receipts.items.get(String(p.position_id))?.status!=='pending');
+        if(!visibleParkedPositions.length)tokenList.append(dashNode('small','zs-wallet-token-empty',tr('Припаркованных позиций с балансом нет.','No parked positions with balance.')));
+        visibleParkedPositions.forEach(p=>{
           const item=p.confirmedTokenBalance,mint=String(p.mint),lock=pendingFor(p);
           const local=receipts.items.get(String(p.position_id));
           const row=dashNode('article','zs-wallet-token-row zs-park-card');
