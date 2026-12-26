@@ -7,6 +7,7 @@ const page = fs.readFileSync('buy-zombcash.html', 'utf8');
 assert.match(source, /function liveClosedKpiValues\(closedStats, formatSol\)/);
 assert.match(source, /lastHourValue:sign\(lastHourPnl\)/);
 assert.match(source, /lastDayAvailable/);
+assert.match(source, /stats\.lastDayPnlSol!=null/);
 assert.match(source, /lastDayPnlSol/);
 assert.match(source, /lastDayInvestedSol/);
 assert.match(source, /closedKpis\.lastDayValue/);
@@ -22,5 +23,7 @@ assert.match(page, /sniper-live-kpi-day-hour-layout/);
 assert.match(page, /minmax\(88px,\.58fr\)/);
 assert.match(page, /is-positive/);
 assert.match(page, /is-negative/);
+assert.match(page, /color:#0ecb81/);
+assert.match(page, /color:#f6465d/);
 
 console.log('PASS: live KPI cards are compact, consistently styled, and show separate 24h/hour realised P/L. Missing daily API data remains visibly unconfirmed.');
