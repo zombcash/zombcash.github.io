@@ -2935,7 +2935,7 @@
     const cashPnl=Number(stats.cashPnlSol)||0;
     const cashBuyDebit=Number(stats.cashBuyDebitSol)||0;
     const cashPnlPct=cashBuyDebit>0?cashPnl/cashBuyDebit*100:null;
-    const lastDayAvailable=Number.isFinite(Number(stats.lastDayPnlSol));
+    const lastDayAvailable=stats.lastDayPnlSol!=null&&Number.isFinite(Number(stats.lastDayPnlSol));
     const lastDayPnl=lastDayAvailable?Number(stats.lastDayPnlSol):0;
     const lastDayInvested=Number(stats.lastDayInvestedSol)||0;
     const lastDayPct=lastDayInvested>0?lastDayPnl/lastDayInvested*100:0;
