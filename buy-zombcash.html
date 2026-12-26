@@ -163,6 +163,24 @@ body{background:radial-gradient(ellipse at 78% 2%,rgba(112,132,118,.13),transpar
   #zombie-sniper-demo.zs-fullscreen.zs-mode-live[data-active-tab="sniper"] #zs-kpis{grid-template-columns:repeat(2,minmax(0,1fr))!important}
   #zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis>.zs-kpi{min-height:76px!important;padding:9px!important}
 }
+/* Keep all six live KPI cards on one row outside fullscreen as well. */
+#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"]:not(.zs-fullscreen) #zs-kpis{
+  grid-template-columns: minmax(0,1fr) minmax(0,.72fr) minmax(0,1.28fr) repeat(3,minmax(0,1fr))!important;
+  grid-auto-flow:row!important;
+}
+#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"]:not(.zs-fullscreen) #zs-kpis>.zs-kpi{
+  min-width:0!important;width:100%!important;
+}
+@media(max-width:1120px){
+  #zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"]:not(.zs-fullscreen) #zs-kpis{
+    grid-template-columns:repeat(3,minmax(0,1fr))!important;
+  }
+}
+@media(max-width:760px){
+  #zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"]:not(.zs-fullscreen) #zs-kpis{
+    grid-template-columns:repeat(2,minmax(0,1fr))!important;
+  }
+}
 </style>
 </head><body><main class="buy-wrap">
 <div class="buy-hero"><p class="eyebrow">SURVIVOR TRADE DESK // SOLANA</p><h1>BUY $ZOMBCASH</h1><p class="lead">Swap directly on this page using Jupiter. Connect a Solana wallet, choose the amount you want to spend or sell, review the quote, and approve only a transaction you understand.</p><figure class="field-figure" style="margin:24px 0;padding:10px;border:1px solid #344536;border-radius:14px;background:#0b1410"><img src="/images/buy-survivor-process.webp" alt="ZombieCash survivor in a ruined city above an illustrated wallet-to-token purchase sequence." width="1672" height="941" loading="lazy" decoding="async" style="display:block;width:100%;height:auto;border-radius:9px"><figcaption style="color:#aab8ad;font-size:13px;line-height:1.5;padding:10px 4px 2px">Before every swap: verify the official mint, review the quote and inspect the wallet request.</figcaption></figure><p style="max-width:900px;color:#a6b5a5;font-size:14px;line-height:1.6">This is the official ZombieCash ($ZOMBCASH) project token guide. People may also search for <strong>Zombie Cash</strong> or <strong>ZombCash</strong>. If you searched for <strong>Cash Zombie</strong> or <strong>CashZombie</strong>, verify the exact Solana mint below before taking action.</p></div>
