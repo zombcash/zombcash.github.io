@@ -12,3 +12,10 @@ assert.match(block, /return !Number\.isFinite\(amount\)\|\|amount!==0/, 'only ex
 assert.match(source, /quoteSection\.hidden=!visibleOthers\.length/, 'hide the entire section when every asset has zero balance');
 
 console.log('sniper wallet zero-balance asset smoke: ok');
+
+const parkedStart = source.indexOf('const visibleParkedPositions=latestParkedPositions.filter(p=>{');
+assert.notEqual(parkedStart, -1, 'parked position cards must be filtered by confirmed on-chain balance');
+const parkedBlock = source.slice(parkedStart, source.indexOf('visibleParkedPositions.forEach(p=>{', parkedStart));
+assert.match(parkedBlock, /p\.confirmedTokenBalance&&Number\(p\.confirmedTokenBalance\.amount\)>0/, 'only positive confirmed balances remain as normal parked cards');
+assert.match(parkedBlock, /\|\|!!pendingFor\(p\)\|\|local\?\.status==='pending'/, 'pending operations remain visible for reconciliation');
+assert.match(source, /if\(!visibleParkedPositions\.length\)/, 'empty state appears when all parked cards have no confirmed balance');
