@@ -149,6 +149,11 @@ body{background:radial-gradient(ellipse at 78% 2%,rgba(112,132,118,.13),transpar
 #zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis>.zs-kpi.is-unconfirmed{
   border-color:rgba(240,185,11,.55)!important;background:linear-gradient(145deg,rgba(240,185,11,.13),rgba(240,185,11,.04))!important;
 }
+#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis>.zs-kpi.is-positive>strong,
+#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis>.zs-kpi.is-positive .zs-live-exposure-metric strong{color:#0ecb81!important}
+#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis>.zs-kpi.is-negative>strong,
+#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis>.zs-kpi.is-negative .zs-live-exposure-metric strong{color:#f6465d!important}
+#zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis>.zs-kpi.is-unconfirmed>strong{color:#f0b90b!important}
 @media(max-width:1120px){
   #zombie-sniper-demo.zs-mode-live[data-active-tab="sniper"] #zs-kpis,
   #zombie-sniper-demo.zs-fullscreen.zs-mode-live[data-active-tab="sniper"] #zs-kpis{grid-template-columns:repeat(3,minmax(0,1fr))!important}
