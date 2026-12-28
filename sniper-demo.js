@@ -3407,6 +3407,22 @@
       {branch:'telegram_social',source:'telegram_channel:solanadexscreeneralerts',label:'@solanadexscreeneralerts',ru:'@solanadexscreeneralerts'},
       {branch:'telegram_social',source:'telegram_channel:solana_whales_tracker',label:'@solana_whales_tracker',ru:'@solana_whales_tracker'},
       {branch:'telegram_social',source:'gmgn_telegram',label:'GMGN Telegram',ru:'GMGN Telegram'},
+      {branch:'telegram_social',source:'gmgn_signal_smart_money_fomo',label:'Smart Money FOMO',ru:'Smart Money FOMO'},
+      {branch:'telegram_social',source:'gmgn_signal_kol_fomo',label:'KOL FOMO',ru:'KOL FOMO'},
+      {branch:'telegram_social',source:'gmgn_signal_kol_buy',label:'KOL Buy',ru:'KOL Buy'},
+      {branch:'telegram_social',source:'gmgn_signal_heavy_bought',label:'Heavy Bought / Large Buy',ru:'Крупная покупка'},
+      {branch:'telegram_social',source:'gmgn_signal_fdv_surge',label:'FDV Surge',ru:'Рост FDV'},
+      {branch:'telegram_social',source:'gmgn_signal_dev_burn',label:'Dev Burn',ru:'Сжигание токенов DEV'},
+      {branch:'telegram_social',source:'gmgn_signal_pump_completed',label:'Pump Completed',ru:'Памп завершён'},
+      {branch:'telegram_social',source:'gmgn_signal_pump_alert',label:'Pump Alert',ru:'Pump Alert'},
+      {branch:'telegram_social',source:'gmgn_signal_cto',label:'CTO',ru:'CTO'},
+      {branch:'telegram_social',source:'gmgn_signal_dex_social_update',label:'DEX Social Update',ru:'Обновление DEX Social'},
+      {branch:'telegram_social',source:'gmgn_signal_ath',label:'ATH',ru:'Исторический максимум'},
+      {branch:'telegram_social',source:'gmgn_signal_price_spike',label:'Price Spike',ru:'Резкий рост цены'},
+      {branch:'telegram_social',source:'gmgn_signal_volume_burst',label:'Volume Burst',ru:'Всплеск объёма'},
+      {branch:'telegram_social',source:'gmgn_signal_trade_burst',label:'Trade Burst',ru:'Всплеск сделок'},
+      {branch:'telegram_social',source:'gmgn_signal_buy_alert',label:'Buy Alert',ru:'Сигнал покупки'},
+      {branch:'telegram_social',source:'gmgn_signal_gmgn_other',label:'Other / Unclassified',ru:'Прочие сигналы'},
       {branch:'pre_launch_entry',label:'PRE-LAUNCH ENTRY · CREATE / BLOCK 0',ru:'РАННИЙ ВХОД · CREATE / ПЕРВЫЙ БЛОК'}
     ];
     let discoverySourceState={};let discoverySourceSaving=false;
@@ -3458,7 +3474,7 @@
     }
     function discoverySourceGroup(def){
       if(def.branch==='telegram_social'&&!def.source)return {key:'telegram-master',title:state.lang==='ru'?'TELEGRAM · ОБЩЕЕ УПРАВЛЕНИЕ':'TELEGRAM · MASTER CONTROL',note:state.lang==='ru'?'Останавливает всю ветку Telegram / Social, включая GMGN. Индивидуальные настройки источников сохраняются.':'Pauses the whole Telegram / Social branch, including GMGN. Individual source preferences are retained.'};
-      if(def.branch==='telegram_social'&&def.source==='gmgn_telegram')return {key:'gmgn',title:'GMGN TELEGRAM',note:state.lang==='ru'?'Отдельный переключатель источника GMGN внутри текущей ветки.':'Dedicated GMGN source toggle within the existing branch.'};
+      if(def.branch==='telegram_social'&&(def.source==='gmgn_telegram'||String(def.source||'').startsWith('gmgn_signal_')))return {key:'gmgn',title:'GMGN TELEGRAM',note:state.lang==='ru'?'Общий переключатель отключает всю ленту GMGN; ниже можно отключать отдельные типы сигналов.':'Use the master switch to pause GMGN entirely, or disable individual signal types below.'};
       if(def.branch==='telegram_social')return {key:'telegram-channels',title:state.lang==='ru'?'КАНАЛЫ TELEGRAM':'TELEGRAM CHANNELS',note:state.lang==='ru'?'Каждый канал можно включать и выключать отдельно.':'Each channel can be enabled or paused separately.'};
       if(def.branch==='pre_launch_entry')return {key:'pre-launch',title:state.lang==='ru'?'PRE-LAUNCH · НЕЗАВИСИМЫЙ БЛОК':'PRE-LAUNCH · SEPARATE CONTROL',note:state.lang==='ru'?'Не относится к Telegram-каналам.':'Separate from Telegram channel controls.'};
       return null;
