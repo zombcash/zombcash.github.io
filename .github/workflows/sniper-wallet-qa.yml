@@ -9,6 +9,7 @@ on:
       - 'tests/sniper-help-i18n.cjs'
       - 'tests/sniper-compact-layout.cjs'
       - 'tests/parked-sell-client-reconciliation.cjs'
+      - 'tests/sniper-wallet-zero-balance-assets.cjs'
       - 'tests/rent-bulk-queue.cjs'
       - 'tests/sniper-last-hour-pnl-smoke.cjs'
       - 'tests/sniper-live-strategy-attribution.cjs'
@@ -53,6 +54,7 @@ jobs:
           node --check tests/sniper-help-i18n.cjs
           node --check tests/sniper-compact-layout.cjs
           node --check tests/parked-sell-client-reconciliation.cjs
+          node --check tests/sniper-wallet-zero-balance-assets.cjs
           node --check tests/sniper-last-hour-pnl-smoke.cjs
           node --check tests/sniper-live-strategy-attribution.cjs
           node --check tests/sniper-live-history-pagination.cjs
@@ -68,6 +70,7 @@ jobs:
           node tests/sniper-live-history-pagination.cjs
           node tests/sniper-live-closed-kpis.cjs
           node tests/parked-sell-client-reconciliation.cjs
+          node tests/sniper-wallet-zero-balance-assets.cjs
           node tests/rent-bulk-queue.cjs
       - name: Install Playwright and Chromium
         run: |

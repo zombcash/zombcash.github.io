@@ -13,9 +13,10 @@ assert.match(source, /quoteSection\.hidden=!visibleOthers\.length/, 'hide the en
 
 console.log('sniper wallet zero-balance asset smoke: ok');
 
-const parkedStart = source.indexOf('const visibleParkedPositions=latestParkedPositions.filter(p=>{');
-assert.notEqual(parkedStart, -1, 'parked position cards must be filtered by confirmed on-chain balance');
+const parkedStart = source.indexOf('const visibleParkedPositions=latestParkedPositions;');
+assert.notEqual(parkedStart, -1, 'every parked ledger position must remain visible');
 const parkedBlock = source.slice(parkedStart, source.indexOf('visibleParkedPositions.forEach(p=>{', parkedStart));
-assert.match(parkedBlock, /p\.confirmedTokenBalance&&Number\(p\.confirmedTokenBalance\.amount\)>0/, 'only positive confirmed balances remain as normal parked cards');
-assert.match(parkedBlock, /\|\|!!pendingFor\(p\)\|\|local\?\.status==='pending'/, 'pending operations remain visible for reconciliation');
-assert.match(source, /if\(!visibleParkedPositions\.length\)/, 'empty state appears when all parked cards have no confirmed balance');
+assert.match(source, /Missing\/zero RPC balance must never make the ledger position disappear/, 'visibility is controlled by the parked ledger, not RPC balances');
+assert.match(source, /const blocked=parkedBusy\|\|!parkedPreviewReady\|\|!item\|\|!!lock\|\|local\?\.status==='pending'/, 'SELL/TRANSFER/BURN remain blocked without a confirmed balance');
+assert.match(source, /const retainedParked=Array\.isArray\(cachedParkedArgs\?\.\[1\]\)\?cachedParkedArgs\[1\]:\[\]/, 'a transient balance API failure retains the last parked ledger snapshot');
+assert.match(source, /Припаркованных позиций нет\./, 'empty state appears only when there are no parked ledger rows');
