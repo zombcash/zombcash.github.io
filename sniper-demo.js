@@ -2411,7 +2411,8 @@
         balanceHistory:Array.isArray(data.balanceHistory)?data.balanceHistory:[],
         quoteReceipts:Array.isArray(data.quoteReceipts)?data.quoteReceipts:[],
         history:data.history||null,
-        walletBalance:data.walletBalance&&typeof data.walletBalance==='object'?data.walletBalance:null
+        walletBalance:data.walletBalance&&typeof data.walletBalance==='object'?data.walletBalance:null,
+        walletTokenBalances:data.walletTokenBalances&&typeof data.walletTokenBalances==='object'?data.walletTokenBalances:null
       };
       const walletBalance=snapshot.walletBalance;
       if(walletBalance&&typeof walletBalance.sol==='number'&&Number.isFinite(walletBalance.sol)&&walletBalance.sol>=0){
@@ -2438,7 +2439,8 @@
   async function loadLiveDashboard(force=false){
     const token=authToken(),accountId=telegramId();
     if(!token||!accountId||state.tradingMode!=='live')return false;
-    // SSE is primary. REST is used only while the stream is unavailable.
+    const view=activeLiveTab()==='sniper'?'sniper':'full';
+    // SSE is primary. REST is used only while the matching view stream is unavailable.
     if(liveDashboardStreamConnected)return false;
     // One simple in-flight guard; no refresh queue or chained retries.
     if(state.liveDashboardLoading)return false;
@@ -2446,11 +2448,12 @@
     const controller=new AbortController();
     const timeout=window.setTimeout(()=>controller.abort(),8000);
     try{
-      const response=await fetch(AUTH_API+'/api/sniper/live-dashboard',{
+      const endpoint=AUTH_API+'/api/sniper/live-dashboard'+(view==='sniper'?'?view=sniper':'');
+      const response=await fetch(endpoint,{
         headers:{'Authorization':'Bearer '+token},cache:'no-store',signal:controller.signal
       });
       const data=await response.json().catch(()=>({}));
-      if(telegramId()!==accountId||authToken()!==token||state.tradingMode!=='live')return false;
+      if(telegramId()!==accountId||authToken()!==token||state.tradingMode!=='live'||(activeLiveTab()==='sniper'?'sniper':'full')!==view)return false;
       if(response.status===401)throw new Error('session');
       if(!response.ok||data.ok!==true)throw new Error(data.error||'Live dashboard unavailable');
       return applyLiveDashboardSnapshot(data);
@@ -2475,16 +2478,17 @@
   function startLiveDashboardStream(){
     const token=authToken(),accountId=telegramId();
     if(!token||!accountId||state.tradingMode!=='live'||document.hidden)return;
-    const accountKey=accountId+':'+token;
+    const view=activeLiveTab()==='sniper'?'sniper':'full';
+    const accountKey=accountId+':'+token+':'+view;
     if(liveDashboardStreamAccount===accountKey)return;
     stopLiveDashboardStream();
     const controller=new AbortController();
     liveDashboardStreamController=controller;
     liveDashboardStreamAccount=accountKey;
     (async()=>{
-      while(!controller.signal.aborted&&authToken()===token&&telegramId()===accountId&&state.tradingMode==='live'){
+      while(!controller.signal.aborted&&authToken()===token&&telegramId()===accountId&&state.tradingMode==='live'&&(activeLiveTab()==='sniper'?'sniper':'full')===view){
         try{
-          const response=await fetch(AUTH_API+'/api/sniper/live-dashboard/events',{
+          const response=await fetch(AUTH_API+'/api/sniper/live-dashboard/events?view='+view,{
             headers:{'Authorization':'Bearer '+token,'Accept':'text/event-stream'},
             cache:'no-store',signal:controller.signal
           });
@@ -4011,6 +4015,11 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
         chartPanel.classList.remove('zs-tab-hidden');
       }else{
         portrait.classList.remove('zs-tab-hidden');core.classList.remove('zs-tab-hidden');toggle.classList.remove('zs-tab-hidden');uptime.classList.remove('zs-tab-hidden');centerTitle.classList.remove('zs-tab-hidden');feedIndicator.classList.remove('zs-tab-hidden');centerSummary.classList.remove('zs-tab-hidden');chartPanel.classList.toggle('zs-tab-hidden',tab==='sniper');
+      }
+      // Switch between the compact Sniper stream and the full Stats/History stream immediately.
+      if(state.tradingMode==='live'&&authToken()){
+        startLiveDashboardStream();
+        if(!liveDashboardStreamConnected)void loadLiveDashboard();
       }
     }
     dcopy().nav.forEach((label,i)=>{if(i===5)label=walletText('nav');const b=dashNode('button','',label);b.dataset.zsNav=String(i);b.type='button';b.setAttribute('role','tab');b.addEventListener('click',()=>selectTab(tabTargets[i]||'sniper'));nav.append(b);});
