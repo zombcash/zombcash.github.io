@@ -16,6 +16,7 @@ on:
       - 'tests/sniper-live-history-pagination.cjs'
       - 'tests/sniper-live-closed-kpis.cjs'
       - 'tests/sniper-live-active-positions-table.cjs'
+      - 'tests/sniper-live-fast-snapshot.cjs'
       - 'tests/sniper-live-pre-launch-toggle.cjs'
       - 'tests/sniper-source-controls-layout.cjs'
   push:
@@ -26,6 +27,7 @@ on:
       - 'tests/sniper-help-i18n.cjs'
       - 'tests/sniper-compact-layout.cjs'
       - 'tests/sniper-live-active-positions-table.cjs'
+      - 'tests/sniper-live-fast-snapshot.cjs'
       - 'tests/sniper-live-pre-launch-toggle.cjs'
 
 permissions:
@@ -60,9 +62,11 @@ jobs:
           node --check tests/sniper-live-history-pagination.cjs
           node --check tests/sniper-live-closed-kpis.cjs
           node --check tests/sniper-live-active-positions-table.cjs
+          node --check tests/sniper-live-fast-snapshot.cjs
           node --check tests/sniper-live-pre-launch-toggle.cjs
           node --check tests/sniper-source-controls-layout.cjs
           node tests/sniper-live-active-positions-table.cjs
+          node tests/sniper-live-fast-snapshot.cjs
           node tests/sniper-live-pre-launch-toggle.cjs
           node tests/sniper-source-controls-layout.cjs
           node tests/sniper-last-hour-pnl-smoke.cjs
