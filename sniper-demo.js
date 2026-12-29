@@ -603,7 +603,13 @@
           if(read!==walletBalanceRead)return;
           const unavailable=state.lang==='ru'?'НЕТ ДАННЫХ':'UNAVAILABLE';
           balanceValue.textContent=(walletText('error'))+(error&&error.message?error.message:(walletText('network')));
-          renderTokenBalances(null,[],error&&error.message?error.message:'network unavailable',false);
+          const retainedParked=Array.isArray(cachedParkedArgs?.[1])?cachedParkedArgs[1]:[];
+          if(retainedParked.length){
+            renderTokenBalances([],retainedParked,'',false,'',false,null,false);
+            summary.textContent=tr('Баланс SOL недоступен. Учётные припаркованные позиции сохранены; операции заблокированы. ','SOL balance unavailable. Parked ledger positions are retained; actions are disabled. ')+(error&&error.message?error.message:'network unavailable');
+          }else{
+            renderTokenBalances(null,[],error&&error.message?error.message:'network unavailable',false);
+          }
           state.liveWalletBalanceText=unavailable;
           applyLiveBalanceCard(unavailable,false);
           if(state.tradingMode==='live')renderStats();
@@ -954,16 +960,13 @@
         tokenCount.textContent=String(latestParkedPositions.length);
         summary.textContent=present+' '+tr('с балансом','with balance')+' · '+pending+' '+tr('ждут сверки','pending')+' · '+(latestParkedPositions.length-present)+' '+tr('без подтверждённого остатка','without confirmed balance');
         if(!parkedPreviewReady)summary.textContent+=' · '+tr('Сервер новой проверки ещё недоступен','New preview API not available yet');
-        const visibleParkedPositions=latestParkedPositions.filter(p=>{
-          const local=receipts.items.get(String(p.position_id));
-          // Hide stale ledger-only cards after a successful balance preview.
-          // Keep pending operations visible so users can still reconcile them.
-          return (p.confirmedTokenBalance&&Number(p.confirmedTokenBalance.amount)>0)
-            ||!!pendingFor(p)||local?.status==='pending';
-        });
+        // A parked DB row is the source of truth for inventory visibility.
+        // Missing/zero RPC balance must never make the ledger position disappear;
+        // it only disables actions until an exact on-chain balance is confirmed.
+        const visibleParkedPositions=latestParkedPositions;
         tokenCount.textContent=String(visibleParkedPositions.length);
         sellAllParked.disabled=parkedBusy||!parkedPreviewReady||!visibleParkedPositions.some(p=>p.confirmedTokenBalance&&!pendingFor(p)&&receipts.items.get(String(p.position_id))?.status!=='pending');
-        if(!visibleParkedPositions.length)tokenList.append(dashNode('small','zs-wallet-token-empty',tr('Припаркованных позиций с балансом нет.','No parked positions with balance.')));
+        if(!visibleParkedPositions.length)tokenList.append(dashNode('small','zs-wallet-token-empty',tr('Припаркованных позиций нет.','No parked positions.')));
         visibleParkedPositions.forEach(p=>{
           const item=p.confirmedTokenBalance,mint=String(p.mint),lock=pendingFor(p);
           const local=receipts.items.get(String(p.position_id));
