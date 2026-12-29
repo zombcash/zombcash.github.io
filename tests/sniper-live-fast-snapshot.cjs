@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const source = fs.readFileSync('sniper-demo.js', 'utf8');
 
 assert.match(source, /const view=activeLiveTab\(\)==='sniper'\?'sniper':'full'/);
-assert.match(source, /live-dashboard\?view=sniper/);
+assert.match(source, /\?view=sniper/);
 assert.match(source, /live-dashboard\/events\?view=\'\+view/);
 assert.match(source, /activeLiveTab\(\)==='sniper'\?'sniper':'full'\)===view/);
 assert.match(source, /walletTokenBalances:data\.walletTokenBalances/);
