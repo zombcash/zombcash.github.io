@@ -39,3 +39,10 @@ assert.match(source,/local\.status!=='pending'\|\|String\(local\.requestId\)!==S
 assert.match(source,/p\.balanceUnsafe\|\|!!lock/);
 assert.match(source,/body\.expectedRentQuote=preview\.rentQuoteId/);
 console.log('Wallet asset regression tests passed (20 assertions).');
+
+const audited={...t("external","1000000","1"),accounts:1,provenance:{mint:"external",origin:"external_transfer",evidenceRaw:"1000000",evidenceDecimals:6,burnPending:false}};
+assert.equal(walletAssetModel([audited],[],[])[0].externalBurn,true);
+assert.equal(walletAssetModel([{...audited,rawAmount:"1000001",amount:"1.000001"}],[],[])[0].externalBurn,false);
+assert.equal(walletAssetModel([{...audited,provenance:{...audited.provenance,burnPending:true}}],[],[])[0].externalBurn,false);
+assert.equal(walletAssetModel([{...audited,provenance:{...audited.provenance,origin:"recovery_buy"}}],[],[])[0].externalBurn,false);
+assert.equal(walletAssetModel([audited],[],[],false)[0].externalBurn,false);
