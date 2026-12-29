@@ -599,7 +599,7 @@
           balanceValue.title=walletText('confirmed');
           if(!Array.isArray(balanceData.tokens)||!Array.isArray(balanceData.parkedPositions))throw new Error('Invalid wallet asset snapshot');
           for(const r of Array.isArray(balanceData.burnReceipts)?balanceData.burnReceipts:[]){
-            const local=receipts.items.get(String(r.position_id||''));
+            const local=r.position_id?receipts.items.get(String(r.position_id)):[...receipts.items.values()].find(v=>v.external===true&&String(v.requestId)===String(r.request_id));
             if(!local||local.action!=='burn'||local.status!=='pending'||String(local.requestId)!==String(r.request_id))continue;
             if(r.status==='confirmed'){
               local.status='confirmed';local.message=tr('Сжигание подтверждено сетью. Депозит не считается возвращённым до проверки транзакции.','Burn confirmed on-chain. Rent refund requires transaction verification.');
@@ -691,10 +691,12 @@
         }
         return [...assets.values()].filter(a=>!tracked.has(a.mint)).map(a=>{
           const proof=a.asset?.provenance;
-          const origin=proof?.mint===a.mint&&['sale_receipt','closed_position_residual','mixed','wrapped_sol','active_position','unverified'].includes(proof.origin)?proof.origin:'unverified';
+          const origin=proof?.mint===a.mint&&['sale_receipt','closed_position_residual','mixed','wrapped_sol','active_position','unverified','recovery_buy','external_transfer','external_activity'].includes(proof.origin)?proof.origin:'unverified';
           const available=amountToRaw(proof?.available,a.asset?.decimals);
-          return {...a,receipts:historical.get(a.mint)||[],origin,proof,
-            classified:knownPositions&&origin==='sale_receipt'&&available!==null&&available>0n};
+          const exactEvidence=a.valid&&String(proof?.evidenceRaw)===String(a.raw)&&proof?.evidenceDecimals===a.asset?.decimals&&a.asset?.accounts===1;
+          return {...a,receipts:historical.get(a.mint)||[],origin,proof,exactEvidence,
+            externalBurn:knownPositions&&origin==='external_transfer'&&exactEvidence&&proof?.burnPending===false,
+            classified:knownPositions&&a.valid&&origin==='sale_receipt'&&available!==null&&available>0n};
         });
       };
       const readableError=(code)=>{
@@ -941,6 +943,29 @@
           update({status:sending?'pending':'blocked',message:sending?tr('Ответ потерян. Нажмите «Проверить статус», не повторяйте обмен.','Response lost. Check status; do not repeat the swap.'):tr('Проверка недоступна. Ничего не отправлено.','Preview unavailable. Nothing sent.')});
         }finally{quoteBusy=false;renderQuoteAssets(cachedParkedArgs?.[0],cachedParkedArgs?.[2]);}
       }
+      async function runExternalBurn(entry){
+        if(quoteBusy||parkedBusy||authToken()!==token||state.tradingMode!=='live'||!entry.externalBurn||cachedParkedArgs?.[7]!==true||cachedParkedArgs?.[3]!==true)return;
+        const mint=entry.mint,p={position_id:'external:'+mint,mint,token_symbol:quoteReceiptName(mint)};
+        if(['pending','sending'].includes(receipts.items.get(p.position_id)?.status))return;
+        quoteBusy=true;let sending=false,meta={external:true};refreshRows();
+        try{
+          record(p,'burn','checking',tr('Проверка происхождения, маршрута и депозита.','Checking provenance, route and rent.'),'',[],meta);
+          const base={mint,assetOrigin:'external_transfer',reclaimRent:true};
+          const preview=await apiAction('parked-burn-preflight',base,50000);
+          if(preview.ok!==true||preview.status!=='burn_ready'||preview.mint!==mint||preview.simulated!==true||preview.broadcasted!==false||preview.routeUnverified!==false||preview.rentReclaimSupported!==true||preview.closeAccounts!==1||! /^[a-f0-9]{64}$/.test(preview.rentQuoteId||'')||![preview.rentLamports,preview.feeLamports,preview.netRentLamports].every(Number.isSafeInteger)||preview.feeLamports<0||preview.netRentLamports<=0||preview.netRentLamports!==preview.rentLamports-preview.feeLamports||amountToRaw(preview.trackedAmount,entry.asset.decimals)!==entry.raw||amountToRaw(preview.onChainAmount,entry.asset.decimals)!==entry.raw){
+            record(p,'burn','blocked',readableError(String(preview.reason||preview.error||preview.status||'preview_invalid'))+' '+tr('Ничего не отправлено.','Nothing sent.'),'',[],meta);return;
+          }
+          const ok=await reviewAction(tr('Сжигание стороннего поступления','Burn external token'),[],tr('Необратимо. SOL возвращается только из депозита счёта.','Irreversible. SOL is returned only from account rent.'),true,false,{mint,amount:preview.trackedAmount,chainAmount:preview.onChainAmount,fee:(preview.feeLamports/1e9).toFixed(9),rent:(preview.rentLamports/1e9).toFixed(9),net:(preview.netRentLamports/1e9).toFixed(9),closeAccounts:preview.closeAccounts});
+          if(!ok){record(p,'burn','cancelled',tr('Ничего не отправлено.','Nothing sent.'),'',[],meta);return;}
+          sending=true;meta={external:true,requestId:makeWithdrawalRequestId(),startedAt:Date.now()};
+          record(p,'burn','pending',tr('Ожидает сверки. Не повторять.','Awaiting reconciliation. Do not repeat.'),'',[],meta);
+          const result=await apiAction('parked-burn',{...base,requestId:meta.requestId,confirmation:'BURN EXTERNAL TOKEN',confirmRentReclaim:true,expectedQuantity:preview.trackedAmount,expectedFeeLamports:preview.feeLamports,expectedRentQuote:preview.rentQuoteId},120000);
+          const confirmed=result.status==='confirmed'&&result.ok===true,blocked=['blocked','failed'].includes(result.status)&&result.httpStatus<500;
+          const msg=confirmed?(result.rentRefundVerified===true&&Number.isSafeInteger(result.netRefundLamports)?tr('Подтверждено. Чистый возврат: ','Confirmed. Net refund: ')+(result.netRefundLamports/1e9).toFixed(9)+' SOL':tr('Сжигание подтверждено, возврат ещё не сверён.','Burn confirmed, refund not yet verified.')):blocked?readableError(String(result.error||result.status)):tr('Ожидает сверки. Не повторять.','Awaiting reconciliation. Do not repeat.');
+          record(p,'burn',confirmed?'confirmed':blocked?'blocked':'pending',msg,String(result.error||''),sigs(result),meta);
+        }catch(_){record(p,'burn',sending?'pending':'blocked',sending?tr('Ответ потерян. Не повторять до сверки.','Response lost. Do not retry before reconciliation.'):tr('Проверка недоступна. Ничего не отправлено.','Preview unavailable. Nothing sent.'),'',[],meta);}
+        finally{quoteBusy=false;await loadBalance();void loadActivity();refreshRows();}
+      }
       function renderQuoteAssets(tokens,error='',positions=cachedParkedArgs?.[1]||[],confirmed=cachedParkedArgs?.[7]===true){
         if(state.tradingMode!=='live'||authToken()!==token){quoteSection.hidden=true;return;}
         const entries=walletAssetModel(tokens,positions,state.liveDashboard?.quoteReceipts,Array.isArray(positions));
@@ -950,10 +975,14 @@
         quoteSection.replaceChildren();
         quoteSection.hidden=!entries.length;
         if(!entries.length)return;
+        const category=e=>quoteOperations.items.get(e.mint)?.status==='pending'||e.origin==='sale_receipt'?'sale_receipt':e.origin==='external_transfer'?'external_transfer':e.origin==='external_activity'?'external_activity':e.origin==='recovery_buy'?'recovery_buy':e.origin==='closed_position_residual'?'closed_position_residual':'other';
         const grouped=[
-          [tr('АКТИВЫ ОТ ПРОДАЖ · ОБМЕН В SOL','SALE RECEIPTS · CONVERT TO SOL'),entries.filter(e=>e.origin==='sale_receipt'||quoteOperations.items.get(e.mint)?.status==='pending')],
-          [tr('ОСТАТКИ ЗАКРЫТЫХ СДЕЛОК · СВЕРКА','CLOSED TRADE RESIDUALS · REVIEW'),entries.filter(e=>e.origin==='closed_position_residual'&&quoteOperations.items.get(e.mint)?.status!=='pending')],
-          [tr('ПРОЧИЕ АКТИВЫ · БЕЗ ОПЕРАЦИЙ','OTHER ASSETS · NO ACTIONS'),entries.filter(e=>!['sale_receipt','closed_position_residual'].includes(e.origin)&&quoteOperations.items.get(e.mint)?.status!=='pending')]
+          [tr('АКТИВЫ ОТ ПРОДАЖ · ОБМЕН В SOL','SALE RECEIPTS · CONVERT TO SOL'),entries.filter(e=>category(e)==='sale_receipt')],
+          [tr('СТОРОННИЕ ПОСТУПЛЕНИЯ · ПРОВЕРКА BURN','EXTERNAL TRANSFERS · BURN CHECK'),entries.filter(e=>category(e)==='external_transfer')],
+          [tr('НЕУЧТЁННЫЕ ПОКУПКИ · СВЕРКА','RECOVERED PURCHASES · REVIEW'),entries.filter(e=>category(e)==='recovery_buy')],
+          [tr('СТОРОННЯЯ АКТИВНОСТЬ · ЗАЩИЩЕНО','EXTERNAL ACTIVITY · PROTECTED'),entries.filter(e=>category(e)==='external_activity')],
+          [tr('ОСТАТКИ ЗАКРЫТЫХ СДЕЛОК · СВЕРКА','CLOSED TRADE RESIDUALS · REVIEW'),entries.filter(e=>category(e)==='closed_position_residual')],
+          [tr('ПРОЧИЕ АКТИВЫ · БЕЗ ОПЕРАЦИЙ','OTHER ASSETS · NO ACTIONS'),entries.filter(e=>category(e)==='other')]
         ];
         for(const [title,group] of grouped){
           if(!group.length)continue;
@@ -975,9 +1004,16 @@
           rows.forEach(([l,v])=>{const el=dashNode('div','');el.append(dashNode('small','',l),dashNode('strong','',v));metrics.append(el);});
           const op=quoteOperations.items.get(mint);
           const convertible=mint!==WRAPPED_SOL&&entry.classified===true&&!entry.proof?.pending;
-          const note=dashNode('small','zs-park-muted',op?.message||(!available?tr('Баланс не подтверждён. Операции недоступны.','Balance unconfirmed. Actions unavailable.'):convertible?tr('Только ручная конвертация. Торговые слоты не занимает.','Manual conversion only. No trading slot used.'):(entry.origin==='closed_position_residual'?tr('Позиция закрыта: происхождение остатка требует сверки. Сжигание заблокировано.','Closed position: residual provenance requires reconciliation. Burn blocked.'):tr('Происхождение не подтверждено или смешано. Сжигание и обмен заблокированы.','Unverified or mixed provenance. Burn and conversion blocked.'))));
+          const externalOp=receipts.items.get('external:'+mint);
+          const protectedNote=entry.origin==='external_transfer'?(entry.proof?.burnPending||externalOp?.status==='pending'?tr('Сжигание ожидает сверки. Не повторять.','Burn pending reconciliation. Do not repeat.'):entry.externalBurn?tr('Происхождение подтверждено. Burn только после проверки отсутствия безопасной продажи.','Origin verified. Burn only after no safe sale route is established.'):tr('Баланс отличается от проверенного. Нужна новая сверка.','Balance differs from verified evidence. Re-audit required.')):entry.origin==='recovery_buy'?tr('Покупка найдена в Solana, но позиции в учёте нет. Сжигание и автопродажа заблокированы.','Purchase recovered on Solana but no ledger position. Burn and automatic sell blocked.'):entry.origin==='external_activity'?tr('Внешние поступления продолжаются; полный состав баланса не доказан.','External transfers continue; full balance provenance not established.'):entry.origin==='sale_receipt'&&!convertible?tr('Нет доступного остатка учтённой выручки или операция уже ожидает сверки.','No remaining recorded proceeds, or conversion awaits reconciliation.'):null;
+          const note=dashNode('small','zs-park-muted',externalOp?.message||op?.message||(!available?tr('Баланс не подтверждён. Операции недоступны.','Balance unconfirmed. Actions unavailable.'):convertible?tr('Только ручная конвертация. Торговые слоты не занимает.','Manual conversion only. No trading slot used.'):(protectedNote||(entry.origin==='closed_position_residual'?tr('Позиция закрыта: происхождение остатка требует сверки. Сжигание заблокировано.','Closed position: residual provenance requires reconciliation. Burn blocked.'):tr('Происхождение не подтверждено или смешано. Сжигание и обмен заблокированы.','Unverified or mixed provenance. Burn and conversion blocked.')))));
           note.setAttribute('role','status');
           const actions=dashNode('div','zs-park-actions');
+          if(entry.origin==='external_transfer'&&entry.externalBurn){
+            const burn=dashNode('button','zs-wallet-refresh',tr('Проверить Burn и возврат SOL','Check Burn & reclaim SOL'));
+            burn.type='button';burn.disabled=quoteBusy||parkedBusy||!valid||cachedParkedArgs?.[3]!==true||['pending','sending'].includes(externalOp?.status);
+            burn.addEventListener('click',()=>runExternalBurn(entry));actions.append(burn);
+          }
           if(convertible||op?.status==='pending'||entry.proof?.pending===true){
             const convert=dashNode('button','zs-wallet-token-sell',tr('Конвертировать в SOL','Convert to SOL'));
             const check=dashNode('button','zs-wallet-refresh',tr('Проверить статус','Check status'));
