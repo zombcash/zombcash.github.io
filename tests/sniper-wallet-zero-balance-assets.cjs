@@ -11,9 +11,7 @@ assert.match(source,/quoteSection\.hidden=!entries\.length/,'hide genuinely empt
 assert.match(source,/if\(!available&&entry\.valid&&asset\)/,'stale assets retain last known value');
 assert.match(source,/convert\.disabled=quoteBusy\|\|parkedBusy\|\|!valid\|\|!convertible/,'unconfirmed balances cannot be converted');
 assert.match(source,/op\?\.status==='pending'&&!entries\.some/,'pending conversions remain visible even if balance disappears');
-const parkedStart=source.indexOf('const visibleParkedPositions=latestParkedPositions;');
-assert.notEqual(parkedStart,-1,'every parked ledger position must remain visible');
-assert.match(source,/Missing\/zero RPC balance must never make the ledger position disappear/);
+assert.match(source,/const visibleParkedPositions=latestParkedPositions\.filter\(p=>!reliable\|\|!p\.balanceZero\|\|pendingFor\(p\)/,'Only a fresh confirmed zero with no outstanding operation hides a card');
 assert.match(source,/const blocked=parkedBusy\|\|!parkedPreviewReady\|\|!item\|\|p\.balanceUnsafe\|\|!!lock\|\|local\?\.status==='pending'/);
 assert.match(source,/const retainedParked=Array\.isArray\(cachedParkedArgs\?\.\[1\]\)\?cachedParkedArgs\[1\]:\[\]/);
 assert.match(source,/const retainedTokens=Array\.isArray\(cachedParkedArgs\?\.\[0\]\)\?cachedParkedArgs\[0\]:null/);

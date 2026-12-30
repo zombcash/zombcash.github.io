@@ -38,6 +38,10 @@ assert.match(source, /#zs-kpis \.zs-live-exposure-summary\{display:grid!importan
 assert.doesNotMatch(source, /zs-live-open-summary|zs-live-open-metric/);
 assert.doesNotMatch(source, /state\.liveDashboard\?\.positions/);
 assert.match(source, /SALE RECEIPTS · CONVERT TO SOL/);
-assert.match(source, /CLOSED TRADE RESIDUALS · REVIEW/);
-assert.match(source, /OTHER ASSETS · NO ACTIONS/);
+assert.match(source, /CLOSED TRADE RESIDUALS/);
+assert.match(source, /OTHER ASSETS/);
+assert.match(source, /burnReady\(p.position_id,tokenRaw\(item\)\)/);
+assert.match(source, /preview\.routeUnverified!==false/);
+assert.match(source, /CONVERT WALLET ASSET TO SOL/);
+assert.match(source, /Minimum after costs/);
 console.log('PASS: Live strategy totals use compact attributed aggregates; closed positions are no longer read from the recurring snapshot.');
