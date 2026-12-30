@@ -566,7 +566,7 @@
         if(!navigator.clipboard||typeof navigator.clipboard.writeText!=='function'){
           secretExportStatus.textContent=walletSecretText('clipboard');return;
         }
-        walletExportBusy=true;secretExportButton.disabled=true;secretExportButton.textContent=walletSecretText('checking');
+        walletExportBusy=true;secretExportButton.disabled=true;secretExportButton.textContent=walletText('checking');
         secretTelegramLink.hidden=true;
         try{
           const response=await fetch(AUTH_API+'/api/sniper/wallet/secret/challenge',{
@@ -580,7 +580,7 @@
           secretTelegramLink.href=challenge.botUrl;
           secretTelegramLink.hidden=false;
           secretExportStatus.textContent=walletSecretText('waiting');
-          secretExportButton.textContent=walletSecretText('checking');
+          secretExportButton.textContent=walletText('checking');
           const deadline=Date.now()+Math.min(120,Math.max(1,Number(challenge.expiresIn)||120))*1000;
           while(Date.now()<deadline){
             await waitForWalletExport(1500);
