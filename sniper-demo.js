@@ -630,14 +630,14 @@
       const tokenSection=dashNode('section','zs-wallet-token-section');
       const ru=state.lang==='ru';
       const tr=(r,e)=>ru?r:e;
-      const tokenHeading=dashNode('div','zs-wallet-token-heading',tr('ПРИПАРКОВАННЫЕ ПОЗИЦИИ','PARKED POSITIONS'));
+      const tokenHeading=dashNode('div','zs-wallet-token-heading',tr('ТОКЕНЫ КОШЕЛЬКА','WALLET TOKENS'));
       const tokenCount=dashNode('small','zs-wallet-token-count','—');
       tokenHeading.append(tokenCount);
       const summary=dashNode('p','zs-park-summary',tr('Проверка балансов Solana…','Checking Solana balances…'));
       const toolbar=dashNode('div','zs-park-toolbar');
-      const sellAllParked=dashNode('button','zs-wallet-sell-all-parked',tr('ПРОВЕРИТЬ И ПРОДАТЬ ПО ОЧЕРЕДИ','REVIEW & SELL SEQUENTIALLY'));
-      const burnAllParked=dashNode('button','zs-wallet-token-burn',tr('ПРОВЕРИТЬ И СЖЕЧЬ ПО ОЧЕРЕДИ','REVIEW & BURN SEQUENTIALLY'));
-      const refreshParked=dashNode('button','zs-wallet-refresh',tr('↻ ОБНОВИТЬ / СВЕРИТЬ','↻ REFRESH / RECONCILE'));
+      const sellAllParked=dashNode('button','zs-wallet-sell-all-parked',tr('Продать доступное','Review & sell all'));
+      const burnAllParked=dashNode('button','zs-wallet-token-burn',tr('Проверить и сжечь','Review & burn all'));
+      const refreshParked=dashNode('button','zs-wallet-refresh',tr('↻ Обновить','↻ Refresh'));
       [sellAllParked,burnAllParked,refreshParked].forEach(b=>b.type='button');
       toolbar.append(sellAllParked,burnAllParked,refreshParked);
       const lastOperation=dashNode('div','zs-park-last-operation');lastOperation.hidden=true;lastOperation.setAttribute('role','status');lastOperation.setAttribute('aria-live','polite');
@@ -645,8 +645,58 @@
       const operationsFold=dashNode('details','zs-park-history');
       operationsFold.append(dashNode('summary','',tr('Журнал операций','Operation history')),operations);operationsFold.hidden=true;
       operations.setAttribute('aria-live','polite');
-       const quoteSection=dashNode('section','zs-wallet-quote-assets');quoteSection.hidden=true;
-       const tokenList=dashNode('div','zs-wallet-token-list');
+
+      // Two visible inventory groups. The operational provenance is a card label,
+      // not a separate visual design or a third list.
+      const inventoryTabs=dashNode('div','zs-wallet-inventory-tabs');
+      const assetsTab=dashNode('button','zs-wallet-inventory-tab');
+      const cleanupTab=dashNode('button','zs-wallet-inventory-tab');
+      const quoteSection=dashNode('section','zs-wallet-inventory-panel');
+      const cleanupSection=dashNode('section','zs-wallet-inventory-panel is-cleanup');
+      const quoteList=dashNode('div','zs-wallet-token-list');
+      const cleanupGrid=dashNode('div','zs-wallet-token-list');
+      const tokenList=dashNode('div','zs-wallet-grid-part');
+      const cleanupOtherList=dashNode('div','zs-wallet-grid-part');
+      const assetEmpty=dashNode('small','zs-wallet-token-empty',tr('Нет активов для обмена.','No assets to convert.'));
+      const cleanupEmpty=dashNode('small','zs-wallet-token-empty',tr('Нет остатков для очистки.','No residual assets to clean up.'));
+      quoteSection.append(quoteList,assetEmpty);
+      cleanupGrid.append(tokenList,cleanupOtherList);
+      cleanupSection.append(cleanupGrid,cleanupEmpty);
+      inventoryTabs.append(assetsTab,cleanupTab);
+      let inventoryView='assets', inventoryAssets=0, inventoryOtherCleanup=0, inventoryParked=0;
+      function updateInventoryTabs(){
+        assetsTab.textContent=tr('АКТИВЫ · ОБМЕН В SOL','ASSETS · CONVERT TO SOL')+'  '+inventoryAssets;
+        cleanupTab.textContent=tr('ОСТАТКИ · ОЧИСТКА','RESIDUALS · CLEANUP')+'  '+(inventoryParked+inventoryOtherCleanup);
+        tokenCount.textContent=String(inventoryAssets+inventoryParked+inventoryOtherCleanup);
+        assetsTab.setAttribute('aria-pressed',String(inventoryView==='assets'));
+        cleanupTab.setAttribute('aria-pressed',String(inventoryView==='cleanup'));
+        quoteSection.hidden=inventoryView!=='assets';
+        cleanupSection.hidden=inventoryView!=='cleanup';
+        assetEmpty.hidden=inventoryAssets!==0;
+        cleanupEmpty.hidden=inventoryParked+inventoryOtherCleanup!==0;
+      }
+      assetsTab.type=cleanupTab.type='button';
+      assetsTab.addEventListener('click',()=>{inventoryView='assets';updateInventoryTabs();});
+      cleanupTab.addEventListener('click',()=>{inventoryView='cleanup';updateInventoryTabs();});
+      const cleanupOrigin=e=>['closed_position_residual','recovery_buy'].includes(e.origin)||(e.origin==='external_transfer'&&e.exactEvidence===true);
+      const originLabel=e=>({sale_receipt:tr('Выручка','Sale proceeds'),external_transfer:tr('Поступление','Transfer'),external_activity:tr('Поступление','Transfer'),recovery_buy:tr('Остаток покупки','Purchase residual'),closed_position_residual:tr('Закрытая сделка','Closed trade'),wrapped_sol:'WSOL',mixed:tr('Смешанный баланс','Mixed balance'),active_position:tr('Защищённая позиция','Protected position'),unverified:tr('Не подтверждён','Unverified')})[e.origin]||tr('Не подтверждён','Unverified');
+      function walletMintLine(mint){
+        const line=dashNode('div','zs-park-mintline');
+        const addressNode=dashNode('code','zs-wallet-token-mint',mint.slice(0,8)+'…'+mint.slice(-5));addressNode.title=mint;
+        const copy=dashNode('button','zs-wallet-token-copy',tr('Копировать','Copy'));copy.type='button';
+        copy.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(mint);copy.textContent=tr('Скопировано','Copied');}catch(_){copy.textContent=walletText('failed');}});
+        const link=dashNode('a','zs-park-link','Solscan ↗');link.href='https://solscan.io/token/'+encodeURIComponent(mint);link.target='_blank';link.rel='noopener noreferrer';
+        line.append(addressNode,copy,link);
+        return line;
+      }
+      function walletCardDetails(mint,content,extraActions=null){
+        const details=dashNode('details','zs-wallet-card-details');
+        details.append(dashNode('summary','',tr('Детали','Details')),walletMintLine(mint));
+        if(content?.childNodes.length||content?.textContent)details.append(content);
+        if(extraActions?.childNodes.length)details.append(extraActions);
+        return details;
+      }
+
       const actionNames={sell:tr('Продать','Sell'),transfer:tr('Передать','Transfer'),burn:tr('Сжечь','Burn')};
       const pendingStatuses=new Set(['prepared','broadcasting','submitted','unknown','confirmed_pending_reconciliation']);
       const receipts=state.parkedWalletReceipts&&state.parkedWalletReceipts.address===address?state.parkedWalletReceipts:{address,items:new Map()};
@@ -1054,69 +1104,62 @@
         finally{quoteBusy=false;await loadBalance();void loadActivity();refreshRows();}
       }
       function renderQuoteAssets(tokens,error='',positions=cachedParkedArgs?.[1]||[],confirmed=cachedParkedArgs?.[7]===true){
-        if(state.tradingMode!=='live'||authToken()!==token){quoteSection.hidden=true;return;}
-        const entries=walletAssetModel(tokens,positions,state.liveDashboard?.quoteReceipts,Array.isArray(positions));
+        if(state.tradingMode!=='live'||authToken()!==token){quoteSection.hidden=true;cleanupSection.hidden=true;return;}
+        const entries=walletAssetModel(tokens,positions,state.liveDashboard?.quoteReceipts,Array.isArray(positions)).filter(e=>e.origin!=='active_position');
         // A submitted conversion can still require reconciliation after its balance reaches zero.
         for(const [mint,op] of quoteOperations.items){if(op?.status==='pending'&&!entries.some(e=>e.mint===mint))entries.push({mint,asset:null,raw:null,valid:false,receipts:[],classified:false});}
         const available=confirmed===true&&Array.isArray(tokens)&&!error;
-        quoteSection.replaceChildren();
-        quoteSection.hidden=!entries.length;
-        if(!entries.length)return;
-        const category=e=>e.origin==='sale_receipt'?'sale_receipt':e.origin==='external_transfer'?'external_transfer':e.origin==='external_activity'?'external_activity':e.origin==='recovery_buy'?'recovery_buy':e.origin==='closed_position_residual'?'closed_position_residual':'other';
-        const grouped=[
-          [tr('АКТИВЫ ОТ ПРОДАЖ · ОБМЕН В SOL','SALE RECEIPTS · CONVERT TO SOL'),entries.filter(e=>category(e)==='sale_receipt')],
-          [tr('СТОРОННИЕ ПОСТУПЛЕНИЯ · ПРОВЕРКА BURN','EXTERNAL TRANSFERS · BURN CHECK'),entries.filter(e=>category(e)==='external_transfer')],
-          [tr('НЕУЧТЁННЫЕ ПОКУПКИ','RECOVERED PURCHASES'),entries.filter(e=>category(e)==='recovery_buy')],
-          [tr('СТОРОННЯЯ АКТИВНОСТЬ','EXTERNAL ACTIVITY'),entries.filter(e=>category(e)==='external_activity')],
-          [tr('ОСТАТКИ ЗАКРЫТЫХ СДЕЛОК','CLOSED TRADE RESIDUALS'),entries.filter(e=>category(e)==='closed_position_residual')],
-          [tr('ПРОЧИЕ АКТИВЫ','OTHER ASSETS'),entries.filter(e=>category(e)==='other')]
-        ];
-        for(const [title,group] of grouped){
-          if(!group.length)continue;
-          quoteSection.append(dashNode('h4','zs-wallet-usdc-title',title+' · '+group.length));
-          for(const entry of group){
+        quoteList.replaceChildren();cleanupOtherList.replaceChildren();
+        inventoryAssets=entries.filter(e=>!cleanupOrigin(e)).length;
+        inventoryOtherCleanup=entries.length-inventoryAssets;
+        updateInventoryTabs();
+        for(const entry of entries){
           const {mint,asset,receipts:history}=entry;
           const valid=available&&entry.valid;
           const current=valid?String(asset.amount):available&&!asset&&!tokens.some(t=>t?.mint===mint)?'0':'—';
           const card=dashNode('article','zs-wallet-token-row zs-park-card'),heading=dashNode('div','zs-park-card-head');
           const label=dashNode('strong','',mint===WRAPPED_SOL?'WSOL':assetName(mint));label.title=mint;
-          const link=dashNode('a','zs-park-link','Solscan ↗');link.href='https://solscan.io/token/'+encodeURIComponent(mint);link.target='_blank';link.rel='noopener noreferrer';heading.append(label,link);
+          const op=quoteOperations.items.get(mint);
+          const externalOp=receipts.items.get('external:'+mint);
+          const pending=op?.status==='pending'||externalOp?.status==='pending'||entry.proof?.pending===true||entry.proof?.burnPending===true;
+          const badge=dashNode('span','zs-park-badge '+(pending?'is-pending':!valid?'is-blocked':'is-ready'),pending?tr('СВЕРКА','PENDING'):originLabel(entry));
+          heading.append(label,badge);
           const metrics=dashNode('div','zs-park-values');
-          const rows=[[tr('Текущий баланс','Current balance'),current],[tr('Рыночная оценка','Market estimate'),valid?assetValue(mint,asset.amount):'—']];
-          if(!available&&entry.valid&&asset)rows.push([tr('Последний подтверждённый остаток (устарел)','Last confirmed balance (stale)'),String(asset.amount)]);
+          const rows=[[tr('Остаток токенов','Token balance'),current],[tr('Рыночная оценка','Market estimate'),valid?assetValue(mint,asset.amount):'—']];
+          const detailRows=dashNode('div','zs-park-note');
+          if(!available&&entry.valid&&asset)detailRows.append(dashNode('small','',tr('Последний подтверждённый остаток: ','Last confirmed balance: ')+String(asset.amount)));
           if(entry.proof&&entry.origin==='sale_receipt'){
-            rows.push([tr('Всего получено от продаж','Total received from sales'),String(entry.proof.received)]);
-            rows.push([tr('Учётный остаток выручки','Remaining recorded proceeds'),String(entry.proof.available)]);
+            detailRows.append(dashNode('small','',tr('Всего получено от продаж: ','Total received from sales: ')+String(entry.proof.received)),dashNode('small','',tr('Учётный остаток выручки: ','Remaining recorded proceeds: ')+String(entry.proof.available)));
           }
           rows.forEach(([l,v])=>{const el=dashNode('div','');el.append(dashNode('small','',l),dashNode('strong','',v));metrics.append(el);});
-          const op=quoteOperations.items.get(mint);
           const convertible=mint!==WRAPPED_SOL&&entry.valid&&!!entry.proof&&!entry.proof.pending&&!entry.proof.burnPending&&(entry.classified===true||['external_transfer','external_activity','recovery_buy','closed_position_residual','unverified'].includes(entry.origin));
-          const externalOp=receipts.items.get('external:'+mint);
           const protectedNote=entry.origin==='external_transfer'?(entry.proof?.burnPending||externalOp?.status==='pending'?tr('Сжигание ожидает сверки. Не повторять.','Burn pending reconciliation. Do not repeat.'):entry.externalBurn?tr('Происхождение подтверждено. Burn только после проверки отсутствия безопасной продажи.','Origin verified. Burn only after no safe sale route is established.'):tr('Баланс отличается от проверенного. Нужна новая сверка.','Balance differs from verified evidence. Re-audit required.')):entry.origin==='recovery_buy'?tr('Покупка найдена в Solana, но позиции в учёте нет. Сжигание и автопродажа заблокированы.','Purchase recovered on Solana but no ledger position. Burn and automatic sell blocked.'):entry.origin==='external_activity'?tr('Внешние поступления продолжаются; полный состав баланса не доказан.','External transfers continue; full balance provenance not established.'):entry.origin==='sale_receipt'&&!convertible?tr('Нет доступного остатка учтённой выручки или операция уже ожидает сверки.','No remaining recorded proceeds, or conversion awaits reconciliation.'):null;
           const note=dashNode('small','zs-park-muted',externalOp?.message||op?.message||(!available?tr('Баланс не подтверждён. Операции недоступны.','Balance unconfirmed. Actions unavailable.'):convertible?tr('Только ручная конвертация. Торговые слоты не занимает.','Manual conversion only. No trading slot used.'):(protectedNote||(entry.origin==='closed_position_residual'?tr('Позиция закрыта: происхождение остатка требует сверки. Сжигание заблокировано.','Closed position: residual provenance requires reconciliation. Burn blocked.'):tr('Происхождение не подтверждено или смешано. Сжигание и обмен заблокированы.','Unverified or mixed provenance. Burn and conversion blocked.')))));
           note.setAttribute('role','status');
+          const detailActions=dashNode('div','zs-wallet-token-actions');
           const actions=dashNode('div','zs-wallet-token-actions');
           if(entry.origin==='external_transfer'&&entry.externalBurn){
-            const check=dashNode('button','zs-wallet-refresh',tr('Проверить продажу и Burn','Check sale & burn'));
+            const check=dashNode('button','zs-wallet-refresh',tr('Проверить сжигание','Check Burn'));
             const burn=dashNode('button','zs-wallet-token-burn',tr('Сжечь','Burn'));
             check.type=burn.type='button';check.disabled=quoteBusy||parkedBusy||!valid||cachedParkedArgs?.[3]!==true||['pending','sending'].includes(externalOp?.status);
             burn.disabled=check.disabled||!burnReady('external:'+mint,entry.raw);
             check.addEventListener('click',()=>checkBurn(entry,true));
-            burn.addEventListener('click',()=>runExternalBurn(entry));actions.append(check,burn);
+            burn.addEventListener('click',()=>runExternalBurn(entry));actions.append(burnReady('external:'+mint,entry.raw)?burn:check);
           }
           if(convertible||op?.status==='pending'||entry.proof?.pending===true){
-            const convert=dashNode('button','zs-wallet-token-sell',tr('Конвертировать в SOL','Convert to SOL'));
+            const convert=dashNode('button','zs-wallet-token-sell',tr('Обмен в SOL','Convert to SOL'));
             const check=dashNode('button','zs-wallet-refresh',tr('Проверить статус','Check status'));
             convert.type=check.type='button';
             convert.disabled=quoteBusy||parkedBusy||!valid||!convertible||op?.status==='pending';
             check.disabled=quoteBusy||parkedBusy;
             convert.addEventListener('click',()=>runQuoteConversion(mint,'preview'));
             check.addEventListener('click',()=>runQuoteConversion(mint,'reconcile'));
-            actions.append(convert,check);
+            actions.prepend(convert);if(pending)actions.append(check);else if(op)detailActions.append(check);
           }
-          if(op?.signature){const tx=dashNode('a','zs-park-link',tr('Транзакция ↗','Transaction ↗'));tx.href='https://solscan.io/tx/'+encodeURIComponent(op.signature);tx.target='_blank';tx.rel='noopener noreferrer';actions.append(tx);}
-          card.append(heading,metrics,note,actions);quoteSection.append(card);
-          }
+          if(op?.signature){const tx=dashNode('a','zs-park-link',tr('Транзакция ↗','Transaction ↗'));tx.href='https://solscan.io/tx/'+encodeURIComponent(op.signature);tx.target='_blank';tx.rel='noopener noreferrer';detailActions.append(tx);}
+          if(externalOp?.message||op?.message||pending||!valid)card.append(heading,metrics,note,actions,walletCardDetails(mint,detailRows,detailActions));
+          else {detailRows.append(note);card.append(heading,metrics,actions,walletCardDetails(mint,detailRows,detailActions));}
+          (cleanupOrigin(entry)?cleanupOtherList:quoteList).append(card);
         }
       }
       state.renderWalletQuoteReceipts=()=>{if(quoteSection.isConnected&&authToken()===token)renderQuoteAssets(cachedParkedArgs?.[0],cachedParkedArgs?.[2]);};
@@ -1159,20 +1202,17 @@
             local.status='blocked';local.message=tr('Сверка: ордер не создан, исполнение завершено, остаток не изменился. Можно проверить повторно.','Reconciled: no order created, request inactive, balance unchanged. Fresh preview available.');
           }
         }
-        const present=latestParkedPositions.filter(p=>p.confirmedTokenBalance).length;
         const pending=latestParkedPositions.filter(p=>pendingFor(p)||receipts.items.get(String(p.position_id))?.status==='pending').length;
-        tokenCount.textContent=String(latestParkedPositions.length);
-        summary.textContent=present+' '+tr('с балансом','with balance')+' · '+pending+' '+tr('ждут сверки','pending')+' · '+(latestParkedPositions.length-present)+' '+tr('без подтверждённого остатка','without confirmed balance');
+        summary.textContent=pending?pending+' '+tr('операций ожидают сверки','operations await reconciliation'):'';
         if(!reliable)summary.textContent=tr('Баланс не подтверждён. Учётные позиции сохранены; операции заблокированы.','Balance unconfirmed. Ledger positions retained; actions disabled.')+(error?' · '+error:'');
-        else if(!parkedPreviewReady)summary.textContent+=' · '+tr('Сервер новой проверки ещё недоступен','New preview API not available yet');
-        // A parked DB row is the source of truth for inventory visibility.
-        // Missing/zero RPC balance must never make the ledger position disappear;
-        // it only disables actions until an exact on-chain balance is confirmed.
+        else if(!parkedPreviewReady)summary.textContent=tr('Проверка операций временно недоступна.','Operation checks temporarily unavailable.');
+        summary.hidden=!summary.textContent;
+        // Hide only confirmed zero balances without unresolved operations; never remove ledger history.
         const visibleParkedPositions=latestParkedPositions.filter(p=>!reliable||!p.balanceZero||pendingFor(p)||['pending','sending'].includes(receipts.items.get(String(p.position_id))?.status));
-        tokenCount.textContent=String(visibleParkedPositions.length);
+        inventoryParked=visibleParkedPositions.length;updateInventoryTabs();
         sellAllParked.disabled=parkedBusy||quoteBusy||!reliable||(!visibleParkedPositions.some(p=>p.confirmedTokenBalance&&!p.balanceUnsafe&&!pendingFor(p)&&receipts.items.get(String(p.position_id))?.status!=='pending')&&!walletAssetModel(tokens,parkedPositions,state.liveDashboard?.quoteReceipts,true).some(e=>e.valid&&e.proof&&!e.proof.pending&&!e.proof.burnPending&&e.mint!==WRAPPED_SOL&&e.origin!=='mixed'&&e.origin!=='active_position'));
         burnAllParked.disabled=parkedBusy||quoteBusy||!reliable||!burnAvailable||(!visibleParkedPositions.some(p=>p.confirmedTokenBalance&&!p.balanceUnsafe&&!p.burnProvenanceConflict&&!pendingFor(p))&&!walletAssetModel(tokens,parkedPositions,state.liveDashboard?.quoteReceipts,true).some(e=>e.externalBurn));
-        if(!visibleParkedPositions.length)tokenList.append(dashNode('small','zs-wallet-token-empty',tr('Припаркованных позиций нет.','No parked positions.')));
+        // The two group placeholders are maintained by updateInventoryTabs().
         visibleParkedPositions.forEach(p=>{
           const item=p.confirmedTokenBalance,mint=String(p.mint),lock=pendingFor(p);
           const local=receipts.items.get(String(p.position_id));
@@ -1182,16 +1222,11 @@
           const name=dashNode('strong','',assetName(mint,symbol&&symbol!==mint&&symbol!==shortMint?symbol:shortMint));
           const badge=dashNode('span','zs-park-badge '+(lock||local?.status==='pending'?'is-pending':item?'is-ready':'is-blocked'),lock||local?.status==='pending'?tr('СВЕРКА','PENDING'):item?tr('ПРИПАРКОВАН','PARKED'):p.balanceZero?tr('НУЛЕВОЙ БАЛАНС','ZERO BALANCE'):tr('НЕ ПОДТВЕРЖДЁН','UNCONFIRMED'));
           head.append(name,badge);
-          const mintLine=dashNode('div','zs-park-mintline');const mintNode=dashNode('code','zs-wallet-token-mint',mint.slice(0,9)+'…'+mint.slice(-7));mintNode.title=mint;
-          const copyMint=dashNode('button','zs-wallet-token-copy',tr('Копировать','Copy'));copyMint.type='button';
-          copyMint.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(mint);copyMint.textContent=tr('Скопировано','Copied');}catch(_){copyMint.textContent=walletText('failed');}});
-          const tokenLink=dashNode('a','zs-park-link','Solscan ↗');tokenLink.href='https://solscan.io/token/'+encodeURIComponent(mint);tokenLink.target='_blank';tokenLink.rel='noopener noreferrer';
-          if(name.textContent!==shortMint)mintLine.append(mintNode);mintLine.append(copyMint,tokenLink);
           const values=dashNode('div','zs-park-values');
-          const balanceFields=[[p.sharedMint?tr('Общий баланс mint','Shared mint balance'):tr('Остаток токенов','Token balance'),item?item.amount:p.balanceZero?'0':'—']];
-          if(item)balanceFields.push([tr('Рыночная оценка','Market estimate'),assetValue(mint,item.amount)]);
-          if(p.lastKnownBalance)balanceFields.push([tr('Последний остаток (устарел)','Last balance (stale)'),String(p.lastKnownBalance.amount)]);
-          if(!item||p.balanceMismatch||p.sharedMint)balanceFields.push([tr('Учётный остаток','Tracked'),String(p.quantity)]);balanceFields.forEach(([label,value])=>{const v=dashNode('div','');v.append(dashNode('small','',label),dashNode('strong','',value));values.append(v);});
+          const balanceFields=[[p.sharedMint?tr('Общий баланс mint','Shared mint balance'):tr('Остаток токенов','Token balance'),item?item.amount:p.balanceZero?'0':'—'],[tr('Рыночная оценка','Market estimate'),item?assetValue(mint,item.amount):'—']];
+          const detailRows=dashNode('div','zs-park-note');
+          if(p.lastKnownBalance)detailRows.append(dashNode('small','',tr('Последний остаток: ','Last balance: ')+String(p.lastKnownBalance.amount)));
+          if(!item||p.balanceMismatch||p.sharedMint)detailRows.append(dashNode('small','',tr('Учётный остаток: ','Tracked: ')+String(p.quantity)));balanceFields.forEach(([label,value])=>{const v=dashNode('div','');v.append(dashNode('small','',label),dashNode('strong','',value));values.append(v);});
           const note=dashNode('div','zs-park-note');
           if(lock){note.append(dashNode('span','',actionNames[lock.kind]+' · '+lock.status+' · '+tr('Дождись сверки; повтор запрещён.','Await reconciliation; do not retry.')));addLinks(note,lock.signature?[lock.signature]:[]);if(lock.reason)note.append(dashNode('small','',String(lock.reason)));}
           else if(!item)note.textContent=p.balanceZero?tr('Подтверждён нулевой баланс. Учётную позицию необходимо сверить; операции заблокированы.','Confirmed zero balance. Ledger reconciliation required; actions blocked.'):tr('Баланс не подтверждён. Операции заблокированы.','Balance unconfirmed. Actions blocked.');
@@ -1201,6 +1236,7 @@
           else if(p.parked_reason)note.textContent=/automatic exit unavailable|automatic_exit_unavailable/i.test(String(p.parked_reason))?tr('Автовыход не выполнен; остаток сохранён.','Automatic exit unavailable; balance preserved.'):String(p.parked_reason).replaceAll('_',' ');
           if(!lock&&p.latest_sell_status==='failed'&&!local){note.append(dashNode('small','zs-park-muted',tr('Последняя продажа: ошибка · ','Last sale: failed · ')+String(p.latest_sell_error_code||'—')));addLinks(note,p.latest_sell_signature?[p.latest_sell_signature]:[]);}
           const actions=dashNode('div','zs-wallet-token-actions');
+          const detailActions=dashNode('div','zs-wallet-token-actions');
           const blocked=parkedBusy||!parkedPreviewReady||!item||p.balanceUnsafe||!!lock||local?.status==='pending';
           const transferPaused=liveTrading.liveArmed===true||(liveTrading.enabled===true&&liveTrading.mode==='live');
           const walletBurnPending=latestParkedPositions.some(q=>pendingFor(q)?.kind==='burn');
@@ -1210,23 +1246,28 @@
             if(action==='transfer'&&(!withdrawalEnabled||transferPaused))button.title=!withdrawalEnabled?tr('Адрес вывода не настроен','Destination not configured'):tr('Передача требует паузы Live','Transfer requires Live pause');
             if(action==='burn'&&p.burnProvenanceConflict)button.title=tr('На этом mint есть выручка от продажи. Сжигание запрещено.','This mint has sale proceeds. Burn blocked.');
             else if(action==='burn'&&!burnAvailable)button.title=burnUnavailableReason||tr('Сверка BURN недоступна','BURN reconciliation unavailable');
-            if(action==='burn'){const check=dashNode('button','zs-wallet-refresh',tr('Проверить продажу и Burn','Check sale & burn'));check.type='button';check.disabled=blocked||!burnAvailable||p.burnProvenanceConflict;check.addEventListener('click',()=>checkBurn(p));actions.append(check);}
-            button.addEventListener('click',()=>runParkedAction(p,action));actions.append(button);
+            if(action==='burn'){
+              const check=dashNode('button','zs-wallet-refresh',tr('Проверить сжигание','Check Burn'));check.type='button';check.disabled=blocked||!burnAvailable||p.burnProvenanceConflict;check.addEventListener('click',()=>checkBurn(p));
+              if(!burnReady(p.position_id,tokenRaw(item))){actions.append(check);return;}
+            }
+            button.addEventListener('click',()=>runParkedAction(p,action));(action==='transfer'?detailActions:actions).append(button);
           });
           if(item&&walletBurnPending)note.append(dashNode('small','zs-park-muted',tr('Передача заблокирована до сверки BURN кошелька.','Transfer is blocked until wallet BURN reconciles.')));
           if(item&&transferPaused)note.append(dashNode('small','zs-park-muted',tr('Передача: сначала приостанови Live.','Transfer: pause Live first.')));
           if(local){const info=dashNode('div','zs-park-inline-result is-'+local.status);info.append(dashNode('strong','',actionNames[local.action]+' · '+(receiptLabels[local.status]||local.status)),dashNode('small','',local.message||''));if(local.detail){const detail=dashNode('details','zs-park-technical');detail.append(dashNode('summary','',tr('Технические детали','Technical details')),dashNode('code','',local.detail));info.append(detail);}addLinks(info,local.signatures);note.append(info);}
           if(local?.status==='pending'&&!lock)note.append(dashNode('small','zs-park-muted',tr('Ответ операции неизвестен. Сверь сеть и историю перед новой попыткой.','Operation outcome unknown. Check chain and history before another attempt.')));
-          row.append(head,mintLine,values,note,actions);tokenList.append(row);
+          if(lock||local||!item||p.balanceUnsafe){row.append(head,values,note,actions,walletCardDetails(mint,detailRows,detailActions));}
+          else{detailRows.append(note);row.append(head,values,actions,walletCardDetails(mint,detailRows,detailActions));}
+          tokenList.append(row);
         });
         renderReceipts();
       };
       if(!document.getElementById('zs-wallet-token-styles')){
         const style=dashNode('style','');style.id='zs-wallet-token-styles';
-        style.textContent=`.zs-wallet-token-section{margin:12px 0 16px;padding:14px;border:1px solid #718c6d55;background:#08120ebb}.zs-wallet-token-heading,.zs-park-card-head,.zs-park-receipt-top{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#d8e9d0;font-weight:800}.zs-wallet-token-heading{font-size:14px;letter-spacing:.04em}.zs-park-summary{color:#b1c3b1;font-size:12px;margin:7px 0 10px}.zs-park-toolbar,.zs-wallet-token-actions,.zs-park-links,.zs-park-modal-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:7px}.zs-park-toolbar{margin:0 0 12px}.zs-wallet-token-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:8px}.zs-park-card{display:grid;gap:7px;padding:10px;min-width:0;border:1px solid #748b6b42;background:#15231d;border-radius:7px}.zs-park-card-head strong{overflow-wrap:anywhere}.zs-park-mintline{display:flex;align-items:center;justify-content:space-between;gap:8px}.zs-wallet-token-mint{color:#c3d6b9;font-size:12px}.zs-park-values{display:grid;grid-template-columns:1fr 1fr;gap:8px}.zs-park-values>div{min-width:0;padding:7px 8px;background:#0a1510;border-radius:4px;border:1px solid #748b6b22}.zs-park-values small,.zs-park-note,.zs-park-muted,.zs-wallet-token-empty{display:block;color:#aebfaf;font-size:11px;overflow-wrap:anywhere}.zs-park-values strong{display:block;font-size:16px;color:#e5f6dc;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.zs-park-note{display:grid;gap:3px;min-height:0}.zs-park-badge{padding:3px 7px;border-radius:4px;color:#d6e1cd;background:#2d4530;font-size:10px;white-space:nowrap}.zs-park-badge.is-pending,.zs-park-receipt.is-pending .zs-park-badge,.zs-park-receipt.is-partial .zs-park-badge{background:#624b20;color:#ffe3a0}.zs-park-badge.is-blocked,.zs-park-receipt.is-blocked .zs-park-badge{background:#633432;color:#ffd2d0}.zs-wallet-token-actions{justify-content:flex-start}.zs-wallet-token-actions button{flex:1 1 auto;min-width:80px}.zs-wallet-token-copy,.zs-wallet-token-sell,.zs-wallet-token-withdraw,.zs-wallet-token-burn,.zs-wallet-sell-all-parked,.zs-wallet-withdraw-sol,.zs-wallet-withdrawal-check{padding:8px 10px;font-size:11px;font-weight:800;border:1px solid #76977c;min-height:34px;color:#e8f5e8;background:#244633;border-radius:4px}.zs-wallet-token-copy{min-height:25px;padding:4px 8px}.zs-wallet-token-sell{background:#634b21;border-color:#c4a05f;color:#fff2cc}.zs-wallet-token-burn{background:#502d31;border-color:#a56d6d;color:#fce0df}.zs-wallet-token-actions button:disabled,.zs-wallet-sell-all-parked:disabled,.zs-wallet-withdraw-sol:disabled,.zs-wallet-withdrawal-check:disabled{opacity:.42;cursor:not-allowed}.zs-park-history{margin-top:12px;color:#c8d9bf;font-size:12px}.zs-park-history summary{cursor:pointer;padding:7px 0}.zs-park-history[hidden]{display:none}.zs-park-inline-result{border-left:2px solid #809d75;padding:5px 7px;background:#0c1811;display:grid;gap:3px}.zs-park-inline-result.is-blocked{border-color:#b57a70}.zs-park-inline-result.is-pending{border-color:#c7a459}.zs-park-inline-result small{overflow-wrap:anywhere}.zs-park-confirm{display:block;width:100%;box-sizing:border-box;color:#e7f0e1;background:#0a1510;border:1px solid #ae7777;padding:10px;margin:6px 0 12px}.zs-park-risk{flex-basis:100%!important}.zs-park-receipts{margin:0 0 12px;display:grid;gap:6px}.zs-park-receipts[hidden]{display:none}.zs-park-receipts h4{margin:0;font-size:11px;color:#b9cbb7}.zs-park-receipt{border-left:3px solid #8cae7f;background:#14241b;padding:8px 10px;display:grid;gap:5px;overflow-wrap:anywhere}.zs-park-receipt.is-blocked{border-color:#b57a70}.zs-park-receipt.is-pending,.zs-park-receipt.is-partial{border-color:#c7a459}.zs-park-receipt small,.zs-park-receipt details{font-size:11px;color:#c1d0bd}.zs-park-link{font-size:11px;color:#c8e1b5;text-decoration:underline}.zs-park-modal-mask{position:fixed;inset:0;z-index:1000000;display:grid;place-items:center;padding:14px;background:#000c}.zs-park-modal{box-sizing:border-box;width:min(560px,100%);max-height:85vh;overflow:auto;padding:20px;border:1px solid #78946e;background:#13201a;color:#e9f4e5;border-radius:12px;box-shadow:0 18px 60px #000a;font:14px/1.5 system-ui,sans-serif}.zs-park-modal h3{margin:0 0 12px;font-size:20px;color:#e7f0e1}.zs-park-review{display:grid;grid-template-columns:minmax(100px,36%) minmax(0,1fr);margin:0;gap:0}.zs-park-review dt,.zs-park-review dd{padding:8px 5px;margin:0;border-bottom:1px solid #ffffff18;overflow-wrap:anywhere}.zs-park-review dt{color:#a9beaa}.zs-park-warning{color:#e5c99e}.zs-park-modal-buttons{justify-content:flex-end}.zs-park-modal-buttons button{padding:10px 13px}.zs-park-modal-buttons .zs-wallet-refresh{background:#26382c;color:#dcebd8;border:1px solid #6c8b68;border-radius:4px}.zs-park-modal-buttons .zs-wallet-token-burn{min-height:40px}@media(max-width:640px){.zs-wallet-token-list{grid-template-columns:1fr}.zs-park-modal{padding:14px}}.zs-park-last-operation{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:9px 12px;margin:0 0 10px;background:#14271d;border:1px solid #50745a;border-radius:6px;color:#d5e8d1;font-size:12px}.zs-park-last-operation[hidden]{display:none!important}.zs-park-last-operation.is-blocked{border-color:#9b605b;background:#2c1d1d}.zs-park-last-operation.is-pending,.zs-park-last-operation.is-sending{border-color:#ac9858;background:#29281b}.zs-park-last-operation.is-confirmed{border-color:#8abc79;background:#173322}.zs-park-last-operation span{flex:1;min-width:160px}.zs-park-technical{font-size:11px;color:#b3c4b1}.zs-park-technical summary{cursor:pointer}.zs-park-technical code{overflow-wrap:anywhere;white-space:normal}.zs-park-values>div:only-child{grid-column:1/-1}.zs-park-mintline{justify-content:flex-end}.zs-park-mintline .zs-wallet-token-mint{margin-right:auto}.zs-park-burn-modal{width:min(510px,100%);padding:23px 24px;border:1px solid #546f57;background:#14211a;display:flex;flex-direction:column;gap:12px}.zs-park-burn-modal h3{font-size:22px;letter-spacing:-.02em;margin:0;line-height:1.2}.zs-park-burn-identity{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#a5bca9}.zs-park-burn-identity a{font:12px ui-monospace,monospace;color:#badaad;text-decoration:underline}.zs-park-preview-ok{font-weight:650;font-size:12px;color:#abe6ab;background:#203b28;border:1px solid #4e8050;border-radius:6px;padding:8px 10px}.zs-park-burn-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.zs-park-burn-net{border-color:#82c99b!important;background:#193526!important}.zs-park-burn-net strong{color:#b6f0bd!important}.zs-park-burn-metric{min-width:0;display:flex;flex-direction:column;gap:4px;padding:12px;background:#0b1710;border:1px solid #3f5645;border-radius:8px;color:#eaf6e4}.zs-park-burn-metric small{font-size:11px;color:#adc4ac}.zs-park-burn-metric strong{font-variant-numeric:tabular-nums;font-size:15px;line-height:1.15;font-weight:750;overflow-wrap:anywhere}.zs-park-burn-amount strong{font-size:clamp(19px,4vw,28px);letter-spacing:-.04em}.zs-park-burn-warning{background:#372b1d;border:1px solid #846c42;padding:11px 12px;border-radius:7px;color:#f1d5a0}.zs-park-burn-warning strong{display:block;font-size:13px}.zs-park-burn-warning p{margin:4px 0 0;font-size:12px;line-height:1.45;color:#ead4b4}.zs-park-balance-extra{margin:0;color:#adbfaf;font-size:12px}.zs-park-ack{display:flex;align-items:center;gap:10px;padding:12px 10px;border:1px solid #648067;border-radius:7px;background:#1b3022;cursor:pointer;color:#ebf2e8;font:13px/1.4 system-ui,sans-serif}.zs-park-ack:focus-within{outline:2px solid #bed4aa;outline-offset:2px}.zs-park-ack-check{appearance:auto!important;-webkit-appearance:checkbox!important;accent-color:#a9c98a;width:20px!important;height:20px!important;min-width:20px!important;min-height:20px!important;flex:0 0 20px;margin:0!important;cursor:pointer}.zs-park-burn-modal .zs-park-modal-buttons{display:grid;grid-template-columns:1fr 1.8fr;gap:8px;margin-top:0}.zs-park-burn-modal .zs-park-modal-buttons button{min-height:44px;font:650 13px/1.25 system-ui,sans-serif;white-space:normal;overflow-wrap:anywhere}.zs-park-burn-commit{background:#a54c45;color:white;border:1px solid #d78378;border-radius:6px;cursor:pointer}.zs-park-burn-commit:hover:not(:disabled){background:#b8584d}.zs-park-burn-commit:disabled{background:#2d3230!important;color:#9ca49b!important;border-color:#515a52!important;opacity:1!important;cursor:not-allowed}.zs-park-burn-commit:focus-visible{outline:2px solid #f0bfa8;outline-offset:2px}@media(max-width:640px){.zs-park-burn-modal{padding:17px;gap:10px}.zs-park-burn-metric{padding:10px}.zs-park-burn-modal .zs-park-modal-buttons{grid-template-columns:1fr 1.6fr}}`;
+        style.textContent=`.zs-wallet-inventory-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}.zs-wallet-inventory-tab{min-height:46px;padding:10px 12px;border:1px solid #718c6d66;background:#101d15;color:#bdd1b8;text-align:left;font:700 12px/1.4 system-ui,sans-serif;cursor:pointer;border-radius:6px}.zs-wallet-inventory-tab[aria-pressed=true]{border-color:#93b58e;background:#233c2b;color:#ecf9e7;box-shadow:inset 0 -3px #8cc58e}.zs-wallet-inventory-tab:nth-child(2)[aria-pressed=true]{border-color:#bb9861;background:#372d1d;color:#ffe3b5;box-shadow:inset 0 -3px #c4a05f}.zs-wallet-inventory-panel[hidden],.zs-wallet-token-empty[hidden],.zs-park-summary[hidden]{display:none!important}.zs-wallet-grid-part{display:contents}.zs-wallet-inventory-panel .zs-wallet-token-list{grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));align-items:start;gap:8px}.zs-wallet-inventory-panel .zs-park-card{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto auto;gap:8px;padding:12px;box-shadow:none}.zs-wallet-inventory-panel .zs-park-card-head{align-items:center;min-height:24px}.zs-wallet-inventory-panel .zs-park-card-head strong{font-size:15px;line-height:1.2}.zs-wallet-inventory-panel .zs-park-values{gap:6px}.zs-wallet-inventory-panel .zs-park-values>div{background:transparent;border:0;padding:3px 0;min-width:0}.zs-wallet-inventory-panel .zs-park-values>div+div{text-align:right}.zs-wallet-inventory-panel .zs-park-values strong{font-size:13px;line-height:1.3;overflow-wrap:anywhere}.zs-wallet-inventory-panel .zs-wallet-token-actions{display:flex;gap:6px;margin:0;min-width:0}.zs-wallet-inventory-panel .zs-wallet-token-actions:empty{display:none}.zs-wallet-inventory-panel .zs-wallet-token-actions button{min-width:0;min-height:32px;flex:1 1 0;font-size:11px;padding:6px 8px}.zs-wallet-inventory-panel .zs-wallet-token-sell{background:#244633;border-color:#799d77;color:#e4f7e0}.zs-wallet-inventory-panel .zs-park-badge{max-width:55%;overflow:hidden;text-overflow:ellipsis}.zs-wallet-inventory-panel.is-cleanup .zs-park-card{border-color:#927c4c55}.zs-wallet-card-details{border-top:1px solid #718c6d30;padding-top:5px;color:#aebfaf;font-size:11px}.zs-wallet-card-details summary{color:#aac3a2;cursor:pointer;padding:4px 0}.zs-wallet-card-details .zs-park-mintline{margin:5px 0}.zs-wallet-card-details .zs-park-note{margin:5px 0}.zs-wallet-inventory-panel .zs-park-note:empty{display:none}.zs-wallet-inventory-panel .zs-park-muted{line-height:1.35}.zs-wallet-token-section{margin:12px 0 16px;padding:14px;border:1px solid #718c6d55;background:#08120ebb}.zs-wallet-token-heading,.zs-park-card-head,.zs-park-receipt-top{display:flex;justify-content:space-between;align-items:center;gap:8px;color:#d8e9d0;font-weight:800}.zs-wallet-token-heading{font-size:14px;letter-spacing:.04em}.zs-park-summary{color:#b1c3b1;font-size:12px;margin:7px 0 10px}.zs-park-toolbar,.zs-wallet-token-actions,.zs-park-links,.zs-park-modal-buttons{display:flex;flex-wrap:wrap;align-items:center;gap:7px}.zs-park-toolbar{margin:0 0 12px}.zs-wallet-token-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:8px}.zs-park-card{display:grid;gap:7px;padding:10px;min-width:0;border:1px solid #748b6b42;background:#15231d;border-radius:7px}.zs-park-card-head strong{overflow-wrap:anywhere}.zs-park-mintline{display:flex;align-items:center;justify-content:space-between;gap:8px}.zs-wallet-token-mint{color:#c3d6b9;font-size:12px}.zs-park-values{display:grid;grid-template-columns:1fr 1fr;gap:8px}.zs-park-values>div{min-width:0;padding:7px 8px;background:#0a1510;border-radius:4px;border:1px solid #748b6b22}.zs-park-values small,.zs-park-note,.zs-park-muted,.zs-wallet-token-empty{display:block;color:#aebfaf;font-size:11px;overflow-wrap:anywhere}.zs-park-values strong{display:block;font-size:16px;color:#e5f6dc;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.zs-park-note{display:grid;gap:3px;min-height:0}.zs-park-badge{padding:3px 7px;border-radius:4px;color:#d6e1cd;background:#2d4530;font-size:10px;white-space:nowrap}.zs-park-badge.is-pending,.zs-park-receipt.is-pending .zs-park-badge,.zs-park-receipt.is-partial .zs-park-badge{background:#624b20;color:#ffe3a0}.zs-park-badge.is-blocked,.zs-park-receipt.is-blocked .zs-park-badge{background:#633432;color:#ffd2d0}.zs-wallet-token-actions{justify-content:flex-start}.zs-wallet-token-actions button{flex:1 1 auto;min-width:80px}.zs-wallet-token-copy,.zs-wallet-token-sell,.zs-wallet-token-withdraw,.zs-wallet-token-burn,.zs-wallet-sell-all-parked,.zs-wallet-withdraw-sol,.zs-wallet-withdrawal-check{padding:8px 10px;font-size:11px;font-weight:800;border:1px solid #76977c;min-height:34px;color:#e8f5e8;background:#244633;border-radius:4px}.zs-wallet-token-copy{min-height:25px;padding:4px 8px}.zs-wallet-token-sell{background:#634b21;border-color:#c4a05f;color:#fff2cc}.zs-wallet-token-burn{background:#502d31;border-color:#a56d6d;color:#fce0df}.zs-wallet-token-actions button:disabled,.zs-wallet-sell-all-parked:disabled,.zs-wallet-withdraw-sol:disabled,.zs-wallet-withdrawal-check:disabled{opacity:.42;cursor:not-allowed}.zs-park-history{margin-top:12px;color:#c8d9bf;font-size:12px}.zs-park-history summary{cursor:pointer;padding:7px 0}.zs-park-history[hidden]{display:none}.zs-park-inline-result{border-left:2px solid #809d75;padding:5px 7px;background:#0c1811;display:grid;gap:3px}.zs-park-inline-result.is-blocked{border-color:#b57a70}.zs-park-inline-result.is-pending{border-color:#c7a459}.zs-park-inline-result small{overflow-wrap:anywhere}.zs-park-confirm{display:block;width:100%;box-sizing:border-box;color:#e7f0e1;background:#0a1510;border:1px solid #ae7777;padding:10px;margin:6px 0 12px}.zs-park-risk{flex-basis:100%!important}.zs-park-receipts{margin:0 0 12px;display:grid;gap:6px}.zs-park-receipts[hidden]{display:none}.zs-park-receipts h4{margin:0;font-size:11px;color:#b9cbb7}.zs-park-receipt{border-left:3px solid #8cae7f;background:#14241b;padding:8px 10px;display:grid;gap:5px;overflow-wrap:anywhere}.zs-park-receipt.is-blocked{border-color:#b57a70}.zs-park-receipt.is-pending,.zs-park-receipt.is-partial{border-color:#c7a459}.zs-park-receipt small,.zs-park-receipt details{font-size:11px;color:#c1d0bd}.zs-park-link{font-size:11px;color:#c8e1b5;text-decoration:underline}.zs-park-modal-mask{position:fixed;inset:0;z-index:1000000;display:grid;place-items:center;padding:14px;background:#000c}.zs-park-modal{box-sizing:border-box;width:min(560px,100%);max-height:85vh;overflow:auto;padding:20px;border:1px solid #78946e;background:#13201a;color:#e9f4e5;border-radius:12px;box-shadow:0 18px 60px #000a;font:14px/1.5 system-ui,sans-serif}.zs-park-modal h3{margin:0 0 12px;font-size:20px;color:#e7f0e1}.zs-park-review{display:grid;grid-template-columns:minmax(100px,36%) minmax(0,1fr);margin:0;gap:0}.zs-park-review dt,.zs-park-review dd{padding:8px 5px;margin:0;border-bottom:1px solid #ffffff18;overflow-wrap:anywhere}.zs-park-review dt{color:#a9beaa}.zs-park-warning{color:#e5c99e}.zs-park-modal-buttons{justify-content:flex-end}.zs-park-modal-buttons button{padding:10px 13px}.zs-park-modal-buttons .zs-wallet-refresh{background:#26382c;color:#dcebd8;border:1px solid #6c8b68;border-radius:4px}.zs-park-modal-buttons .zs-wallet-token-burn{min-height:40px}@media(max-width:640px){.zs-wallet-token-list{grid-template-columns:1fr}.zs-park-modal{padding:14px}}.zs-park-last-operation{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;padding:9px 12px;margin:0 0 10px;background:#14271d;border:1px solid #50745a;border-radius:6px;color:#d5e8d1;font-size:12px}.zs-park-last-operation[hidden]{display:none!important}.zs-park-last-operation.is-blocked{border-color:#9b605b;background:#2c1d1d}.zs-park-last-operation.is-pending,.zs-park-last-operation.is-sending{border-color:#ac9858;background:#29281b}.zs-park-last-operation.is-confirmed{border-color:#8abc79;background:#173322}.zs-park-last-operation span{flex:1;min-width:160px}.zs-park-technical{font-size:11px;color:#b3c4b1}.zs-park-technical summary{cursor:pointer}.zs-park-technical code{overflow-wrap:anywhere;white-space:normal}.zs-park-values>div:only-child{grid-column:1/-1}.zs-park-mintline{justify-content:flex-end}.zs-park-mintline .zs-wallet-token-mint{margin-right:auto}.zs-park-burn-modal{width:min(510px,100%);padding:23px 24px;border:1px solid #546f57;background:#14211a;display:flex;flex-direction:column;gap:12px}.zs-park-burn-modal h3{font-size:22px;letter-spacing:-.02em;margin:0;line-height:1.2}.zs-park-burn-identity{display:flex;align-items:center;justify-content:space-between;gap:8px;color:#a5bca9}.zs-park-burn-identity a{font:12px ui-monospace,monospace;color:#badaad;text-decoration:underline}.zs-park-preview-ok{font-weight:650;font-size:12px;color:#abe6ab;background:#203b28;border:1px solid #4e8050;border-radius:6px;padding:8px 10px}.zs-park-burn-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.zs-park-burn-net{border-color:#82c99b!important;background:#193526!important}.zs-park-burn-net strong{color:#b6f0bd!important}.zs-park-burn-metric{min-width:0;display:flex;flex-direction:column;gap:4px;padding:12px;background:#0b1710;border:1px solid #3f5645;border-radius:8px;color:#eaf6e4}.zs-park-burn-metric small{font-size:11px;color:#adc4ac}.zs-park-burn-metric strong{font-variant-numeric:tabular-nums;font-size:15px;line-height:1.15;font-weight:750;overflow-wrap:anywhere}.zs-park-burn-amount strong{font-size:clamp(19px,4vw,28px);letter-spacing:-.04em}.zs-park-burn-warning{background:#372b1d;border:1px solid #846c42;padding:11px 12px;border-radius:7px;color:#f1d5a0}.zs-park-burn-warning strong{display:block;font-size:13px}.zs-park-burn-warning p{margin:4px 0 0;font-size:12px;line-height:1.45;color:#ead4b4}.zs-park-balance-extra{margin:0;color:#adbfaf;font-size:12px}.zs-park-ack{display:flex;align-items:center;gap:10px;padding:12px 10px;border:1px solid #648067;border-radius:7px;background:#1b3022;cursor:pointer;color:#ebf2e8;font:13px/1.4 system-ui,sans-serif}.zs-park-ack:focus-within{outline:2px solid #bed4aa;outline-offset:2px}.zs-park-ack-check{appearance:auto!important;-webkit-appearance:checkbox!important;accent-color:#a9c98a;width:20px!important;height:20px!important;min-width:20px!important;min-height:20px!important;flex:0 0 20px;margin:0!important;cursor:pointer}.zs-park-burn-modal .zs-park-modal-buttons{display:grid;grid-template-columns:1fr 1.8fr;gap:8px;margin-top:0}.zs-park-burn-modal .zs-park-modal-buttons button{min-height:44px;font:650 13px/1.25 system-ui,sans-serif;white-space:normal;overflow-wrap:anywhere}.zs-park-burn-commit{background:#a54c45;color:white;border:1px solid #d78378;border-radius:6px;cursor:pointer}.zs-park-burn-commit:hover:not(:disabled){background:#b8584d}.zs-park-burn-commit:disabled{background:#2d3230!important;color:#9ca49b!important;border-color:#515a52!important;opacity:1!important;cursor:not-allowed}.zs-park-burn-commit:focus-visible{outline:2px solid #f0bfa8;outline-offset:2px}@media(max-width:640px){.zs-park-burn-modal{padding:17px;gap:10px}.zs-park-burn-metric{padding:10px}.zs-park-burn-modal .zs-park-modal-buttons{grid-template-columns:1fr 1.6fr}}`;
         document.head.append(style);
       }
-      tokenSection.append(tokenHeading,summary,toolbar,lastOperation,tokenList,quoteSection,operationsFold);
+      tokenSection.append(tokenHeading,summary,toolbar,lastOperation,inventoryTabs,quoteSection,cleanupSection,operationsFold);
       panel.append(tokenSection);
       renderTokenBalances(null);
       const depositNote=dashNode('small','zs-wallet-note',walletText('deposit'));
