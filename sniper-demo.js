@@ -607,7 +607,7 @@
           secretExportButton.textContent=walletSecretText('export');
         }finally{
           walletExportBusy=false;
-          if(!walletExportGrant)secretExportButton.disabled=false;
+          secretExportButton.disabled=false;
         }
       });
       panel.append(line,copy,secretExportButton,secretTelegramLink,secretExportStatus);
