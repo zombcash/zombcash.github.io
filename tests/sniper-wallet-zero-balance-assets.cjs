@@ -7,7 +7,8 @@ const model=source.slice(start,source.indexOf('const readableError=',start));
 assert.match(model,/if\(raw===0n&&amountRaw===0n\)continue/,'only zero raw and decimal amounts are hidden');
 assert.match(model,/filter\(a=>!tracked\.has\(a\.mint\)\)/,'do not duplicate open or parked ledger positions');
 assert.match(model,/valid:raw!==null&&raw>0n&&raw===amountRaw/,'malformed balances remain visible but cannot be spent');
-assert.match(source,/quoteSection\.hidden=!entries\.length/,'hide genuinely empty section');
+assert.match(source,/assetEmpty\.hidden=inventoryAssets!==0/,'empty assets retain clear tab and placeholder');
+assert.match(source,/cleanupEmpty\.hidden=inventoryParked\+inventoryOtherCleanup!==0/);
 assert.match(source,/if\(!available&&entry\.valid&&asset\)/,'stale assets retain last known value');
 assert.match(source,/convert\.disabled=quoteBusy\|\|parkedBusy\|\|!valid\|\|!convertible/,'unconfirmed balances cannot be converted');
 assert.match(source,/op\?\.status==='pending'&&!entries\.some/,'pending conversions remain visible even if balance disappears');
@@ -15,6 +16,8 @@ assert.match(source,/const visibleParkedPositions=latestParkedPositions\.filter\
 assert.match(source,/const blocked=parkedBusy\|\|!parkedPreviewReady\|\|!item\|\|p\.balanceUnsafe\|\|!!lock\|\|local\?\.status==='pending'/);
 assert.match(source,/const retainedParked=Array\.isArray\(cachedParkedArgs\?\.\[1\]\)\?cachedParkedArgs\[1\]:\[\]/);
 assert.match(source,/const retainedTokens=Array\.isArray\(cachedParkedArgs\?\.\[0\]\)\?cachedParkedArgs\[0\]:null/);
-assert.match(source,/Припаркованных позиций нет\./);
+assert.match(source,/Нет остатков для очистки\./);
 require('../test_wallet_assets.cjs');
 console.log('sniper wallet zero-balance asset smoke: ok');
+
+require('./sniper-wallet-two-groups.cjs');
