@@ -1,7 +1,7 @@
 const assert=require('node:assert/strict');
 const fs=require('node:fs');
 const source=fs.readFileSync(require('node:path').join(__dirname,'..','sniper-demo.js'),'utf8');
-const api=source.slice(source.indexOf('const WALLET_SECRET_COPY'),source.indexOf('const walletText ='));
+const api=source.slice(source.indexOf('const WALLET_SECRET_COPY'),source.indexOf('const walletSecretText ='));
 const exportFlow=source.slice(source.indexOf('const secretExportStatus='),source.indexOf("const balanceRow=dashNode('div','zs-wallet-balance')"));
 assert.match(api,/ru:\{note:/);
 assert.match(api,/en:\{note:/);
