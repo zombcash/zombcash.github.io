@@ -6,6 +6,7 @@ on:
     paths:
       - '.github/workflows/sniper-wallet-qa.yml'
       - 'sniper-demo.js'
+      - 'tests/sniper-wallet-secret-export.cjs'
       - 'tests/sniper-help-i18n.cjs'
       - 'tests/sniper-compact-layout.cjs'
       - 'tests/parked-sell-client-reconciliation.cjs'
@@ -53,6 +54,8 @@ jobs:
       - name: Validate Sniper scripts
         run: |
           node --check sniper-demo.js
+          node --check tests/sniper-wallet-secret-export.cjs
+          node tests/sniper-wallet-secret-export.cjs
           node --check tests/sniper-help-i18n.cjs
           node --check tests/sniper-compact-layout.cjs
           node --check tests/parked-sell-client-reconciliation.cjs
