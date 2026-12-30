@@ -150,6 +150,21 @@
   const uiText = key => (SNIPER_UI_COPY[state.lang] || SNIPER_UI_COPY.en)[key] || SNIPER_UI_COPY.en[key] || key;
   const WALLET_COPY = {"en":{"title":"YOUR SOLANA WALLET","login":"Sign in with Telegram to create your dedicated wallet.","create":"CREATE / CHECK WALLET","checking":"CHECKING…","retry":"RETRY","provisioning":"Wallet is provisioning or temporarily unavailable.","copy":"COPY","copied":"COPIED","failed":"FAILED","balance":"SOL BALANCE","loading":"LOADING…","refresh":"REFRESH","confirmed":"Confirmed on Solana","error":"ERROR: ","network":"network unavailable","deposit":"To fund this wallet, send native SOL on Solana only. Do not send assets from other networks.","baselineUnset":"RECONCILIATION: BASELINE NOT SET","setBaseline":"SET BASELINE","pending":"HISTORY NOT YET RECONCILED","scanning":"HISTORY SCAN IN PROGRESS","complete":"HISTORY RECONCILED","discrepancy":"BALANCE DISCREPANCY DETECTED","rpc":"RPC TEMPORARILY UNAVAILABLE","baselineSaved":"BASELINE SAVED","reconcileError":"RECONCILIATION LOAD ERROR: ","readBaseline":"READING BALANCE AND SLOT…","activity":"RECENT ACTIVITY","refreshHistory":"REFRESH HISTORY","noActivity":"No transactions yet.","failedStatus":"FAILED","confirmedStatus":"CONFIRMED","detailsPending":"DETAILS PENDING","netChange":"(net change)","amountNA":"Amount unavailable","fee":"Network fee: ","feeNA":"Network fee unavailable","loadOlder":"LOAD OLDER","activityError":"ACTIVITY ERROR: ","privateKey":"Private key stays server-side. Paper mode never sends real trades.","walletError":"WALLET ERROR: ","nav":"WALLET"},"ru":{"title":"ВАШ SOLANA-КОШЕЛЁК","login":"Войдите через Telegram — для профиля будет создан отдельный кошелёк.","create":"СОЗДАТЬ / ПРОВЕРИТЬ КОШЕЛЁК","checking":"ПРОВЕРКА…","retry":"ПОВТОРИТЬ","provisioning":"Кошелёк создаётся или временно недоступен.","copy":"КОПИРОВАТЬ","copied":"СКОПИРОВАНО","failed":"ОШИБКА","balance":"БАЛАНС SOL","loading":"ЗАГРУЗКА…","refresh":"ОБНОВИТЬ","confirmed":"Подтверждено сетью Solana","error":"ОШИБКА: ","network":"сеть недоступна","deposit":"Для пополнения отправляйте только SOL в сети Solana на этот адрес. Не отправляйте токены других сетей.","baselineUnset":"СВЕРКА: ИСХОДНАЯ ТОЧКА НЕ ЗАДАНА","setBaseline":"ЗАДАТЬ ИСХОДНУЮ ТОЧКУ","pending":"ИСТОРИЯ ЕЩЁ НЕ СВЕРЕНА","scanning":"ПРОВЕРКА ИСТОРИИ","complete":"ИСТОРИЯ СВЕРЕНА","discrepancy":"ОБНАРУЖЕНО РАСХОЖДЕНИЕ","rpc":"RPC ВРЕМЕННО НЕДОСТУПЕН","baselineSaved":"ИСХОДНАЯ ТОЧКА СОХРАНЕНА","reconcileError":"ОШИБКА ЗАГРУЗКИ СВЕРКИ: ","readBaseline":"ПОЛУЧЕНИЕ БАЛАНСА И SLOT…","activity":"ПОСЛЕДНИЕ ОПЕРАЦИИ","refreshHistory":"ОБНОВИТЬ ИСТОРИЮ","noActivity":"Операций пока нет.","failedStatus":"ОШИБКА","confirmedStatus":"ПОДТВЕРЖДЕНО","detailsPending":"ДЕТАЛИ ЗАГРУЖАЮТСЯ","netChange":"(чистое изменение)","amountNA":"Сумма недоступна","fee":"Комиссия сети: ","feeNA":"Комиссия недоступна","loadOlder":"ЗАГРУЗИТЬ ЕЩЁ","activityError":"ОШИБКА ЗАГРУЗКИ ИСТОРИИ: ","privateKey":"Приватный ключ хранится на сервере. Демо-режим не отправляет реальные сделки.","walletError":"ОШИБКА КОШЕЛЬКА: ","nav":"КОШЕЛЁК"},"de":{"title":"DEINE SOLANA-WALLET","login":"Melde dich über Telegram an, um eine eigene Wallet für dein Profil zu erstellen.","create":"WALLET ERSTELLEN / PRÜFEN","checking":"WIRD GEPRÜFT…","retry":"ERNEUT VERSUCHEN","provisioning":"Die Wallet wird eingerichtet oder ist vorübergehend nicht verfügbar.","copy":"KOPIEREN","copied":"KOPIERT","failed":"FEHLGESCHLAGEN","balance":"SOL-GUTHABEN","loading":"WIRD GELADEN…","refresh":"AKTUALISIEREN","confirmed":"Im Solana-Netzwerk bestätigt","error":"FEHLER: ","network":"Netzwerk nicht verfügbar","deposit":"Sende zum Aufladen ausschließlich natives SOL im Solana-Netzwerk an diese Adresse. Keine Assets aus anderen Netzwerken senden.","baselineUnset":"ABGLEICH: AUSGANGSWERT NICHT FESTGELEGT","setBaseline":"AUSGANGSWERT FESTLEGEN","pending":"VERLAUF NOCH NICHT ABGEGLICHEN","scanning":"VERLAUF WIRD GEPRÜFT","complete":"VERLAUF ABGEGLICHEN","discrepancy":"GUTHABENABWEICHUNG ERKANNT","rpc":"RPC VORÜBERGEHEND NICHT VERFÜGBAR","baselineSaved":"AUSGANGSWERT GESPEICHERT","reconcileError":"FEHLER BEIM LADEN DES ABGLEICHS: ","readBaseline":"GUTHABEN UND SLOT WERDEN ABGERUFEN…","activity":"LETZTE AKTIVITÄTEN","refreshHistory":"VERLAUF AKTUALISIEREN","noActivity":"Noch keine Transaktionen.","failedStatus":"FEHLGESCHLAGEN","confirmedStatus":"BESTÄTIGT","netChange":"(Nettoänderung)","amountNA":"Betrag nicht verfügbar","fee":"Netzwerkgebühr: ","feeNA":"Netzwerkgebühr nicht verfügbar","loadOlder":"ÄLTERE LADEN","activityError":"AKTIVITÄTSFEHLER: ","privateKey":"Der private Schlüssel bleibt auf dem Server. Der Demomodus sendet keine echten Trades.","walletError":"WALLET-FEHLER: ","nav":"WALLET"},"fr":{"title":"VOTRE PORTEFEUILLE SOLANA","login":"Connectez-vous avec Telegram pour créer un portefeuille dédié à votre profil.","create":"CRÉER / VÉRIFIER LE PORTEFEUILLE","checking":"VÉRIFICATION…","retry":"RÉESSAYER","provisioning":"Le portefeuille est en cours de création ou temporairement indisponible.","copy":"COPIER","copied":"COPIÉ","failed":"ÉCHEC","balance":"SOLDE SOL","loading":"CHARGEMENT…","refresh":"ACTUALISER","confirmed":"Confirmé sur Solana","error":"ERREUR : ","network":"réseau indisponible","deposit":"Pour approvisionner ce portefeuille, envoyez uniquement du SOL natif sur Solana à cette adresse. N’envoyez pas d’actifs d’autres réseaux.","baselineUnset":"RAPPROCHEMENT : POINT DE RÉFÉRENCE NON DÉFINI","setBaseline":"DÉFINIR LE POINT DE RÉFÉRENCE","pending":"HISTORIQUE PAS ENCORE RAPPROCHÉ","scanning":"VÉRIFICATION DE L’HISTORIQUE","complete":"HISTORIQUE RAPPROCHÉ","discrepancy":"ÉCART DE SOLDE DÉTECTÉ","rpc":"RPC TEMPORAIREMENT INDISPONIBLE","baselineSaved":"POINT DE RÉFÉRENCE ENREGISTRÉ","reconcileError":"ERREUR DE CHARGEMENT DU RAPPROCHEMENT : ","readBaseline":"LECTURE DU SOLDE ET DU SLOT…","activity":"ACTIVITÉ RÉCENTE","refreshHistory":"ACTUALISER L’HISTORIQUE","noActivity":"Aucune transaction pour le moment.","failedStatus":"ÉCHEC","confirmedStatus":"CONFIRMÉ","netChange":"(variation nette)","amountNA":"Montant indisponible","fee":"Frais réseau : ","feeNA":"Frais réseau indisponibles","loadOlder":"CHARGER LES ANCIENNES","activityError":"ERREUR D’ACTIVITÉ : ","privateKey":"La clé privée reste sur le serveur. Le mode démo n’envoie aucune transaction réelle.","walletError":"ERREUR DU PORTEFEUILLE : ","nav":"PORTEFEUILLE"},"it":{"title":"IL TUO WALLET SOLANA","login":"Accedi con Telegram per creare un wallet dedicato al tuo profilo.","create":"CREA / VERIFICA WALLET","checking":"VERIFICA IN CORSO…","retry":"RIPROVA","provisioning":"Il wallet è in creazione o temporaneamente non disponibile.","copy":"COPIA","copied":"COPIATO","failed":"ERRORE","balance":"SALDO SOL","loading":"CARICAMENTO…","refresh":"AGGIORNA","confirmed":"Confermato sulla rete Solana","error":"ERRORE: ","network":"rete non disponibile","deposit":"Per ricaricare questo wallet, invia solo SOL nativo sulla rete Solana a questo indirizzo. Non inviare asset di altre reti.","baselineUnset":"RICONCILIAZIONE: RIFERIMENTO NON IMPOSTATO","setBaseline":"IMPOSTA RIFERIMENTO","pending":"CRONOLOGIA NON ANCORA RICONCILIATA","scanning":"CONTROLLO CRONOLOGIA IN CORSO","complete":"CRONOLOGIA RICONCILIATA","discrepancy":"RILEVATA DIFFERENZA NEL SALDO","rpc":"RPC TEMPORANEAMENTE NON DISPONIBILE","baselineSaved":"RIFERIMENTO SALVATO","reconcileError":"ERRORE DI CARICAMENTO RICONCILIAZIONE: ","readBaseline":"LETTURA SALDO E SLOT…","activity":"ATTIVITÀ RECENTE","refreshHistory":"AGGIORNA CRONOLOGIA","noActivity":"Nessuna transazione al momento.","failedStatus":"ERRORE","confirmedStatus":"CONFERMATO","netChange":"(variazione netta)","amountNA":"Importo non disponibile","fee":"Commissione di rete: ","feeNA":"Commissione di rete non disponibile","loadOlder":"CARICA PRECEDENTI","activityError":"ERRORE ATTIVITÀ: ","privateKey":"La chiave privata resta sul server. La modalità demo non invia operazioni reali.","walletError":"ERRORE WALLET: ","nav":"WALLET"},"ja":{"title":"SOLANAウォレット","login":"Telegramでログインすると、プロフィール専用のウォレットが作成されます。","create":"ウォレットを作成 / 確認","checking":"確認中…","retry":"再試行","provisioning":"ウォレットを作成中、または一時的に利用できません。","copy":"コピー","copied":"コピーしました","failed":"失敗","balance":"SOL残高","loading":"読み込み中…","refresh":"更新","confirmed":"Solanaネットワークで確認済み","error":"エラー: ","network":"ネットワークを利用できません","deposit":"このウォレットへの入金には、Solanaネットワーク上のネイティブSOLのみを送信してください。他のネットワークの資産は送信しないでください。","baselineUnset":"照合: 基準値未設定","setBaseline":"基準値を設定","pending":"履歴は未照合です","scanning":"履歴を確認中","complete":"履歴の照合完了","discrepancy":"残高の不一致を検出","rpc":"RPCは一時的に利用できません","baselineSaved":"基準値を保存しました","reconcileError":"照合データの読み込みエラー: ","readBaseline":"残高とスロットを取得中…","activity":"最近のアクティビティ","refreshHistory":"履歴を更新","noActivity":"取引履歴はありません。","failedStatus":"失敗","confirmedStatus":"確認済み","netChange":"(純増減)","amountNA":"金額を取得できません","fee":"ネットワーク手数料: ","feeNA":"ネットワーク手数料を取得できません","loadOlder":"過去の履歴を読み込む","activityError":"アクティビティエラー: ","privateKey":"秘密鍵はサーバー上に保管されます。デモモードでは実際の取引は送信されません。","walletError":"ウォレットエラー: ","nav":"ウォレット"},"zh-CN":{"title":"您的 SOLANA 钱包","login":"通过 Telegram 登录，为您的个人资料创建专属钱包。","create":"创建 / 检查钱包","checking":"正在检查…","retry":"重试","provisioning":"钱包正在创建或暂时不可用。","copy":"复制","copied":"已复制","failed":"失败","balance":"SOL 余额","loading":"正在加载…","refresh":"刷新","confirmed":"已在 Solana 网络确认","error":"错误：","network":"网络不可用","deposit":"为此钱包充值时，请仅向该地址发送 Solana 网络上的原生 SOL。请勿发送其他网络的资产。","baselineUnset":"对账：尚未设置基准值","setBaseline":"设置基准值","pending":"历史记录尚未完成对账","scanning":"正在扫描历史记录","complete":"历史记录已完成对账","discrepancy":"检测到余额差异","rpc":"RPC 暂时不可用","baselineSaved":"基准值已保存","reconcileError":"加载对账信息失败：","readBaseline":"正在读取余额和 Slot…","activity":"最近活动","refreshHistory":"刷新历史记录","noActivity":"暂无交易记录。","failedStatus":"失败","confirmedStatus":"已确认","netChange":"(净变化)","amountNA":"金额不可用","fee":"网络手续费：","feeNA":"网络手续费不可用","loadOlder":"加载更早记录","activityError":"活动记录错误：","privateKey":"私钥保存在服务器端。模拟模式不会发送真实交易。","walletError":"钱包错误：","nav":"钱包"},"tr":{"title":"SOLANA CÜZDANINIZ","login":"Profilinize özel bir cüzdan oluşturmak için Telegram ile giriş yapın.","create":"CÜZDAN OLUŞTUR / KONTROL ET","checking":"KONTROL EDİLİYOR…","retry":"YENİDEN DENE","provisioning":"Cüzdan oluşturuluyor veya geçici olarak kullanılamıyor.","copy":"KOPYALA","copied":"KOPYALANDI","failed":"BAŞARISIZ","balance":"SOL BAKİYESİ","loading":"YÜKLENİYOR…","refresh":"YENİLE","confirmed":"Solana ağında onaylandı","error":"HATA: ","network":"ağ kullanılamıyor","deposit":"Bu cüzdana para yatırmak için bu adrese yalnızca Solana ağındaki yerel SOL'u gönderin. Diğer ağlardan varlık göndermeyin.","baselineUnset":"MUTABAKAT: REFERANS DEĞERİ AYARLANMADI","setBaseline":"REFERANS DEĞERİNİ AYARLA","pending":"İŞLEM GEÇMİŞİ HENÜZ MUTABAKATLANMADI","scanning":"İŞLEM GEÇMİŞİ TARANIYOR","complete":"İŞLEM GEÇMİŞİ MUTABAKATLANDI","discrepancy":"BAKİYE UYUŞMAZLIĞI ALGILANDI","rpc":"RPC GEÇİCİ OLARAK KULLANILAMIYOR","baselineSaved":"REFERANS DEĞERİ KAYDEDİLDİ","reconcileError":"MUTABAKAT YÜKLEME HATASI: ","readBaseline":"BAKİYE VE SLOT OKUNUYOR…","activity":"SON İŞLEMLER","refreshHistory":"GEÇMİŞİ YENİLE","noActivity":"Henüz işlem yok.","failedStatus":"BAŞARISIZ","confirmedStatus":"ONAYLANDI","netChange":"(net değişim)","amountNA":"Tutar kullanılamıyor","fee":"Ağ ücreti: ","feeNA":"Ağ ücreti kullanılamıyor","loadOlder":"ESKİ KAYITLARI YÜKLE","activityError":"İŞLEM GEÇMİŞİ HATASI: ","privateKey":"Özel anahtar sunucuda saklanır. Demo modu gerçek işlem göndermez.","walletError":"CÜZDAN HATASI: ","nav":"CÜZDAN"},"hi":{"title":"आपका SOLANA वॉलेट","login":"अपने प्रोफ़ाइल के लिए अलग वॉलेट बनाने हेतु Telegram से लॉग इन करें।","create":"वॉलेट बनाएँ / जाँचें","checking":"जाँच जारी…","retry":"फिर कोशिश करें","provisioning":"वॉलेट बनाया जा रहा है या अस्थायी रूप से उपलब्ध नहीं है।","copy":"कॉपी करें","copied":"कॉपी हो गया","failed":"विफल","balance":"SOL बैलेंस","loading":"लोड हो रहा है…","refresh":"रीफ़्रेश","confirmed":"Solana नेटवर्क पर पुष्टि हुई","error":"त्रुटि: ","network":"नेटवर्क उपलब्ध नहीं है","deposit":"इस वॉलेट में राशि भेजने के लिए केवल Solana नेटवर्क पर native SOL भेजें। अन्य नेटवर्क की संपत्ति न भेजें।","baselineUnset":"मिलान: आधार मान सेट नहीं है","setBaseline":"आधार मान सेट करें","pending":"लेन-देन इतिहास का मिलान अभी नहीं हुआ","scanning":"लेन-देन इतिहास स्कैन हो रहा है","complete":"लेन-देन इतिहास का मिलान पूरा","discrepancy":"बैलेंस में अंतर मिला","rpc":"RPC अस्थायी रूप से उपलब्ध नहीं है","baselineSaved":"आधार मान सहेजा गया","reconcileError":"मिलान जानकारी लोड करने में त्रुटि: ","readBaseline":"बैलेंस और स्लॉट पढ़े जा रहे हैं…","activity":"हाल की गतिविधि","refreshHistory":"इतिहास रीफ़्रेश करें","noActivity":"अभी कोई लेन-देन नहीं है।","failedStatus":"विफल","confirmedStatus":"पुष्ट","netChange":"(शुद्ध बदलाव)","amountNA":"राशि उपलब्ध नहीं","fee":"नेटवर्क शुल्क: ","feeNA":"नेटवर्क शुल्क उपलब्ध नहीं","loadOlder":"पुराने रिकॉर्ड लोड करें","activityError":"गतिविधि त्रुटि: ","privateKey":"निजी कुंजी सर्वर पर रहती है। डेमो मोड वास्तविक लेन-देन नहीं भेजता।","walletError":"वॉलेट त्रुटि: ","nav":"वॉलेट"}};
   const walletText = key => (WALLET_COPY[state.lang] || WALLET_COPY.en)[key] || WALLET_COPY.en[key] || key;
+  const WALLET_SECRET_COPY = {
+    en:{note:"Your private key stays encrypted in Vault. Export requires a fresh Telegram confirmation. Never share the key.",export:"EXPORT PRIVATE KEY",openTelegram:"CONFIRM IN TELEGRAM",waiting:"Open Telegram and approve this wallet export request.",approved:"Telegram approved. Press COPY NOW within 60 seconds.",copyNow:"COPY SECRET KEY NOW",copying:"COPYING…",copied:"PRIVATE KEY COPIED. Clear your clipboard after importing.",failed:"Copy failed. No key was shown; start a new confirmation.",expired:"Confirmation expired. Start again.",clipboard:"Secure clipboard access is unavailable in this browser."},
+    ru:{note:"Приватный ключ хранится зашифрованным в Vault. Экспорт требует нового подтверждения через Telegram. Никому не передавайте ключ.",export:"ЭКСПОРТИРОВАТЬ СЕКРЕТНЫЙ КЛЮЧ",openTelegram:"ПОДТВЕРДИТЬ В TELEGRAM",waiting:"Откройте Telegram и подтвердите запрос на экспорт кошелька.",approved:"Telegram подтвердил запрос. Нажмите «КОПИРОВАТЬ» в течение 60 секунд.",copyNow:"СКОПИРОВАТЬ СЕКРЕТНЫЙ КЛЮЧ",copying:"КОПИРОВАНИЕ…",copied:"КЛЮЧ СКОПИРОВАН. Очистите буфер обмена после импорта.",failed:"Не удалось скопировать. Ключ не показан; начните подтверждение заново.",expired:"Подтверждение истекло. Повторите запрос.",clipboard:"В этом браузере нет безопасного доступа к буферу обмена."},
+    de:{note:"Dein privater Schlüssel bleibt verschlüsselt im Vault. Der Export erfordert eine neue Telegram-Bestätigung. Teile den Schlüssel niemals.",export:"PRIVATEN SCHLÜSSEL EXPORTIEREN",openTelegram:"IN TELEGRAM BESTÄTIGEN",waiting:"Öffne Telegram und bestätige den Wallet-Export.",approved:"Telegram hat bestätigt. Drücke innerhalb von 60 Sekunden auf KOPIEREN.",copyNow:"PRIVATEN SCHLÜSSEL KOPIEREN",copying:"WIRD KOPIERT…",copied:"SCHLÜSSEL KOPIERT. Lösche die Zwischenablage nach dem Import.",failed:"Kopieren fehlgeschlagen. Der Schlüssel wurde nicht angezeigt; starte erneut.",expired:"Bestätigung abgelaufen. Bitte erneut versuchen.",clipboard:"Sicherer Zugriff auf die Zwischenablage ist nicht verfügbar."},
+    fr:{note:"Votre clé privée reste chiffrée dans Vault. L’export exige une nouvelle confirmation Telegram. Ne partagez jamais cette clé.",export:"EXPORTER LA CLÉ PRIVÉE",openTelegram:"CONFIRMER SUR TELEGRAM",waiting:"Ouvrez Telegram et approuvez cette demande d’export du portefeuille.",approved:"Telegram a confirmé. Appuyez sur COPIER dans les 60 secondes.",copyNow:"COPIER LA CLÉ SECRÈTE",copying:"COPIE…",copied:"CLÉ COPIÉE. Effacez le presse-papiers après l’importation.",failed:"Échec de la copie. La clé n’a pas été affichée ; recommencez.",expired:"Confirmation expirée. Recommencez.",clipboard:"L’accès sécurisé au presse-papiers est indisponible."},
+    it:{note:"La chiave privata resta crittografata in Vault. L’esportazione richiede una nuova conferma Telegram. Non condividere mai la chiave.",export:"ESPORTA CHIAVE PRIVATA",openTelegram:"CONFERMA SU TELEGRAM",waiting:"Apri Telegram e approva la richiesta di esportazione del wallet.",approved:"Telegram ha confermato. Premi COPIA entro 60 secondi.",copyNow:"COPIA CHIAVE SEGRETA",copying:"COPIA IN CORSO…",copied:"CHIAVE COPIATA. Svuota gli appunti dopo l’importazione.",failed:"Copia non riuscita. La chiave non è stata mostrata; riprova.",expired:"Conferma scaduta. Riprova.",clipboard:"Accesso sicuro agli appunti non disponibile."},
+    ja:{note:"秘密鍵はVaultで暗号化して保管されます。エクスポートにはTelegramでの再確認が必要です。鍵を共有しないでください。",export:"秘密鍵をエクスポート",openTelegram:"TELEGRAMで確認",waiting:"Telegramを開き、ウォレットのエクスポートを承認してください。",approved:"Telegramで承認されました。60秒以内にコピーしてください。",copyNow:"秘密鍵をコピー",copying:"コピー中…",copied:"秘密鍵をコピーしました。インポート後にクリップボードを消去してください。",failed:"コピーできませんでした。鍵は表示されていません。もう一度確認してください。",expired:"確認の有効期限が切れました。やり直してください。",clipboard:"このブラウザーでは安全なクリップボードアクセスを利用できません。"},
+    "zh-CN":{note:"私钥在Vault中加密保存。导出前必须通过Telegram重新确认。切勿分享私钥。",export:"导出私钥",openTelegram:"在TELEGRAM中确认",waiting:"打开Telegram并批准此钱包导出请求。",approved:"Telegram已确认。请在60秒内点击复制。",copyNow:"复制私钥",copying:"正在复制…",copied:"私钥已复制。导入后请清空剪贴板。",failed:"复制失败。私钥未显示，请重新确认。",expired:"确认已过期，请重试。",clipboard:"此浏览器无法安全访问剪贴板。"},
+    tr:{note:"Özel anahtarınız Vault içinde şifreli kalır. Dışa aktarma için Telegram üzerinden yeniden onay gerekir. Anahtarı asla paylaşmayın.",export:"ÖZEL ANAHTARI DIŞA AKTAR",openTelegram:"TELEGRAM'DA ONAYLA",waiting:"Telegram'ı açın ve cüzdan dışa aktarma isteğini onaylayın.",approved:"Telegram onayladı. 60 saniye içinde KOPYALA'ya basın.",copyNow:"GİZLİ ANAHTARI KOPYALA",copying:"KOPYALANIYOR…",copied:"ANAHTAR KOPYALANDI. İçe aktardıktan sonra panoyu temizleyin.",failed:"Kopyalama başarısız. Anahtar gösterilmedi; yeniden onay başlatın.",expired:"Onayın süresi doldu. Yeniden deneyin.",clipboard:"Bu tarayıcıda güvenli pano erişimi kullanılamıyor."},
+    hi:{note:"आपकी निजी कुंजी Vault में एन्क्रिप्टेड रहती है। एक्सपोर्ट के लिए Telegram पर नई पुष्टि आवश्यक है। कुंजी कभी साझा न करें।",export:"निजी कुंजी एक्सपोर्ट करें",openTelegram:"TELEGRAM में पुष्टि करें",waiting:"Telegram खोलें और वॉलेट एक्सपोर्ट अनुरोध को मंज़ूरी दें।",approved:"Telegram ने पुष्टि कर दी। 60 सेकंड के भीतर कॉपी दबाएँ।",copyNow:"गुप्त कुंजी कॉपी करें",copying:"कॉपी हो रहा है…",copied:"निजी कुंजी कॉपी हो गई। इम्पोर्ट के बाद क्लिपबोर्ड साफ़ करें।",failed:"कॉपी विफल। कुंजी दिखाई नहीं गई; नई पुष्टि शुरू करें।",expired:"पुष्टि की अवधि समाप्त। फिर कोशिश करें।",clipboard:"इस ब्राउज़र में सुरक्षित क्लिपबोर्ड उपलब्ध नहीं है।"}
+  };
+  const walletSecretText = key => {
+    const locale = WALLET_SECRET_COPY[state.lang] || WALLET_SECRET_COPY.en;
+    return locale[key] || WALLET_SECRET_COPY.en[key] || key;
+  };
 
   function showLiveArmConfirm(){
     return new Promise(resolve=>{
@@ -499,7 +514,103 @@
         try{await navigator.clipboard.writeText(address);copy.textContent=walletText('copied');}
         catch(_){copy.textContent=walletText('failed');}
       });
-      panel.append(line,copy);
+      const secretExportStatus=dashNode('small','zs-wallet-secret-status',walletSecretText('note'));
+      secretExportStatus.setAttribute('role','status');
+      secretExportStatus.setAttribute('aria-live','polite');
+      const secretExportButton=dashNode('button','zs-copy-address zs-wallet-secret-export',walletSecretText('export'));
+      secretExportButton.type='button';
+      const secretTelegramLink=dashNode('a','zs-wallet-secret-telegram',walletSecretText('openTelegram'));
+      secretTelegramLink.hidden=true;
+      secretTelegramLink.target='_blank';
+      secretTelegramLink.rel='noopener noreferrer';
+      let walletExportGrant=null;
+      let walletExportGrantExpiresAt=0;
+      let walletExportBusy=false;
+      const waitForWalletExport=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+      secretExportButton.addEventListener('click',async()=>{
+        if(walletExportBusy)return;
+        if(walletExportGrant){
+          if(Date.now()>=walletExportGrantExpiresAt){
+            walletExportGrant=null;walletExportGrantExpiresAt=0;
+            secretExportStatus.textContent=walletSecretText('expired');
+            secretExportButton.textContent=walletSecretText('export');
+            return;
+          }
+          walletExportBusy=true;secretExportButton.disabled=true;secretExportButton.textContent=walletSecretText('copying');
+          let secretKey=null;
+          try{
+            const response=await fetch(AUTH_API+'/api/sniper/wallet/secret',{
+              method:'POST',
+              headers:{'Authorization':'Bearer '+token,'X-Wallet-Export-Grant':walletExportGrant},
+              cache:'no-store'
+            });
+            const body=await response.json().catch(()=>({}));
+            if(!response.ok||typeof body.secretKey!=='string'||!body.secretKey)
+              throw new Error(body.error||'Secure wallet export failed');
+            secretKey=body.secretKey;
+            await navigator.clipboard.writeText(secretKey);
+            secretKey=null;
+            walletExportGrant=null;walletExportGrantExpiresAt=0;
+            secretTelegramLink.hidden=true;
+            secretExportStatus.textContent=walletSecretText('copied');
+            secretExportButton.textContent=walletSecretText('export');
+          }catch(error){
+            secretKey=null;walletExportGrant=null;walletExportGrantExpiresAt=0;
+            secretExportStatus.textContent=walletSecretText('failed');
+            secretExportButton.textContent=walletSecretText('export');
+          }finally{
+            walletExportBusy=false;secretExportButton.disabled=false;
+          }
+          return;
+        }
+        if(!navigator.clipboard||typeof navigator.clipboard.writeText!=='function'){
+          secretExportStatus.textContent=walletSecretText('clipboard');return;
+        }
+        walletExportBusy=true;secretExportButton.disabled=true;secretExportButton.textContent=walletText('checking');
+        secretTelegramLink.hidden=true;
+        try{
+          const response=await fetch(AUTH_API+'/api/sniper/wallet/secret/challenge',{
+            method:'POST',
+            headers:{'Authorization':'Bearer '+token,'Content-Type':'application/json'},
+            body:'{}',cache:'no-store'
+          });
+          const challenge=await response.json().catch(()=>({}));
+          if(!response.ok||!challenge.nonce||!challenge.botUrl)
+            throw new Error(challenge.error||'Could not start Telegram confirmation');
+          secretTelegramLink.href=challenge.botUrl;
+          secretTelegramLink.hidden=false;
+          secretExportStatus.textContent=walletSecretText('waiting');
+          secretExportButton.textContent=walletText('checking');
+          const deadline=Date.now()+Math.min(120,Math.max(1,Number(challenge.expiresIn)||120))*1000;
+          while(Date.now()<deadline){
+            await waitForWalletExport(1500);
+            const statusResponse=await fetch(AUTH_API+'/api/auth/telegram/status?nonce='+encodeURIComponent(challenge.nonce),{
+              headers:{'Authorization':'Bearer '+token},cache:'no-store'
+            });
+            const status=await statusResponse.json().catch(()=>({}));
+            if(statusResponse.status===410)throw new Error('expired');
+            if(!statusResponse.ok)throw new Error(status.error||'Telegram confirmation failed');
+            if(status.status==='complete'&&typeof status.exportGrant==='string'){
+              walletExportGrant=status.exportGrant;
+              walletExportGrantExpiresAt=Date.now()+Math.min(60,Math.max(1,Number(status.expiresIn)||60))*1000;
+              secretTelegramLink.hidden=true;
+              secretExportStatus.textContent=walletSecretText('approved');
+              secretExportButton.textContent=walletSecretText('copyNow');
+              return;
+            }
+          }
+          throw new Error('expired');
+        }catch(error){
+          walletExportGrant=null;walletExportGrantExpiresAt=0;
+          secretTelegramLink.hidden=true;
+          secretExportStatus.textContent=error&&error.message==='expired'?walletSecretText('expired'):walletSecretText('failed');
+          secretExportButton.textContent=walletSecretText('export');
+        }finally{
+          walletExportBusy=false;
+          secretExportButton.disabled=false;
+        }
+      });
+      panel.append(line,copy,secretExportButton,secretTelegramLink,secretExportStatus);
       const balanceRow=dashNode('div','zs-wallet-balance');
       const makeWithdrawalRequestId=()=>{
         if(window.crypto&&typeof window.crypto.randomUUID==='function')return window.crypto.randomUUID();
@@ -4285,7 +4396,7 @@ async function switchTradingMode(nextMode){if(nextMode==='live'&&state.tradingMo
     const livePositionsSummary=dashNode('div','zs-live-positions-summary');livePositionsSummary.id='zs-live-positions-summary';
     const livePositionsList=dashNode('div','zs-live-positions-list zs-positions zs-positions-inner');livePositionsList.id='zs-live-positions-list';
     livePositionsView.append(livePositionsHeader,livePositionsNote,livePositionsSummary,livePositionsList);
-    walletView.append(dashNode('h3','',walletText('title')),dashNode('p','zs-foot',walletText('privateKey')),walletPanel);
+    walletView.append(dashNode('h3','',walletText('title')),dashNode('p','zs-foot',walletSecretText('note')),walletPanel);
     const center=dashNode('section','zs-panel zs-center');center.id='zs-center';const centerTitle=dashNode('h3','',dcopy().autopilot);centerTitle.id='zs-center-title';center.append(centerTitle);
     const portrait=dashNode('div','zs-portrait');const pic=dashNode('img','');pic.src='/assets/zombcash-survivor-640.avif';pic.alt='ZombieCash anime survivor heroine';portrait.append(pic,dashNode('b','','$ZOMBCASH SURVIVOR'));
     const core=dashNode('div','zs-core');const coreText=dashNode('div','');coreText.append(dashNode('strong','', '◉'),dashNode('strong','',dcopy().autoCore),dashNode('span','', 'PAPER ENGINE'));core.append(coreText);
