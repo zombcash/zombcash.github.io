@@ -753,7 +753,7 @@
       const burnAllParked=dashNode('button','zs-wallet-token-burn',tr('Проверить и сжечь','Review & burn all'));
       const refreshParked=dashNode('button','zs-wallet-refresh',tr('↻ Обновить','↻ Refresh'));
       [sellAllParked,burnAllParked,refreshParked].forEach(b=>b.type='button');
-      toolbar.append(sellAllParked,burnAllParked,refreshParked);
+      burnAllParked.hidden=true;burnAllParked.disabled=true;toolbar.append(sellAllParked,refreshParked);
       const lastOperation=dashNode('div','zs-park-last-operation');lastOperation.hidden=true;lastOperation.setAttribute('role','status');lastOperation.setAttribute('aria-live','polite');
       const operations=dashNode('section','zs-park-receipts');
       const operationsFold=dashNode('details','zs-park-history');
@@ -1354,7 +1354,7 @@
           const blocked=parkedBusy||!parkedPreviewReady||!item||p.balanceUnsafe||!!lock||local?.status==='pending';
           const transferPaused=liveTrading.liveArmed===true||(liveTrading.enabled===true&&liveTrading.mode==='live');
           const walletBurnPending=latestParkedPositions.some(q=>pendingFor(q)?.kind==='burn');
-          [['sell','zs-wallet-token-sell'],['transfer','zs-wallet-token-withdraw'],['burn','zs-wallet-token-burn']].forEach(([action,cls])=>{
+          [['sell','zs-wallet-token-sell'],['transfer','zs-wallet-token-withdraw']].forEach(([action,cls])=>{
             const button=dashNode('button',cls,actionNames[action]);button.type='button';
             button.disabled=blocked||(action==='transfer'&&(!withdrawalEnabled||transferPaused||walletBurnPending))||(action==='burn'&&(!burnAvailable||p.burnProvenanceConflict||!burnReady(p.position_id,tokenRaw(item))));
             if(action==='transfer'&&(!withdrawalEnabled||transferPaused))button.title=!withdrawalEnabled?tr('Адрес вывода не настроен','Destination not configured'):tr('Передача требует паузы Live','Transfer requires Live pause');
