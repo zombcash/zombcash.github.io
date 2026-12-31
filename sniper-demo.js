@@ -2078,6 +2078,36 @@
       },{once:true});
     }
   }
+  async function submitForceParkAllActive(button, count){
+    const ru=state.lang==='ru';
+    const prompt=ru
+      ?'Перевести '+count+' активных позиций в припаркованные? Монеты останутся в кошельке. Продажи и закрытие token accounts выполняться не будут. Позиции с незавершёнными SELL останутся активными.'
+      :'Move '+count+' active positions to Parked? Tokens remain in the wallet. No sells or token-account closures will be performed. Positions with unresolved SELL orders will remain active.';
+    if(!window.confirm(prompt))return;
+    const original=button.textContent;
+    button.disabled=true;
+    button.textContent=ru?'ПЕРЕНОС…':'PARKING…';
+    try{
+      const response=await fetch(AUTH_API+'/api/sniper/live-position/park-all',{
+        method:'POST',
+        headers:{'Authorization':'Bearer '+authToken(),'Content-Type':'application/json'},
+        body:JSON.stringify({confirm:true}),cache:'no-store'
+      });
+      const result=await response.json().catch(()=>({}));
+      if(!response.ok||result.ok!==true)throw new Error(result.error||('Bulk parking failed (HTTP '+response.status+')'));
+      await loadLiveDashboard();
+      const moved=Number(result.moved)||0,skipped=Number(result.skipped)||0;
+      showLiveActionNotice(
+        ru?'Переведено в парковку: '+moved+'. Осталось активными для сверки SELL: '+skipped+'.'
+          :'Moved to Parked: '+moved+'. Left active for SELL reconciliation: '+skipped+'.',
+        skipped?'warning':'success'
+      );
+    }catch(error){
+      window.alert(error&&error.message?error.message:'Bulk parking failed.');
+    }finally{
+      if(button.isConnected){button.disabled=false;button.textContent=original;}
+    }
+  }
   async function submitManualLiveClose(positionId, button){
     const ru=state.lang==='ru';
     // One-click SELL; server-side readiness, ownership and duplicate-order safeguards remain authoritative.
@@ -2336,8 +2366,13 @@
         action.append(sell);row.append(action);body.append(row);
       });
       table.append(body);
+      const parkAll=make('button','sniper-action',state.lang==='ru'?'ПРИНУДИТЕЛЬНО ОЧИСТИТЬ СЛОТЫ':'FORCE CLEAR ACTIVE SLOTS');
+      parkAll.type='button';
+      parkAll.style.cssText='margin:0 0 12px;border-color:#a66b35;color:#f0b77e';
+      parkAll.title=state.lang==='ru'?'Перевести безопасные активные позиции в PARKED без продажи монет':'Move safe active positions to PARKED without selling tokens';
+      parkAll.addEventListener('click',()=>{void submitForceParkAllActive(parkAll,visible.length);});
       const wrapper=make('div','');wrapper.style.cssText='width:100%;overflow-x:auto';
-      wrapper.append(table);host.append(wrapper);
+      wrapper.append(table);host.append(parkAll,wrapper);
       void loadActivePositionCaps(visible).then(changed=>{if(changed)renderLiveDashboardViews();});
       return;
     }
