@@ -49,7 +49,7 @@ assert.equal(walletAssetModel([audited],[],[],false)[0].externalBurn,false);
 
 
 // Asset-preservation policy: wallet UI must not expose destructive BURN actions.
-const sniperUi=fs.readFileSync(path.join(__dirname,'sniper-demo.js'),'utf8');
+const sniperUi=fs.readFileSync(require('node:path').join(__dirname,'sniper-demo.js'),'utf8');
 assert.match(sniperUi,/burnAllParked\.hidden=true;burnAllParked\.disabled=true;toolbar\.append\(sellAllParked,refreshParked\)/);
 assert.doesNotMatch(sniperUi,/\['burn','zs-wallet-token-burn'\]/);
 console.log('Wallet non-zero asset preservation UI tests passed.');
